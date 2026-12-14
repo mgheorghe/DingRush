@@ -80,46 +80,10 @@ local function initSaved()
   DR.CheckPlanSave(DingRushLog)
 end
 
--- #761 (#752 P5): the renamed addon finds no save where the old one had one when the owner skipped tools/migrate_sv.py.
--- It acts only in a folder named DingRush and reads only the DingRush globals (live since P6, #762).
-local NEW, OLD_NAME = "DingRush", "Level" .. "Pilot" -- split so the P6 rename keeps the old name in this text
-local loadedSaves
-
-function DR.RenameSnapshot(addon)
-  loadedSaves = nil
-  if addon ~= NEW then return end
-  local db, known = _G[NEW .. "DB"], {}
-  if type(db) == "table" and type(db.chars) == "table" then
-    for k in pairs(db.chars) do known[k] = true end
-  end
-  loadedSaves = { noDB = db == nil, noLog = _G[NEW .. "Log"] == nil, known = known }
-end
-
--- The one-line notice for this login, or nil: no account save at all, or no save for a character the roster knew.
-function DR.RenameNotice(key)
-  local s = loadedSaves
-  if not s then return nil end
-  if s.noDB then
-    return "no saves yet. Played with " .. OLD_NAME .. " before? Log out, close WoW and move its saves "
-      .. "(tools/migrate_sv.py, docs/RENAME.md) before you play on."
-  end
-  if s.noLog and key and s.known[key] then
-    return "no save for this character, but " .. OLD_NAME .. " knew it: log out, close WoW and move its saves "
-      .. "(tools/migrate_sv.py, docs/RENAME.md) before you play on."
-  end
-end
-
 DR.SETTING_DEFAULTS = DEFAULTS
 DR:On("ADDON_LOADED", function(_, name)
   if name ~= ADDON then return end
-  DR.RenameSnapshot(ADDON)
   initSaved()
-end)
-
-DR:On("PLAYER_LOGIN", function()
-  local msg = DR.RenameNotice(DR.CharKey())
-  loadedSaves = nil
-  if msg then say(msg) end
 end)
 
 -- SavedVariables size: sessions the planner has ingested are dropped from DingRushLog,
@@ -381,9 +345,8 @@ end
 
 SLASH_DINGRUSH1 = "/dr"
 SLASH_DINGRUSH2 = "/dingrush"
--- #752: /ding, and the old /lp and /levelpilot (until the P15 cut-off), only when no other addon holds them at login.
-DR.SLASH_OPTIONAL = { { key = "DINGRUSH_DING", cmd = "/ding" },
-  { key = "DINGRUSH_OLD", cmd = "/lp", old = true }, { key = "DINGRUSH_OLD", cmd = "/levelpilot", old = true } }
+-- #752: /ding only when no other addon holds it at login.
+DR.SLASH_OPTIONAL = { { key = "DINGRUSH_DING", cmd = "/ding" } }
 local function slashTaken(G, cmd)
   local hash = G.hash_SlashCmdList
   if type(hash) == "table" and hash[cmd:upper()] then return true end
@@ -409,13 +372,6 @@ function DR.RegisterOptionalSlash(G)
     end
   end
   if n.DINGRUSH_DING then G.SlashCmdList.DINGRUSH_DING = function(msg) G.SlashCmdList.DINGRUSH(msg) end end
-  if n.DINGRUSH_OLD then
-    local told
-    G.SlashCmdList.DINGRUSH_OLD = function(msg)
-      if not told then DR.Print("/lp and /levelpilot are now /dr (the old names go away soon)."); told = true end
-      G.SlashCmdList.DINGRUSH(msg)
-    end
-  end
   return took
 end
 DR:On("PLAYER_LOGIN", function() DR.RegisterOptionalSlash(_G) end)

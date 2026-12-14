@@ -1,4 +1,4 @@
--- Text, the play-data string (LPD1, LPD2: #341, #458, docs/WEBSITE.md): the character, the versions, the settings in
+-- Text, the play-data string (DRD1, DRD2: #341, #458, docs/WEBSITE.md): the character, the versions, the settings in
 -- use, the gear it holds (#681) and the recorder's sessions as they are ("kind,t,..." records joined by new lines),
 -- each from the record after the last export. Never in it: other players' names, chat, the account, its chars' names.
 local _, DR = ...
@@ -10,7 +10,7 @@ local find, gsub, sub, gmatch = string.find, string.gsub, string.sub, string.gma
 local concat, sort, min = table.concat, table.sort, math.min
 
 Text.DATA_VERSION = 1      -- the payload's "v"
-Text.SETTINGS_VERSION = 1  -- an LPS1 payload's "v"
+Text.SETTINGS_VERSION = 1  -- a DRS1 payload's "v"
 -- The session fields sent as "meta" (an allow-list: a field the recorder adds later stays home until named here).
 local META_KEEP = { addon = true, addons = true, bind = true, build = true, class = true, classID = true, client = true,
   doneAdd = true, doneDel = true, faction = true, level = true, log = true, maxQuests = true, race = true,
@@ -269,7 +269,7 @@ end
 
 -- The play-data strings for the export box (one, or the parts) and a summary {sessions, records, left, chars, json,
 -- marks}. opts.all: from the first record, else new since Text.MarkExported; opts.maxRecords, opts.partMax as
--- DataPayload, Pack; opts.kind (default DATA_KIND): LPD1 or LPD2. Nil and an error code without LibDeflate.
+-- DataPayload, Pack; opts.kind (default DATA_KIND): DRD1 or DRD2. Nil and an error code without LibDeflate.
 function Text.ExportData(opts)
   opts = opts or {}
   local p, newMarks, nrec, left = Text.ExportPayload(opts)
@@ -300,9 +300,9 @@ function Text.MarkExported(marks)
   if type(DingRushLog) == "table" and type(marks) == "table" then DingRushLog.textMarks = marks end
 end
 
--- The LPS1 payload of a pasted settings text ({v, settings, ...}), or nil, error code, message.
+-- The DRS1 payload of a pasted settings text ({v, settings, ...}), or nil, error code, message.
 function Text.ReadSettings(s)
-  local v, code, msg = Text.Unpack(s, "LPS1")
+  local v, code, msg = Text.Unpack(s, "DRS1")
   if v == nil then return nil, code, msg end
   if type(v) ~= "table" or type(v.settings) ~= "table" then return nil, "json", Text.MESSAGES.json end
   return v

@@ -418,7 +418,7 @@ R("Setup", DR.Setup.K, {
   BANK_FREE = "slots|... when it would take something from the bags, or this few slots are free|",
 })
 
--- text/Codec.lua (#458): the play-data export's cap and the LPD2 columns' slice.
+-- text/Codec.lua (#458): the play-data export's cap and the DRD2 columns' slice.
 R("ReplanHere", DR.Replan.V6.K, {
   ZONE_GIVE_MAX = "count|quests to pick up in the zone you stand in that the stay's line carries (#396)|",
   HANDIN_KILLS = "kills|at a hand-in short of its checkpoint: at most this many kills of a mob in reach, a rule for every class (#613)|",
@@ -432,8 +432,8 @@ R("ReplanQR", DR.Replan.QR, {
   WAIT = "s|the first plan waits this long, once, for Questie's start-up (#367)|",
 })
 R("Text", DR.Text.K, {
-  MAX_RECORDS = "records|records in one export: its LPD2 deflates in about the time 6,000 took as LPD1 (WEBSITE.md Sizes)|measured",
-  DENSE_SLICE = "records|LPD2 records put in columns a frame by the Data page's job|measured",
+  MAX_RECORDS = "records|records in one export: its DRD2 deflates in about the time 6,000 took as DRD1 (WEBSITE.md Sizes)|measured",
+  DENSE_SLICE = "records|DRD2 records put in columns a frame by the Data page's job|measured",
 })
 R("ModelPotion", DR.Model.TOOLS.POTION, { -- #554
   level = "level|potions from this level (Minor Healing Potion: 1)|",

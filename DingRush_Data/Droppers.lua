@@ -6,7 +6,7 @@
 --   references resolved); a chance of 0 = seen dropped in the recordings, no rate
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "droppers", made = 1797197246, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "droppers", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   [159] = {-3658, 1000, 3577, 995, 3662, 995, -106318, 350, -2845, 350, -2843, 350},
   [182] = {103, 995},
   [723] = {345, 378, 547, 370, 157, 330, 454, 324},

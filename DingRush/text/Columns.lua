@@ -1,4 +1,4 @@
--- Text, the LPD2 records (#458, docs/WEBSITE.md): the play data's records in columns before deflate, so one text
+-- Text, the DRD2 records (#458, docs/WEBSITE.md): the play data's records in columns before deflate, so one text
 -- carries more: the payload's JSON without the recs, then per kind a column a field; times and decimals as steps, a
 -- repeated value as a reference back. Text.Dense packs (or a job, a slice a frame), Text.Undense reads.
 local _, DR = ...
@@ -55,7 +55,7 @@ local function header(p)
   local head, ss, recs = {}, {}, {}
   for k, v in pairs(p) do head[k] = v end
   for i, s in ipairs(type(p.sessions) == "table" and p.sessions or {}) do
-    if type(s) ~= "table" or type(s.recs) ~= "string" then error("LPD2: a session without its recs") end
+    if type(s) ~= "table" or type(s.recs) ~= "string" then error("DRD2: a session without its recs") end
     local c = {}
     for k, v in pairs(s) do
       if k ~= "recs" then c[k] = v end
@@ -196,7 +196,7 @@ function Text.DenseStep(job, n)
   return finish(job)
 end
 
--- The LPD2 text of payload p (before deflate), in one go.
+-- The DRD2 text of payload p (before deflate), in one go.
 function Text.Dense(p)
   local job = Text.DenseJob(p)
   while not Text.DenseStep(job, 1e9) do end
@@ -254,7 +254,7 @@ local function readColumn(vals, from, n, mode, ref)
   return out
 end
 
--- The records part of an LPD2 text (from the line after the JSON): the recs string of each session.
+-- The records part of a DRD2 text (from the line after the JSON): the recs string of each session.
 local function records(text, at)
   local lines, pos = {}, at
   while true do
@@ -344,7 +344,7 @@ local function records(text, at)
   return out
 end
 
--- The payload of an LPD2 text (Text.Dense's inverse), or nil and the reason.
+-- The payload of a DRD2 text (Text.Dense's inverse), or nil and the reason.
 function Text.Undense(text)
   local e = find(text, "\n", 1, true)
   if not e then return nil, "no records" end

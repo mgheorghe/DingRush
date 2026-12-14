@@ -98,7 +98,7 @@ do
   end
 
   -- Old-format sessions carry their own `done`: where each list contains the one before they become deltas
-  -- (tools/ingest.py lp_sessions rebuilds them); a list that loses a quest stops the conversion.
+  -- (tools/ingest.py dr_sessions rebuilds them); a list that loses a quest stops the conversion.
   function DR:MigrateDone()
     local log = DingRushLog
     if type(log) ~= "table" or log.done ~= nil or type(log.sessions) ~= "table" then return false end

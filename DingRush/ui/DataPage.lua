@@ -167,7 +167,7 @@ local STEPS = {
   end,
   function(job)
     local T = DR.Text
-    if T.DATA_KIND ~= "LPD2" then job.json = DR.Json.Encode(job.p) return end
+    if T.DATA_KIND ~= "DRD2" then job.json = DR.Json.Encode(job.p) return end
     job.dense = job.dense or T.DenseJob(job.p)
     if not T.DenseStep(job.dense) then return "more" end
     job.json = job.dense.text

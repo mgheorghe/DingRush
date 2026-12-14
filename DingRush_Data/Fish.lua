@@ -2,7 +2,7 @@
 -- Source: cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "fish", made = 1797197246, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, { rows = {
+DR.Data:Register({ kind = "fish", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, { rows = {
   {1411,0.4,49.1,"","Deviate Fish","cmangos"},
   {1413,44.7,23.6,"","Deviate Fish","cmangos"},
   {1413,45.1,22.2,"","Deviate Fish","cmangos"},

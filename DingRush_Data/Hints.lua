@@ -5,7 +5,7 @@
 -- Source: cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "hints", made = 1797197246, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "hints", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   npc = {
     [151] = "At the inn",
     [225] = "Walks a patrol up to 20 yd from the marked spot",

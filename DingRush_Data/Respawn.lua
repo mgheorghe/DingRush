@@ -6,7 +6,7 @@
 --   the mob's (open-world spawns, at most 10 per mob). No recording measures respawn yet (A2's recorder).
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "respawn", made = 1797197246, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "respawn", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   mob = {
     [3] = 300,
     [6] = 180,

@@ -44,7 +44,7 @@ local function addonSend(line)
   return (pcall(C.SendAddonMessage, Stream.PREFIX, line, "WHISPER", me))
 end
 
--- T.Marker(run, path, i, n): "LPT1 r=<run> p=<path> i=<n> n=<of> u=<unix ms> [a=1] ps=<paths>"; a=1: whole seconds.
+-- T.Marker(run, path, i, n): "DRT1 r=<run> p=<path> i=<n> n=<of> u=<unix ms> [a=1] ps=<paths>"; a=1: whole seconds.
 function T.Marker(run, path, i, n)
   local ms, exact = Stream.NowMs()
   return format("%s r=%s p=%s i=%d n=%d u=%.0f%s ps=%s", Stream.TEST_HEAD, run, path, i, n, ms, exact and "" or " a=1",

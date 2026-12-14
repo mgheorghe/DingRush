@@ -1,4 +1,4 @@
--- Share, the prompt and the string (#268): /dr share packs world facts (share/Facts.lua) into an LPW1
+-- Share, the prompt and the string (#268): /dr share packs world facts (share/Facts.lua) into a DRW1
 -- the player copies. The addon never sends it. Upload, Later and Never ask again; the facts are CC0.
 local _, DR = ...
 
@@ -151,7 +151,7 @@ function Share.Upload()
   local facts = Share.FromLog(DingRushLog)
   if #facts == 0 then say("No world facts recorded yet.") return end
   local payload = Share.Payload(facts)
-  local parts, err = DR.Text.Pack("LPW1", payload)
+  local parts, err = DR.Text.Pack("DRW1", payload)
   if not parts then say("The share text could not be built (" .. tostring(err) .. ").") return end
   local lines = {}
   for i = 1, math.min(8, #facts) do lines[i] = Share.Line(facts[i]) end

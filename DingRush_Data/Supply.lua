@@ -4,8 +4,8 @@
 -- npcs[id] = { name, faction (A, H, AH), { UiMap, x, y }, ... } (spawns; percent coordinates).
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "supply", made = 1797197246, source = "data/worlddb-cmangos.sqlite; cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
-  made = 1797197246, source = "data/worlddb-cmangos.sqlite; cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10",
+DR.Data:Register({ kind = "supply", made = 1797218736, source = "data/worlddb-cmangos.sqlite; cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+  made = 1797218736, source = "data/worlddb-cmangos.sqlite; cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10",
   items = {
     [117] = { "Tough Jerky", req = 1, v = {  } },
     [414] = { "Dalaran Sharp", req = 5, v = {  } },

@@ -1,5 +1,5 @@
 -- Report, the bug report (#645): /dr report packs the version, the step, the router's last decisions, the caught
--- errors and the changed settings into an LPR1 in the /dr share copy box. No name, realm, guild or GUID; under 4,000 characters.
+-- errors and the changed settings into a DRR1 in the /dr share copy box. No name, realm, guild or GUID; under 4,000 characters.
 local _, DR = ...
 
 local Report = DR.Report or {}
@@ -157,7 +157,7 @@ function Report.Build(state)
     tostring(s.map or "?")), nm)
   for step = 0, #FIELDS do
     if step > 0 then s[FIELDS[step]] = nil end
-    local parts, err = text.Pack("LPR1", s, Report.MAX * 100)
+    local parts, err = text.Pack("DRR1", s, Report.MAX * 100)
     if not parts then return nil, err end
     local whole = header .. "\n" .. parts[1]
     if #whole <= Report.MAX then return { header = header, parts = { whole }, text = whole, dropped = step } end

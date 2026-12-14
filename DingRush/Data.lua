@@ -256,7 +256,7 @@ end
 Data.world = {}
 Data.WORLD = { supply = true, roads = true, fish = true, places = true, dungeons = true, hints = true,
   services = true, graveyards = true, transports = true, qflags = true, droppers = true, respawn = true, binds = true,
-  objectives = true, races = true, waits = true, overlay = true }
+  objectives = true, races = true, waits = true, overlay = true, prereqs = true }
 
 -- #546, #565: quests the world export has and Questie lacks (Overlay.lua: {[id] = {field = value}}). Callers read
 -- quests through Data.Quests(), a proxy over _G.QuestDB that asks it first and the overlay second; Questie's
@@ -272,7 +272,13 @@ local function ovField(row, field)
   return v
 end
 
-local function makeProxy(Q, rows)
+-- #766: Prereqs.lua {[id] = {preQuestSingle = {..}, preQuestGroup = {..}}}: prerequisites Questie lacks, used when
+-- Questie gives none for the quest.
+local PRE = { preQuestSingle = true, preQuestGroup = true }
+local function bare(v) return v == nil or (type(v) == "table" and next(v) == nil) end
+
+local function makeProxy(Q, rows, pre)
+  rows, pre = rows or {}, pre or {}
   local known = {} -- id -> true / false: does Q know it (asked once per overlay id)
   local function ours(id) -- the overlay row when Q does not know the id
     local row = rows[id]
@@ -286,9 +292,13 @@ local function makeProxy(Q, rows)
     end
     return not k and row or nil
   end
+  local function noPre(id) -- #766: Questie gives the quest neither prerequisite field (else its own answer stands)
+    return bare(Q.Get(id, "preQuestSingle")) and bare(Q.Get(id, "preQuestGroup"))
+  end
   local P = setmetatable({}, { __index = Q }) -- anything else (GetByIndex, IdsByName, __dingrush) is Q's
   function P.Get(id, field)
     local v = Q.Get(id, field)
+    if PRE[field] and pre[id] and pre[id][field] and bare(v) and noPre(id) then return pre[id][field] end
     if v ~= nil or rows[id] == nil then return v end
     local row = ours(id)
     if row then return ovField(row, field) end
@@ -301,6 +311,18 @@ local function makeProxy(Q, rows)
   if type(Q.GetAll) == "function" then
     function P.GetAll(id, fields)
       local r = Q.GetAll(id, fields)
+      local p = pre[id]
+      if r ~= nil and p then
+        local out
+        for i = 1, #fields do
+          local f = fields[i]
+          if PRE[f] and p[f] and bare(r[i]) and noPre(id) then
+            if not out then out = { n = r.n }; for j = 1, #fields do out[j] = r[j] end end
+            out[i] = p[f]
+          end
+        end
+        return out or r
+      end
       if r ~= nil then return r end
       local row = ours(id)
       if not row then return nil end
@@ -344,12 +366,15 @@ local proxies, proxyRows = setmetatable({}, { __mode = "k" }), setmetatable({}, 
 function Data.Quests()
   local Q = _G.QuestDB
   if type(Q) ~= "table" then return nil end
-  local rows = Data.world.overlay
-  if type(rows) ~= "table" or type(Q.Get) ~= "function" then return Q end
+  local rows, pre = Data.world.overlay, Data.world.prereqs
+  if type(rows) ~= "table" then rows = nil end
+  if type(pre) ~= "table" then pre = nil end
+  if not (rows or pre) or type(Q.Get) ~= "function" then return Q end
   local P = proxies[Q]
-  if P and proxyRows[P] == rows then return P end
-  P = makeProxy(Q, rows)
-  proxies[Q], proxyRows[P] = P, rows
+  local key = proxyRows[P]
+  if P and key and key[1] == rows and key[2] == pre then return P end
+  P = makeProxy(Q, rows, pre)
+  proxies[Q], proxyRows[P] = P, { rows, pre }
   return P
 end
 -- A database by its global name ("QuestDB", "NpcDB", ...), the quest one through Data.Quests().

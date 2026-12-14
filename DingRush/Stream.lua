@@ -1,6 +1,6 @@
 -- Stream, Go live (#504): one compact status line every K.EVERY s into the chat log (LoggingChat), over a private
 -- channel, else a whisper to yourself; the desktop uploader tails Logs\WoWChatLog.txt. Off by default (/dr stream).
--- A line holds no "|" (chat's escape character) and no name: "LP1" and space-separated key=value (docs/LIVE.md).
+-- A line holds no "|" (chat's escape character) and no name: "DR1" and space-separated key=value (docs/LIVE.md).
 local _, DR = ...
 
 local Stream = { _ = {} }
@@ -18,7 +18,7 @@ local K = {
   SYS_SEC = 2,    -- s: a "no player named" reply this soon after a whisper of ours is its answer
 }
 Stream.K = K
-Stream.HEAD, Stream.TEST_HEAD, Stream.PREFIX = "DR1", "DRT1", "DRLIVE"   -- #764: readers take LP1/LPT1 too
+Stream.HEAD, Stream.TEST_HEAD, Stream.PREFIX = "DR1", "DRT1", "DRLIVE"
 
 local floor, min, format, tostring, tonumber, type, pcall, ipairs = math.floor, math.min, string.format, tostring,
   tonumber, type, pcall, ipairs
@@ -53,7 +53,7 @@ function Stream.Store()
   if type(DingRushDB) ~= "table" then return nil end
   local id = DingRushDB.stream
   if type(id) ~= "table" or type(id.chan) ~= "string" or type(id.pass) ~= "string" then
-    id = { chan = "lp" .. word(10), pass = word(12) }
+    id = { chan = "dr" .. word(10), pass = word(12) }
     DingRushDB.stream = id
   end
   return id
@@ -117,7 +117,7 @@ end
 
 local function ours(text)
   text = DR.Plain(text)
-  return type(text) == "string" and (text:sub(1, 4) == "LP1 " or text:sub(1, 5) == "LPT1 " or text:sub(1, 4) == "DR1 " or text:sub(1, 5) == "DRT1 ")
+  return type(text) == "string" and (text:sub(1, 4) == "DR1 " or text:sub(1, 5) == "DRT1 ")
 end
 Stream.Ours = ours
 
@@ -360,7 +360,7 @@ function Stream.Echo(text, kind)
   if type(text) ~= "string" then return end
   if kind == "channel" and Stream.wait and text == Stream.wait then Stream.wait, Stream.miss = nil, 0 end
   local T = Stream.Test
-  if T and T.Echo and (text:sub(1, 5) == "LPT1 " or text:sub(1, 5) == "DRT1 ") then T.Echo(text, kind) end
+  if T and T.Echo and text:sub(1, 5) == "DRT1 " then T.Echo(text, kind) end
 end
 
 -- The client blocked a chat send of ours as a protected action: no more channel lines, now or in later sessions.

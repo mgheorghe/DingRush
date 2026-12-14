@@ -7,7 +7,7 @@
 -- rec = Forever additions from recordings: {kind (b a m t), npc id or 0, uiMap, x, y, visits}
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "services", made = 1797197246, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "services", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   towns = {
     {1411, 19.2, 66.5, p = {{8306, 19.2, 66.5, 185}}},
     {1411, 32.7, 78.1, i = {{6791, 32.2, 81.1}}, m = {{144125, 32.4, 80.7}}, b = {{3496, 33.3, 77.3}, {8119, 33.4, 77.2}}, p = {{3494, 33.4, 75.2, 202}, {8738, 33.4, 75, 202}}, r = {{3491, 32.6, 77.4}, {3492, 32.4, 79.3}, {3493, 32.5, 79.2}, {3658, 31.6, 78.9}}},

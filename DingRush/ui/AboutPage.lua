@@ -46,7 +46,8 @@ function About.Gather()
   end
   return { version = DR.version or DR.VERSION, atlas = atlas, data = data, community = info.community,
     report = type(DR.commands) == "table" and DR.commands.report ~= nil, questie = loaded("Questie"),
-    gpl = loaded("DingRush_Data"), canShare = share, share = on, k = About.K }
+    gpl = loaded("DingRush_Data"), att = meta("DingRush_Data", "X-License-ATT") ~= nil, canShare = share, share = on,
+    k = About.K }
 end
 
 local function plain(v) return v ~= nil and tostring(v) or "not installed" end
@@ -67,7 +68,8 @@ function About.Build(i)
   local cr = { "Questie: read at run time" .. (i.questie and "" or " (not loaded)"),
     "Warcraft Wiki: the facts behind the hints" }
   if i.gpl then
-    cr[#cr + 1] = "cMaNGOS classic-db and AllTheThings: the data plugin"
+    -- #772: AllTheThings only when the data plugin was built with it (its toc's X-License-ATT; never a public build)
+    cr[#cr + 1] = i.att and "cMaNGOS classic-db and AllTheThings: the data plugin" or "cMaNGOS classic-db: the data plugin"
   end
   cr[#cr + 1] = "LibDeflate: the text compression"
   add("Credits", cr)

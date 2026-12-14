@@ -25,7 +25,6 @@ Duo.K = {
   MOUNT = 1.6,
 }
 local K = Duo.K
-local OLD_PREFIX = "LP" .. "Duo" -- #764: a partner still on the old prefix is heard until the cut-off
 
 local function wallNow() return time and time() or 0 end
 
@@ -193,7 +192,7 @@ end
 function Duo.Receive(prefix, msg, channel, sender)
   local plain = DR.Plain or function(v) return v end
   prefix, msg, sender = plain(prefix), plain(msg), plain(sender) -- (payloads can be secret values in combat)
-  if (prefix ~= K.PREFIX and prefix ~= OLD_PREFIX) or not Duo.On() then return false end
+  if prefix ~= K.PREFIX or not Duo.On() then return false end
   local d = Duo.DB()
   local who = tostring(sender or "")
   if not who:find("-", 1, true) then who = who .. "-" .. tostring(d.partner:match("%-(.*)$") or "") end
@@ -391,7 +390,6 @@ local function hook()
   if Duo.hooked or not (DR.On and C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) then return end
   Duo.hooked = true
   pcall(C_ChatInfo.RegisterAddonMessagePrefix, K.PREFIX)
-  pcall(C_ChatInfo.RegisterAddonMessagePrefix, OLD_PREFIX)
   DR:On("CHAT_MSG_ADDON", function(_, prefix, msg, channel, sender) Duo.Receive(prefix, msg, channel, sender) end)
   local function send() if Duo.On() then Duo.Send() end end
   for _, ev in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_LEVEL_UP", "QUEST_ACCEPTED", "QUEST_TURNED_IN" }) do DR:On(ev, send) end

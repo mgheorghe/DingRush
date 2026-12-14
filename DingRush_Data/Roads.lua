@@ -2,7 +2,7 @@
 -- Source: the recorded walks, the city paths and friendly NPC patrols (cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10). Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "roads", made = 1797197246, source = "the recorded walks, the city paths and friendly NPC patrols (cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10)" }, {
+DR.Data:Register({ kind = "roads", made = 1797218736, source = "the recorded walks, the city paths and friendly NPC patrols (cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10)" }, {
   v = 1, made = "2026-12-13",
   -- bridges 347, city edges 780, gateway portals 15, patrol edges 16304, pieces 105, recorded edges 45805, recorded trails 3701, same-place portals 176, zone-change portals 123
   bounds = {

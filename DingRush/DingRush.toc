@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: DingRush
 ## Notes: AI-assisted leveling route for WoW Forever. Records your play and exports QuestieDB quest data so the route can be planned outside the game. /dr
-## Version: 0.7.2.0
+## Version: 0.7.6.0
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter

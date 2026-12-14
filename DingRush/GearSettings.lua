@@ -319,7 +319,7 @@ function GS.Specs()
   return out
 end
 
--- ( Pawn: v1: "DingRush <label>": Stamina=1, ... ); the DingRush string is LPS1 with the gear entries of the settings schema.
+-- ( Pawn: v1: "DingRush <label>": Stamina=1, ... ); the DingRush string is DRS1 with the gear entries of the settings schema.
 function GS.PawnScale(sp)
   if not (sp and sp.weights) then return nil end
   local parts = {}
@@ -339,12 +339,12 @@ function GS.Export()
   for _, e in ipairs(Sch.Entries()) do
     if e.group == "gear" then obj[e.key] = e.get() end
   end
-  local parts, code = Text.Pack("LPS1", { v = 1, settings = obj })
+  local parts, code = Text.Pack("DRS1", { v = 1, settings = obj })
   if not parts then return nil, Text.MESSAGES and Text.MESSAGES[code] or tostring(code) end
   return parts
 end
 
--- Read a pasted LPS1 for the page: {obj (the gear entries and the class), rows (what would change), problems, ignored
+-- Read a pasted DRS1 for the page: {obj (the gear entries and the class), rows (what would change), problems, ignored
 -- (entries that are not gear: left alone)} or {msg}.
 function GS.ReadImport(text)
   local Sch, Text = DR.SettingsSchema, DR.Text

@@ -1,3 +1,3 @@
--- The addon version, written by tools/version.py --write (levelpilot #96); do not edit by hand.
+-- The addon version, written by tools/version.py --write (#96); do not edit by hand.
 local _, DR = ...
-DR.VERSION = "0.7.2.0"
+DR.VERSION = "0.7.6.0"

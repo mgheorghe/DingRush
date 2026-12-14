@@ -114,8 +114,8 @@ local function hubBatch(S, E, ctx, best, rootAdd, msCap)
   local n, list = Lo.Fetches(seq, PD, from0, fo)
   if n == 0 then L.left = fetchSplit(seq, list, {}, ctx.level) return best, nil, L end
   E.slice() -- (#118: the fetches, the replay and each pass's batch and play are stretches of their own)
-  local lp0 = E.legPause
-  E.legPause = function() L.legs = L.legs + 1; if lp0 then lp0() end end
+  local pause0 = E.legPause
+  E.legPause = function() L.legs = L.legs + 1; if pause0 then pause0() end end
   local lv = {}
   local segOf, isAct = actsOf(best)
   local ref = strictPlay(S, E, ctx, lineOf(best), rootAdd, lv, segOf, isAct)
@@ -171,7 +171,7 @@ local function hubBatch(S, E, ctx, best, rootAdd, msCap)
       E.slice()
     end
   end
-  E.legPause = lp0
+  E.legPause = pause0
   if loop then loop.after = n end
   L.left = fetchSplit(seq, list, lv, ctx.level)
   return cur, loop, L
