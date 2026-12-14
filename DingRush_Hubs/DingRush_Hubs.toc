@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: DingRush Hub Blocks
+## Notes: Precomputed quest-hub blocks for DingRush's live router (docs/ALGORITHM.md 6.2): quest and NPC IDs and DingRush's own numbers, no names or positions. Loaded on demand.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-DingRush-Kind: hubs
+## X-DingRush-API: 2
+## X-DingRush-Licence: CC0 (LICENSE-DATA)
+## X-DingRush-Inputs: tools/hubs.py: lines by tools/line_model.py, priced by DingRush/Model.lua, over data/questdb.horde.sqlite, data/questdb.sqlite and the cMaNGOS quest flags; IDs and computed numbers only
+
+Hubs_A_01_09.lua
+Hubs_A_10_19.lua
+Hubs_A_20_29.lua
+Hubs_A_30_39.lua
+Hubs_A_40_49.lua
+Hubs_A_50_60.lua
+Hubs_H_01_09.lua
+Hubs_H_10_19.lua
+Hubs_H_20_29.lua
+Hubs_H_30_39.lua
+Hubs_H_40_49.lua
+Hubs_H_50_60.lua

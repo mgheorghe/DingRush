@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: DingRush Atlas
+## Notes: DingRush's Atlas: the index (the plans and options are in DingRush_Atlas_* addons, loaded on demand: the ones of your race and class and your level).
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-DingRush-Kind: atlas-index
+## X-DingRush-Licence: CC0 (LICENSE-DATA)
+## X-DingRush-Inputs: tools/atlas.py: the hub blocks of tools/hubs.py cut into parts and simulated again on their merged lines, ordered by DingRush/plan/SearchBeam.lua; IDs and computed numbers only
+## X-DingRush-Build: 263863679
+

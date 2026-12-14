@@ -1,0 +1,325 @@
+-- Gear model (#383): one evaluation, the weights and a worn item, matching tools/gearmath.py.
+local _, DR = ...
+local M = DR.GearMath
+local G = M._
+local abs, floor, max = math.abs, math.floor, math.max
+
+function M.Ctx(over)
+  over = over or {}
+  local k = M.K
+  if type(over.k) == "table" then
+    k = {}
+    for name, v in pairs(M.K) do k[name] = v end
+    for name, v in pairs(over.k) do k[name] = tonumber(v) or v end
+  end
+  return { k = k, spec = over.spec, talents = over.talents, builds = over.builds }
+end
+
+local function rnd(x)
+  return floor(x + 0.5)
+end
+
+local function weapon(slot, dps, speed, skill, hands)
+  local avg = dps * speed
+  local item = { slot = slot, src = "assumed",
+    weapon = { min = avg * 0.85, max = avg * 1.15, speed = speed, dps = dps, skill = skill } }
+  if hands then item.hands = hands end
+  return item
+end
+
+-- The typical kit's armor (#595): the class's kit_armor read straight between its levels, 12 a level without one.
+function M.KitArmor(doc, level)
+  local rows = doc and doc.class and doc.class.kit_armor
+  if not rows or #rows < 2 then return 12 * level end
+  local lo = { 0, 0 }
+  for _, row in ipairs(rows) do
+    if level <= row[1] then return lo[2] + (row[2] - lo[2]) * (level - lo[1]) / (row[1] - lo[1]) end
+    lo = row
+  end
+  local a, b = rows[#rows - 1], rows[#rows]
+  return b[2] + (b[2] - a[2]) * (level - b[1]) / (b[1] - a[1])
+end
+
+function M.DefaultItems(char)
+  local doc = M.Ensure(char.class)
+  local _, spec = G.spec_row(doc, char.spec)
+  local level = tonumber(char.level) or 1
+  local kind = (spec and spec.weapons) or "2h"
+  local dps = 0.45 * level + 4
+  local items = { { slot = "gear", armor = M.KitArmor(doc, level),
+    stats = { sta = rnd(0.6 * level), str = rnd(0.4 * level) }, src = "assumed" } }
+  if kind == "dw" then
+    items[#items + 1] = weapon("mainhand", dps, 2.6, "sword")
+    items[#items + 1] = weapon("offhand", dps * 0.75, 1.8, "sword")
+  elseif kind == "1h+shield" then
+    items[#items + 1] = weapon("mainhand", dps * 0.85, 2.2, "sword")
+    items[#items + 1] = { slot = "offhand", shield = true, armor = 8 * level,
+      block_value = 4 + 0.3 * level, src = "assumed" }
+  elseif kind == "ranged" then
+    local wand = char.class == "PRIEST" or char.class == "MAGE" or char.class == "WARLOCK" -- a caster shoots a wand (#588)
+    items[#items + 1] = weapon("ranged", dps, 2.6, wand and "wand" or "bow")
+  else
+    items[#items + 1] = weapon("mainhand", dps * M.K.KIT_2H_DPS, 3.4, "sword", "2h")
+  end
+  return items
+end
+
+function M.Character(race, class, spec, level, opt)
+  opt = opt or {}
+  class = tostring(class or ""):upper()
+  local doc = M.Ensure(class)
+  local raceName = G.race_row(doc, race)
+  if not raceName then error("no race " .. tostring(race)) end
+  local specName = G.spec_row(doc, spec)
+  if not specName then error("no spec " .. tostring(spec) .. " for " .. class) end
+  local items = {}
+  for i, it in ipairs(opt.items or {}) do items[i] = G.copy(it) end
+  local stats, talents = {}, {}
+  for k, v in pairs(opt.stats or {}) do stats[k] = tonumber(v) or 0 end
+  for k, v in pairs(opt.talents or {}) do talents[k] = v end
+  local char = {
+    race = raceName, class = class, spec = specName, level = floor(tonumber(level) or 1),
+    purpose = opt.purpose, items = items, stats = stats, talents = talents,
+    form = opt.form, role = opt.role, live = opt.live and G.copy(opt.live) or nil,
+  }
+  if opt.defaults and #char.items == 0 then char.items = M.DefaultItems(char) end
+  return char
+end
+
+function M.Run(char, ctx)
+  ctx = ctx or M.Ctx()
+  local doc = M.Ensure(char.class)
+  local _, spec = G.spec_row(doc, char.spec)
+  spec = ctx.spec or spec
+  if not spec then error("no spec " .. tostring(char.spec) .. " for " .. tostring(char.class)) end
+  local purpose = G.purpose(char, spec)
+  local sh, sources = G.sheet(char, ctx)
+  local k = G.kn(ctx)
+  local br = G.breakdown(char, sh, ctx, purpose, G.target(purpose, sh.level, k))
+  for _, row in ipairs(br.abilities) do
+    if (row.dps or 0) ~= 0 or (row.threat or 0) ~= 0 or (row.hps or 0) ~= 0 or (row.mps or 0) ~= 0 then
+      if row.src then sources[row.src] = true end
+    end
+  end
+  return { sheet = sh, breakdown = br, goal = G.goals[purpose](sh, br, k, sources), purpose = purpose,
+    sources = sources, weakest = G.weakest(sources) }
+end
+
+function M.Goal(char, ctx)
+  return M.Run(char, ctx).goal
+end
+
+-- The gear check's mark (#391) for a tree and a role: key, word. nil when the check has no such tree.
+-- A purpose the check did not run for a tree it knows is Classic only.
+local CHECKED_AS = { tank = "tank", healer = "heal", dps = "leveling" }
+function M.Confidence(class, tree, role)
+  local trees = G.confidence and G.confidence[class or ""]
+  if not (trees and type(tree) == "string") then return nil end
+  local want = tree:gsub("_", " "):lower()
+  if want == "feral" or want == "bear" then want = "feral combat" end
+  for name, by in pairs(trees) do
+    if name:lower() == want then
+      local mark = by[CHECKED_AS[role] or "leveling"]
+      if not mark then mark = by.leveling == "no-model" and "no-model" or "classic-only" end
+      return mark, (G.confidenceWord and G.confidenceWord[mark]) or mark
+    end
+  end
+  return nil
+end
+
+-- The weapon the bump goes to: the ranged one for a spec that fights at range (#439).
+local function main_weapon(items, ranged)
+  for i, it in ipairs(items or {}) do
+    local slot = it.slot
+    if it.weapon and slot ~= "offhand" and slot ~= "off" and (slot == "ranged") == ranged then return i end
+  end
+end
+
+local function weapon_bump(char, dpsAdd, faster, ranged)
+  local nxt = G.copy_char(char)
+  local i = main_weapon(nxt.items, ranged == true)
+  if not i then return nxt end
+  local w = nxt.items[i].weapon
+  local speed = tonumber(w.speed) or 0
+  local cur = w.dps
+  if cur == nil and speed > 0 then
+    cur = ((tonumber(w.min) or 0) + (tonumber(w.max) or 0)) / (2 * speed)
+  end
+  cur = (tonumber(cur) or 0) + (dpsAdd or 0)
+  if faster and faster ~= 0 then speed = max(0.8, speed - faster) end
+  w.dps, w.speed = cur, speed
+  local avg = cur * speed
+  w.min, w.max = avg * 0.85, avg * 1.15
+  return nxt
+end
+
+local function add_delta(live, s0, s1)
+  local out = G.copy(live)
+  if type(out.stats) == "table" and s0.stats and s1.stats then
+    for _, s in ipairs(G.FIVE) do
+      if type(out.stats[s]) == "number" and type(s1.stats[s]) == "number" and type(s0.stats[s]) == "number" then
+        out.stats[s] = out.stats[s] + (s1.stats[s] - s0.stats[s])
+      end
+    end
+  end
+  for _, key in ipairs(G.API_FIELDS) do
+    if type(out[key]) == "number" and type(s0[key]) == "number" and type(s1[key]) == "number" then
+      out[key] = out[key] + (s1[key] - s0[key])
+    end
+  end
+  return out
+end
+
+local function weights_of(char, ctx)
+  local base = M.Goal(char, ctx)
+  local out = {}
+  local bare = char.live and G.copy_char(char) or nil
+  if bare then bare.live = nil end
+  local s0 = bare and G.sheet(bare, ctx) or nil
+  local k = G.kn(ctx)
+  local function gain(stat, step)
+    local nxt = G.copy_char(char)
+    nxt.stats[stat] = (nxt.stats[stat] or 0) + step
+    if s0 then
+      local probe = G.copy_char(bare)
+      probe.stats[stat] = (probe.stats[stat] or 0) + step
+      nxt.live = add_delta(char.live, s0, G.sheet(probe, ctx))
+    end
+    return (M.Goal(nxt, ctx) - base) / step
+  end
+  for _, stat in ipairs(G.WEIGHT) do
+    if stat ~= "weapon_dps" and stat ~= "faster_swing" then out[stat] = gain(stat, 1) end
+  end
+  -- Hit: the larger of one point and the average over the span (#428: a boss ignores the first percent).
+  out.hit = math.max(out.hit, gain("hit", k.HIT_WEIGHT_SPAN))
+  local _, spec = G.spec_row(M.Ensure(char.class), char.spec)
+  spec = (ctx and ctx.spec) or spec
+  local ranged = (spec and spec.weapons) == "ranged"
+  out.weapon_dps = M.Goal(weapon_bump(char, 1, 0, ranged), ctx) - base
+  out.faster_swing = M.Goal(weapon_bump(char, 0, k.FASTER_SWING_S, ranged), ctx) - base
+  return out
+end
+
+function M.Weights(char, ctx)
+  return weights_of(char, ctx or M.Ctx())
+end
+
+-- The computed sheet of `base` without its live totals: GoalOn's starting point, once per scan for many items (#688)
+function M.BaseSheet(base, ctx)
+  local bare = G.copy_char(base)
+  bare.live = nil
+  return G.sheet(bare, ctx or M.Ctx())
+end
+
+-- The live sheet already includes what is worn. `alt` is the same character in another set of items; its goal
+-- moves the live totals by what the computed sheet moved, and keeps the weapons and procs from `alt`.
+-- s0: M.BaseSheet(base, ctx) when the caller has it.
+function M.GoalOn(base, alt, ctx, s0)
+  ctx = ctx or M.Ctx()
+  if not (base and type(base.live) == "table") then return M.Goal(alt, ctx) end
+  s0 = s0 or M.BaseSheet(base, ctx)
+  local probe = G.copy_char(alt)
+  probe.live = nil
+  local s1 = G.sheet(probe, ctx)
+  local out = G.copy_char(alt)
+  out.live = add_delta(base.live, s0, s1)
+  return M.Goal(out, ctx)
+end
+
+function M.Tiers(ws, ctx)
+  local costs, k = G.budget or {}, G.kn(ctx)
+  local value, best = {}, 0
+  for stat, w in pairs(ws) do
+    local cost, v = costs[stat], 0
+    if cost and cost ~= 0 then v = (tonumber(w) or 0) / cost end
+    value[stat] = v
+    if v > best then best = v end
+  end
+  local out = {}
+  for stat, v in pairs(value) do
+    if best <= 0 or v <= 0 then out[stat] = "no use"
+    elseif v >= best * k.TIER_MAIN then out[stat] = "main"
+    elseif v >= best * k.TIER_SECONDARY then out[stat] = "secondary"
+    elseif v >= best * k.TIER_MINOR then out[stat] = "minor"
+    else out[stat] = "no use" end
+  end
+  return out, value
+end
+
+function M.Report(char, ctx)
+  ctx = ctx or M.Ctx()
+  local done = M.Run(char, ctx)
+  local ws = M.Weights(char, ctx)
+  local tier, per = M.Tiers(ws, ctx)
+  local main, secondary = {}, {}
+  for _, s in ipairs(G.WEIGHT) do
+    if tier[s] == "main" then main[#main + 1] = s
+    elseif tier[s] == "secondary" then secondary[#secondary + 1] = s end
+  end
+  done.weights, done.per_budget, done.tiers = ws, per, tier
+  done.main, done.secondary = main, secondary
+  return done
+end
+
+function M.Wear(char, item)
+  local nxt = G.copy_char(char)
+  local slot = item.slot or "mainhand"
+  local twohand = item.hands == "2h" or slot == "twohand"
+  local kept = {}
+  for _, it in ipairs(nxt.items) do
+    local s = it.slot
+    local drop = s == slot or (twohand and (s == "offhand" or s == "off" or s == "shield"))
+      or ((slot == "mainhand" or slot == "twohand") and (s == "mainhand" or s == "twohand"))
+    if item.shield and (it.shield or s == "offhand" or s == "shield") then drop = true end
+    if not drop then kept[#kept + 1] = it end
+  end
+  kept[#kept + 1] = G.copy(item)
+  nxt.items = kept
+  return nxt
+end
+
+local function part(item, keep)
+  local out = G.copy(item)
+  if keep == "stats" then
+    if out.weapon then out.slot = "stats_part" end    -- beside the worn weapon (#604)
+    out.weapon, out.proc = nil, nil
+  elseif keep == "weapon" then out.proc, out.stats, out.armor = nil, nil, 0 end
+  return out
+end
+
+function M.Compare(char, a, b, ctx)
+  ctx = ctx or M.Ctx()
+  local ga = M.Goal(M.Wear(char, a), ctx)
+  local gb = M.Goal(M.Wear(char, b), ctx)
+  local base = (gb ~= nil and gb ~= 0) and gb or 1
+  local function gap(left, right)
+    return (M.Goal(M.Wear(char, left), ctx) - M.Goal(M.Wear(char, right), ctx)) / base
+  end
+  local function proc_worth(item)
+    if not item.proc then return 0 end
+    local bare = G.copy(item)
+    bare.proc = nil
+    return M.Goal(M.Wear(char, item), ctx) - M.Goal(M.Wear(char, bare), ctx)
+  end
+  local parts = { stats = gap(part(a, "stats"), part(b, "stats")),
+    weapon = gap(part(a, "weapon"), part(b, "weapon")),
+    proc = (proc_worth(a) - proc_worth(b)) / base }
+  local delta = (ga - gb) / base
+  local margin = G.kn(ctx).TIE_MARGIN
+  local winner = "tie"
+  if abs(delta) >= margin then winner = delta > 0 and (a.name or "a") or (b.name or "b") end
+  return { goal_a = ga, goal_b = gb, delta_pct = delta, parts = parts, winner = winner,
+    tie = winner == "tie", margin = margin }
+end
+
+-- #614: the kill cycle's seconds (gear/Cast.lua cycle_s, the levelling goal = 3600 / cycle), and the cycle without and with an item.
+function M.KillCycle(char, ctx, alt)
+  local a = G.copy_char(alt or char)
+  a.purpose = "leveling"
+  local b = G.copy_char(char)
+  b.purpose = "leveling"
+  return 3600 / max(M.GoalOn(b, a, ctx), 0.05)
+end
+function M.ItemCycles(char, item, ctx)
+  return M.KillCycle(char, ctx), M.KillCycle(char, ctx, M.Wear(char, item))
+end

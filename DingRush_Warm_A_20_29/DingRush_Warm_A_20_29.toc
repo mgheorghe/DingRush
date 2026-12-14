@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: DingRush Warm Starts (Alliance 20-29)
+## Notes: Warm-start routes for Alliance 20-29: a seed for DingRush's live router on a character with no route of its own (DingRush_Seeds loads it). Loaded on demand.
+## Author: MirceaDan
+## Dependencies: DingRush, DingRush_Seeds
+## LoadOnDemand: 1
+## X-DingRush-Kind: warm
+## X-DingRush-Faction: Alliance
+## X-DingRush-Levels: 20-29
+
+Warm.lua

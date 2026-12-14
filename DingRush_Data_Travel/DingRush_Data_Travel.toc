@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: DingRush Data (Travel)
+## Notes: Zone borders, rides (boats, zeppelins, the tram) and multi-hop flight joins for DingRush's router, from cMaNGOS classic-db (GPL-3.0). Loaded on demand.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+## X-DingRush-Source: cmangos
+## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
+## X-DingRush-Kind: travel
+
+Travel.lua

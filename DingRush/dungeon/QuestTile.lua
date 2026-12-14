@@ -1,0 +1,326 @@
+-- Dungeon quests tile (#524): inside a dungeon, with one picked or its step NOW, the NEXT card shows the dungeon's
+-- quests as whole chains (town steps too), each step done / active / ready / pickup / later / blocked, with counts.
+-- D.QuestChains(key) is the model, D.QuestTileRows(m) its rows, D.QuestTileApply(rows, Nav, n) puts them on the card.
+local _, DR = ...
+local D = DR.Dungeon
+local format, tonumber, tostring, type, ipairs, pcall = string.format, tonumber, tostring, type, ipairs, pcall
+local tsort = table.sort
+local myLevel, questDone, questInLog = D._.myLevel, D._.questDone, D._.questInLog
+
+local K = { ROWS = 8, DEPTH = 12, WIDTH = 56 }
+D.QUEST_TILE = K
+local EMPTY = {}
+local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:12:12|t"
+-- the step colours: done grey, active bright blue, ready green, pickup gold, later violet, blocked dim
+local COLOR = { done = "808080", active = "40d0ff", ready = "40ff40", pickup = "ffd040", later = "c090ff", blocked = "606060",
+  other = "c0c0c0" } -- other: another class's list (#767), no state of yours
+local MARK = { done = TICK, active = ">", ready = "?", pickup = "!", later = "-", blocked = "x", other = "-" }
+local RANK = { ready = 1, active = 2, pickup = 3, later = 4, blocked = 5, done = 6, other = 7 }
+D.QUEST_TILE_COLOR = COLOR
+
+local function qget(q, field)
+  local Q = DR.Data.Quests()
+  if not (type(Q) == "table" and type(Q.Get) == "function") then return nil end
+  local ok, v = pcall(Q.Get, q, field)
+  return ok and v or nil
+end
+
+-- the prerequisites to walk back from: one of preQuestSingle (done > in log > yours > first) and all of preQuestGroup
+local function prereqs(f)
+  local out = {}
+  if #f.pre1 > 0 then
+    local pick
+    for _, x in ipairs(f.pre1) do if questDone(x) then pick = x break end end
+    for _, x in ipairs(f.pre1) do if not pick and questInLog(x) then pick = x end end
+    for _, x in ipairs(f.pre1) do
+      local fx = not pick and D.QuestFacts(x)
+      if fx and fx.mine then pick = x end
+    end
+    out[1] = tonumber(pick or f.pre1[1])
+  end
+  for _, x in ipairs(f.preG) do out[#out + 1] = tonumber(x) end
+  return out
+end
+
+-- a step's state and its reason; before = the step before it in the chain (its name for "after X"), open = not done
+local function stepState(q, f, before, open)
+  if questDone(q) then return "done" end
+  if questInLog(q) then
+    local N = DR.Nav
+    return (N and N.ObjectivesDone and N.ObjectivesDone(q)) and "ready" or "active"
+  end
+  if f and not f.mine then return "blocked", "not for your race or class" end
+  if f and f.req and f.req > myLevel() then return "blocked", format("from level %d", f.req) end
+  local pre = f and prereqs(f) or EMPTY
+  if open and #pre == 0 then return "later", "after " .. before end -- linked by nextQuestInChain only
+  for _, x in ipairs(pre) do
+    if not questDone(x) then return "later", before and ("after " .. before) or "after its prerequisite" end
+  end
+  return "pickup"
+end
+
+-- the chains' graph: every dungeon quest, its prerequisites back to the first and its nextQuestInChain onwards
+local function graph(dq)
+  local nodes, order, edges = {}, {}, {}
+  local function add(q, depth)
+    q = tonumber(q)
+    if not q or nodes[q] or depth > K.DEPTH then return q end
+    local f = D.QuestFacts(q)
+    nodes[q] = { q = q, f = f }
+    order[#order + 1] = q
+    for _, x in ipairs(f and prereqs(f) or EMPTY) do
+      if add(x, depth + 1) then edges[#edges + 1] = { x, q } end
+    end
+    local nx = tonumber(qget(q, "nextQuestInChain"))
+    if nx and nx ~= q and add(nx, depth + 1) then edges[#edges + 1] = { q, nx } end
+    return q
+  end
+  for _, q in ipairs(dq) do add(q, 0) end
+  return nodes, order, edges
+end
+
+-- the chains: connected parts of the graph, each in prerequisite order (ties: level, then id)
+local function chainsOf(nodes, order, edges)
+  local up = {}
+  local function find(q) while up[q] and up[q] ~= q do q = up[q] end return q end
+  for _, q in ipairs(order) do up[q] = q end
+  for _, e in ipairs(edges) do local a, b = find(e[1]), find(e[2]); if a ~= b then up[b] = a end end
+  local indeg, outs = {}, {}
+  for _, q in ipairs(order) do indeg[q], outs[q] = 0, {} end
+  for _, e in ipairs(edges) do indeg[e[2]] = indeg[e[2]] + 1; outs[e[1]][#outs[e[1]] + 1] = e[2] end
+  local function lv(q) local f = nodes[q].f return (f and f.level) or 0 end
+  local function less(a, b) if lv(a) ~= lv(b) then return lv(a) < lv(b) end return a < b end
+  local groups, gorder = {}, {}
+  for _, q in ipairs(order) do
+    local r = find(q)
+    if not groups[r] then groups[r] = {}; gorder[#gorder + 1] = r end
+    groups[r][#groups[r] + 1] = q
+  end
+  local out = {}
+  for _, r in ipairs(gorder) do
+    local ready, seq = {}, {}
+    for _, q in ipairs(groups[r]) do if indeg[q] == 0 then ready[#ready + 1] = q end end
+    while #ready > 0 do
+      tsort(ready, less)
+      local q = table.remove(ready, 1)
+      seq[#seq + 1] = q
+      for _, x in ipairs(outs[q]) do indeg[x] = indeg[x] - 1; if indeg[x] == 0 then ready[#ready + 1] = x end end
+    end
+    out[#out + 1] = seq
+  end
+  return out
+end
+
+-- {key, name, total, done, inlog, ready, chains = {{steps = {{q, name, level, state, why, obj, who, at, reward}}, state,
+-- done, first}}} or nil without the dungeon. No quests: chains is empty. One step per quest, ordered best state first.
+function D.QuestChains(key)
+  local e = key and D.Entry(key)
+  if type(e) ~= "table" then return nil end
+  local okC, card = pcall(D.QuestCard, e)
+  if not okC then DR:Error("dungeon quest chains", card); card = nil end
+  local dq, rw = {}, {}
+  for _, it in ipairs(type(card) == "table" and card.list or EMPTY) do
+    dq[#dq + 1] = it.q
+    local p = type(it.rewards) == "table" and it.rewards.pick
+    if p and p.suits then rw[it.q] = p.name end
+  end
+  return D.ChainModel(e.key, tostring(e.name or key), dq, rw)
+end
+
+-- #767: the model of any quest list (class mode too); opts.other: no state of yours, opts.byLevel: chains by level
+function D.ChainModel(key, name, dq, rw, opts)
+  opts = opts or EMPTY
+  local m = { key = key, name = name, total = 0, done = 0, inlog = 0, ready = 0, chains = {} }
+  if #dq == 0 then return m end
+  local nodes, order, edges = graph(dq)
+  local N = DR.Nav
+  for _, seq in ipairs(chainsOf(nodes, order, edges)) do
+    local c = { steps = {}, state = "done", done = 0 }
+    local before, open
+    for _, q in ipairs(seq) do
+      local f = nodes[q].f
+      local name = (f and f.name) or (N and N.QuestName and N.QuestName(q)) or ("quest " .. q)
+      local st, why
+      if opts.other then st = "other" else st, why = stepState(q, f, before, open) end
+      local s = { q = q, name = name, level = f and f.level, req = f and f.req, state = st, why = why,
+        reward = st ~= "done" and rw[q] or nil }
+      if st == "active" then s.obj = D.QuestObjective(q)
+      elseif st == "ready" then s.who, s.at = f and f.taker, f and f.takerAt
+      elseif st ~= "done" then s.who, s.at = f and f.giver, f and f.giverAt end
+      local G = not opts.other and DR.Goto -- #747: a summon item its objective needs and you don't have
+      local need = (st == "active" or st == "pickup") and G and G.Need and G.Need(q)
+      if need and not need.have then s.need = need end
+      c.steps[#c.steps + 1] = s
+      if RANK[st] < RANK[c.state] then c.state = st end
+      if st == "done" then c.done = c.done + 1; m.done = m.done + 1 end
+      if st == "active" or st == "ready" then m.inlog = m.inlog + 1 end
+      if st == "ready" then m.ready = m.ready + 1 end
+      m.total = m.total + 1
+      before, open = name, st ~= "done"
+    end
+    c.first = c.steps[1] and (c.steps[1].level or 0) or 0
+    m.chains[#m.chains + 1] = c
+  end
+  tsort(m.chains, function(a, b)
+    if not opts.byLevel and RANK[a.state] ~= RANK[b.state] then return RANK[a.state] < RANK[b.state] end
+    if a.first ~= b.first then return a.first < b.first end
+    return a.steps[1].q < b.steps[1].q
+  end)
+  return m
+end
+
+-- a step's text: the mark, [level] name and its detail (progress, where to hand in, who gives it, after X, why not)
+local function place(s)
+  if s.who and s.at then return tostring(s.who) .. ", " .. tostring(s.at) end
+  return s.who or s.at
+end
+local function detail(s)
+  if s.need then return "needs the " .. tostring(s.need.name) end
+  if s.state == "active" then return s.obj or "in your log"
+  elseif s.state == "ready" then local p = place(s) return "hand in" .. (p and (": " .. p) or "")
+  elseif s.state == "pickup" then local p = place(s) return p and ("from " .. p) or "pick up"
+  elseif s.state == "later" or s.state == "blocked" then return s.why
+  elseif s.state == "other" then local p = place(s) return p and ("from " .. p) or nil end
+  return nil
+end
+function D.QuestStepText(s, indent)
+  local lv = s.level and format("[%d] ", s.level) or ""
+  local d = detail(s)
+  local body = lv .. tostring(s.name)
+  local mark = MARK[s.state] or ""
+  local head = (indent and "  " or "") .. (s.state == "done" and mark or ("|cff" .. COLOR[s.state] .. mark .. "|r"))
+  local short = head .. " |cff" .. COLOR[s.state] .. body .. "|r"
+  if not d then return short, { short } end
+  return short .. "  |cff" .. (s.state == "done" and COLOR.done or "c0c0c0") .. tostring(d) .. "|r", { short }
+end
+
+-- the hover of a chain: every step with its state
+local function chainTip(c)
+  local t = { { title = format("Chain: %d / %d done", c.done, #c.steps) } }
+  for _, s in ipairs(c.steps) do
+    local d = detail(s)
+    t[#t + 1] = format("|cff%s%s%s|r%s", COLOR[s.state], s.level and format("[%d] ", s.level) or "", tostring(s.name),
+      d and ("  " .. d) or (s.state == "done" and "  done" or ""))
+    if s.reward then t[#t + 1] = "    reward for you: " .. tostring(s.reward) end
+    for _, l in ipairs(s.need and DR.Goto.NeedLines(s.need) or EMPTY) do t[#t + 1] = "    " .. l end
+  end
+  return t
+end
+
+-- the rows: {{text, short, tip, q, strike}}, at most K.ROWS. A done chain is one struck line. Past the budget: the open
+-- chains' done steps go (their hover keeps them) and the done chains share one line; then an open chain is its first
+-- open step with "+N after"; then the last row says how many more. Every row's hover lists its whole chain.
+local function build(m, level)
+  local rows, doneChains = {}, {}
+  for _, c in ipairs(m.chains) do
+    local tip = chainTip(c)
+    if c.state == "done" then
+      local last = c.steps[#c.steps]
+      local name = #c.steps > 1 and (c.steps[1].name .. " -> " .. last.name) or last.name
+      doneChains[#doneChains + 1] = { text = format("%s |cff808080%s (%d/%d)|r", TICK, name, c.done, #c.steps), tip = tip,
+        q = last.q, strike = true, name = last.name }
+    else
+      local k, n = 1, #c.steps
+      if level >= 1 then while k < n and c.steps[k].state == "done" do k = k + 1 end end
+      local stop = n
+      if level >= 2 then stop = k end
+      for i = k, stop do
+        local s = c.steps[i]
+        local text, short = D.QuestStepText(s, i > k)
+        if i == stop and stop < n then text = text .. format("  |cff808080+%d after|r", n - stop) end
+        rows[#rows + 1] = { text = text, short = short, tip = tip, q = s.q, strike = s.state == "done" }
+      end
+    end
+  end
+  if level >= 1 and #doneChains > 1 then
+    local tip = { { title = "Done chains" } }
+    for _, r in ipairs(doneChains) do tip[#tip + 1] = r.name end
+    rows[#rows + 1] = { text = format("%s |cff808080%d chains done|r", TICK, #doneChains), tip = tip, strike = true }
+  else
+    for _, r in ipairs(doneChains) do rows[#rows + 1] = r end
+  end
+  return rows
+end
+function D.QuestTileRows(m)
+  if type(m) ~= "table" then return {} end
+  if #m.chains == 0 then return { { text = "|cff808080No quests in " .. tostring(m.name) .. "|r" } } end
+  local rows
+  for level = 0, 2 do
+    rows = build(m, level)
+    if #rows <= K.ROWS then return rows end
+  end
+  local tip = { { title = "Not shown" } }
+  for i = K.ROWS, #rows do tip[#tip + 1] = rows[i].text end
+  local more = #rows - K.ROWS + 1
+  for i = #rows, K.ROWS, -1 do rows[i] = nil end
+  rows[K.ROWS] = { text = format("|cff808080+%d more - hover|r", more), tip = tip }
+  return rows
+end
+
+-- the caption: "Uldaman quests 4 / 11 done · 2 in log · 1 ready"
+function D.QuestTileCaption(m)
+  if #m.chains == 0 then return m.name .. " quests" end
+  local t = format("%s quests %d / %d done", m.name, m.done, m.total)
+  if m.inlog > 0 then t = t .. format(" \194\183 %d in log", m.inlog) end
+  if m.ready > 0 then t = t .. format(" \194\183 %d ready", m.ready) end
+  return t
+end
+
+-- the dungeon of the tile: the one you are in, else the one picked (dungeon mode), else NOW's DUNGEON step's; nil: none
+function D.QuestTileKey(Nav, n)
+  local okH, here = pcall(D.Here, D)
+  if okH and type(here) == "table" and here.key then return here.key end
+  local st = D.State and D:State()
+  if st and st.key then return st.key end
+  local s = n and n.step and Nav and type(Nav.steps) == "table" and Nav.steps[n.step]
+  if type(s) == "table" and s.type == "DUNGEON" and D.StepKey then return D.StepKey(s) end
+  return nil
+end
+
+-- Called from UI.BuildRows after the NEXT rows and the actions tile (which wins): in dungeon context the step, dungeon and Then
+-- rows go and the quest rows take the card; the Use / Hearthstone / how row and the tip (an Equip offer) stay.
+function D.QuestTileApply(rows, Nav, n)
+  rows.dqStrike, rows.dqGoto = nil, nil
+  local m = D.ClassTile and D.ClassTile() -- #767: class mode's list wins
+  if not m then
+    if rows.nextCaption == "ACTIONS" then return false end -- dungeon mode's actions tile (#175) lists the quests' steps
+    local key = D.QuestTileKey(Nav, n)
+    if not key then return false end
+    local ok
+    if D.Memo then ok, m = pcall(D.Memo, "questChains", D.QuestChains, key) else ok, m = pcall(D.QuestChains, key) end
+    if not ok then DR:Error("dungeon quest tile", m) return false end
+    if type(m) ~= "table" then return false end
+  end
+  local UI = DR.UI
+  rows.ord, rows.short, rows.tips = rows.ord or {}, rows.short or {}, rows.tips or {}
+  for _, k in ipairs(UI.STEP_ROWS) do
+    if k ~= "next" or rows.nextStep then rows[k], rows.ord[k], rows.short[k], rows.tips[k] = "", nil, nil, nil end
+  end
+  for _, k in ipairs({ "dungeon", "then" }) do rows[k], rows.ord[k], rows.short[k], rows.tips[k] = "", nil, nil, nil end
+  local list = D.QuestTileRows(m)
+  local hint = {}
+  for _, r in ipairs(m.class and list or EMPTY) do -- #767: say what a click does, once per chain's hover
+    if r.q and type(r.tip) == "table" and not hint[r.tip] then
+      hint[r.tip] = true
+      r.tip[#r.tip + 1] = "|cff8cbfffClick: the way to it becomes NOW (/dr goto quest)|r"
+    end
+  end
+  rows.dqQuest, rows.dqStrike = {}, {}
+  for i, k in ipairs(UI.QUEST_ROWS) do
+    local r = list[i]
+    rows[k], rows.ord[k] = r and r.text or "", nil
+    rows.short[k], rows.tips[k] = r and r.short, r and r.tip
+    rows.dqQuest[k], rows.dqStrike[k] = r and r.q, r and r.strike or nil
+  end
+  rows.dqGoto = m.class and true or nil -- #767: a click is /dr goto quest <id>
+  rows.nextCaption = D.QuestTileCaption(m)
+  local all = { { title = rows.nextCaption } }
+  for _, c in ipairs(m.chains) do
+    for i, s in ipairs(c.steps) do
+      all[#all + 1] = format("%s|cff%s%s|r", i > 1 and "  " or "", COLOR[s.state], tostring(s.name))
+    end
+  end
+  rows.tips.nextCaption = all
+  rows.questSummary = nil
+  return true
+end

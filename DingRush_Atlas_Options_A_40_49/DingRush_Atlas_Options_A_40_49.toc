@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: DingRush Atlas options A 40-49
+## Notes: DingRush's Atlas: the stage options of one faction and level bracket, for the game's repair. Loaded on demand at your level.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-DingRush-Kind: atlasopts
+## X-DingRush-Licence: CC0 (LICENSE-DATA)
+## X-DingRush-Inputs: tools/atlas.py: the hub blocks of tools/hubs.py cut into parts and simulated again on their merged lines, ordered by DingRush/plan/SearchBeam.lua; IDs and computed numbers only
+## X-DingRush-Build: 263863679
+## X-DingRush-Faction: Alliance
+## X-DingRush-Levels: 40-49
+
+Options_A_40_49.lua

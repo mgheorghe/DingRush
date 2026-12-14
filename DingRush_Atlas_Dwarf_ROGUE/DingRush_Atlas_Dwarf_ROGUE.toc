@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: DingRush Atlas Dwarf ROGUE
+## Notes: DingRush's Atlas: the plans to 60 of the Dwarf ROGUE (plain and with dungeons). Loaded on demand for that character.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-DingRush-Kind: atlas
+## X-DingRush-Licence: CC0 (LICENSE-DATA)
+## X-DingRush-Inputs: tools/atlas.py: the hub blocks of tools/hubs.py cut into parts and simulated again on their merged lines, ordered by DingRush/plan/SearchBeam.lua; IDs and computed numbers only
+## X-DingRush-Build: 263863679
+## X-DingRush-Faction: Alliance
+## X-DingRush-Keys: 3:ROGUE
+
+Plan_Dwarf_ROGUE.lua
+Plan_Dwarf_ROGUE_dungeons.lua

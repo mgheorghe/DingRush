@@ -1,0 +1,28 @@
+## Interface: 16001
+## Title: DingRush Data
+## Notes: World data for DingRush: area to map, supply vendors, trails, fishing pools, NPC spots, dungeon bosses and loot, where-exactly hints. Loaded on demand. Not part of the MIT core.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+## X-DingRush-Source: cmangos
+## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
+## X-DingRush-Kind: data
+## X-DingRush-Digest: 5cb7455f10fc
+## X-DingRush-Built: 2026-12-13
+
+Zones.lua
+Supply.lua
+Roads.lua
+Fish.lua
+Places.lua
+Dungeons.lua
+Hints.lua
+Services.lua
+Graveyards.lua
+QuestFlags.lua
+Droppers.lua
+Respawn.lua
+ItemBind.lua
+Races.lua
+QuestWaits.lua

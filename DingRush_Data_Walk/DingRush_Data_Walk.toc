@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: DingRush Data Walk
+## Notes: Where you can walk (#667): the coarse walk grid of DingRush's live distances.
+## Author: MirceaDan
+## Dependencies: DingRush
+## X-DingRush-Kind: data
+
+Walk.lua

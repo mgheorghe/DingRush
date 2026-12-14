@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: DingRush Warm Starts (Horde 30-39)
+## Notes: Warm-start routes for Horde 30-39: a seed for DingRush's live router on a character with no route of its own (DingRush_Seeds loads it). Loaded on demand.
+## Author: MirceaDan
+## Dependencies: DingRush, DingRush_Seeds
+## LoadOnDemand: 1
+## X-DingRush-Kind: warm
+## X-DingRush-Faction: Horde
+## X-DingRush-Levels: 30-39
+
+Warm.lua
