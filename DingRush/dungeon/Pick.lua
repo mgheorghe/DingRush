@@ -24,7 +24,7 @@ end
 -- #175: the quests tile. A quest's state comes live from the quest log; the guide's state only for a quest
 -- not in the log (where it starts, what it waits on).
 do
-  local SHOWN = { log = true, ready = true, chain = true, inside = true, after = true }
+  local SHOWN = { log = true, ready = true, chain = true, inside = true, after = true, post = true, prep = true }
   local RANK = { turnin = 1, ["do"] = 2, accept = 3, later = 4, done = 5 }
   local MERGE = { turnin = 1, ["do"] = 2, accept = 3, done = 4, later = 5 } -- merge order: a variant turned in covers the rest
   local MAX_ROWS = 8
@@ -45,6 +45,11 @@ do
     local req = gq and tonumber(gq.req)
     if req and req > myLevel() then return "later", format("at level %d", req) end
     local st = gq and gq.state
+    if st == "post" then -- #789: the run opens it (Somber News, Shaw Needs To Know): to take once its chain is done
+      local okP, open = pcall(function() return N and N.OpenPrereqs and N.OpenPrereqs(q) or {} end)
+      if okP and type(open) == "table" and #open == 0 then return "accept" end
+      return "later", "after the run"
+    end
     if st == "after" then
       local why = tostring(gq.why or "")
       local pre = why:match("^after (.-), ") or why:match("^after (.+)$")
@@ -577,18 +582,28 @@ function D.OrderPrep(defs)
   local QSTEP = { ACCEPT = 1, COMPLETE = 2, TURNIN = 3 }
   local items, tail, turninIn = {}, {}, {}
   local seenDungeon = false
+  local head, pend, last = {}, {}, nil -- #789: a BIND stays after the step before it, a HEARTH before the step after it
   for _, a in ipairs(defs) do
     if a.type == "DUNGEON" then seenDungeon = true end
-    if seenDungeon or not QSTEP[a.type] then
+    if not seenDungeon and a.type == "BIND" then
+      if last then last.ba = last.ba or {}; last.ba[#last.ba + 1] = a else head[#head + 1] = a end
+    elseif not seenDungeon and a.type == "HEARTH" then
+      pend[#pend + 1] = a
+    elseif seenDungeon or not QSTEP[a.type] then
+      for _, h in ipairs(pend) do tail[#tail + 1] = h end
+      pend = {}
       tail[#tail + 1] = a
     else
       local it = { s = a, q = a.q, rank = QSTEP[a.type], pos = (a.map and a.x and a.y) and a or nil,
         w = a.type == "COMPLETE" and (tonumber(a.minutes) or 5) * 60 or 15, x = tonumber(a.xp) or 0,
         needs = type(a.needs) == "table" and a.needs or nil }
       if a.type == "TURNIN" then turninIn[a.q] = true end
+      if #pend > 0 then it.hb, pend = pend, {} end
       items[#items + 1] = it
+      last = it
     end
   end
+  for _, h in ipairs(pend) do tail[#tail + 1] = h end
   if #items < 2 then return D.PlaceTail(defs), "guide" end
   local m, px, py = DR.Pos()
   local from = (m and px and py) and { map = m, x = px, y = py } or nil
@@ -614,9 +629,29 @@ function D.OrderPrep(defs)
   if scB > scA + 1e-6 then best, name = b, "nearest first" end
   if scC > max(scA, scB) + 1e-6 and RP.Valid(c, turninIn) then best, name = c, "local search" end
   local out = {}
-  for _, it in ipairs(best) do out[#out + 1] = it.s end
+  for _, a in ipairs(head) do out[#out + 1] = a end
+  for _, it in ipairs(best) do
+    for _, a in ipairs(it.hb or {}) do out[#out + 1] = a end
+    out[#out + 1] = it.s
+    for _, a in ipairs(it.ba or {}) do out[#out + 1] = a end
+  end
   for _, a in ipairs(tail) do out[#out + 1] = a end
   return D.PlaceTail(out), name
+end
+
+-- #789: the guide's BIND is skipped where you are bound already; its HEARTH when the stone is not ready by then (s.sec:
+-- planned seconds into the prep) or lands away from the bind you have there. bind = {map, x, y} or nil.
+function D.HearthSkip(s, bind)
+  local N = DR.Nav
+  local PD, near = N and N.PointDistance, D.K.BIND_SAME_YD
+  local function at(a, b)
+    local d = a and b and a.map and a.x and a.y and b.map and b.x and b.y and PD and PD(a, b)
+    return d ~= nil and d ~= false and d <= near
+  end
+  if s.type == "BIND" then return at(s, bind) end
+  local cd = N and N.HearthCooldown and N.HearthCooldown()
+  if cd == nil or cd > (tonumber(s.sec) or 0) then return true end
+  return not at(type(s.dest) == "table" and s.dest or nil, bind)
 end
 
 -- new #42: the turn-ins dungeon mode adds (a.all: quests the guide left out) go after the run where they cost the
@@ -674,14 +709,24 @@ function D:InsertPrep(key)
   local st = self:State()
   local ran = st and st.key == key and (tonumber(st.runs) or 0) > 0 and (self:RunsLeft(key) or 0) <= 0
   local defs = {}
+  local bs = N.BindSpot and N:BindSpot()
+  local bind = type(bs) == "table" and bs or nil
   for _, s in ipairs(g.steps) do
     local skip = false
     if s.q and s.type == "ACCEPT" then skip = questInLog(s.q) or questDone(s.q)
     elseif s.q and s.type == "COMPLETE" then skip = questDone(s.q) or (N.ObjectivesDone and N.ObjectivesDone(s.q))
     elseif s.q and s.type == "TURNIN" then skip = questDone(s.q)
-    elseif s.type == "DUNGEON" then skip = ran end
+    elseif s.type == "DUNGEON" then skip = ran
+    elseif s.type == "BIND" or s.type == "HEARTH" then skip = D.HearthSkip(s, bind) end
+    if s.type == "BIND" then -- the bind's name in GetBindLocation's words, when known: BIND and HEARTH check it
+      local nm
+      if DR.Moves and DR.Moves.NpcAt then nm = select(2, DR.Moves.NpcAt(s.npc, s.map)) end
+      bind = { map = s.map, x = s.x, y = s.y, name = s.at or nm or (skip and bind and bind.name) or nil }
+    end
     if not skip then
       local a = copyStep(s, key)
+      if s.type == "BIND" then a.at = bind.name end
+      if s.type == "HEARTH" and bind and bind.name then a.to = bind.name end
       if s.type == "DUNGEON" then
         local qs = {}
         for _, q in ipairs(type(s.quests) == "table" and s.quests or {}) do qs[#qs + 1] = q end

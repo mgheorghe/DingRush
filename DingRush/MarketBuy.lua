@@ -96,7 +96,7 @@ function M.Share(id, worn, total)
     local w = worn[s] or 0
     if not weak or w < weak then weak = w end
   end
-  return (sc - (weak or 0)) / max(1, total or 0), sc
+  return (sc - (weak or 0)) / max(1, total or 0), sc, loc
 end
 
 local function priced() return M.Priced and M.Priced() end
@@ -148,10 +148,10 @@ function M.WeaponCands(level, worn, total, out, stop)
     if e.req <= level + BK.WEAPON_AHEAD and N.WeaponKnows(e.sub) then
       local price = ahLowest(e.id)
       if price then
-        local share, sc = M.Share(e.id, worn, total)
+        local share, sc, loc = M.Share(e.id, worn, total)
         if share and share > 0 then
           out[#out + 1] = { id = e.id, name = e.name or ("item " .. tostring(e.id)), price = price, share = share, score = sc,
-            weapon = true, state = "missing" }
+            weapon = true, loc = loc, state = "missing" }
         elseif not share then unknown = true end
       end
     end
@@ -287,6 +287,10 @@ function M.BuyVerdict(b, budget, c, level)
       return out
     end
   end
+  if b.weapon and out.net <= 0 then -- #778: a weapon that costs more time in gold than it saves is never advised
+    out.verdict, out.why = "skip", format("saves ~%s, its gold is ~%s of play", mins(gainSec), mins(feeSec))
+    return out
+  end
   if b.price > budget then
     out.verdict = "skip"
     out.why = format("can't afford (%s to spare, it costs %s)", money(budget), money(b.price))
@@ -305,11 +309,29 @@ end
 function M.BuyPlan(cands, budget, level)
   local out, total, value = {}, 0, 0
   local c = cps(level)
-  for _, b in ipairs(cands or EMPTY) do
-    if b.state ~= "alt" then
+  -- #778: a slot takes one weapon (a one-hand slot pair two): the best by its net, each measured against the worn one
+  local keep, best = {}, {}
+  for i, b in ipairs(cands or EMPTY) do
+    if b.weapon and b.state ~= "alt" then
+      local v = M.BuyVerdict(b, budget or 0, c, level)
+      if v.verdict == "buy" then
+        local g = best[b.loc or b.id] or {}
+        best[b.loc or b.id] = g
+        g[#g + 1] = { i = i, net = v.net }
+      end
+    end
+  end
+  for loc, g in pairs(best) do
+    table.sort(g, function(x, y) return x.net > y.net or (x.net == y.net and x.i < y.i) end)
+    for k = 1, #(EQUIP[loc] or EMPTY) > 0 and #EQUIP[loc] or 1 do
+      if g[k] then keep[g[k].i] = true end
+    end
+  end
+  for i, b in ipairs(cands or EMPTY) do
+    if b.state ~= "alt" and (not b.weapon or keep[i]) then
       local v = M.BuyVerdict(b, (budget or 0) - total, c, level)
       if v.verdict == "buy" then
-        out[#out + 1] = { id = b.id, name = b.name, price = b.price, gainSec = floor(v.gainSec + 0.5),
+        out[#out + 1] = { id = b.id, name = b.name, weapon = b.weapon, price = b.price, gainSec = floor(v.gainSec + 0.5),
           feeSec = floor(v.feeSec + 0.5), net = floor(v.net + 0.5), why = v.why, numbers = v.numbers, want = itemCount(b.id) + 1 }
         total = total + b.price
         value = value + max(0, v.net)
@@ -598,6 +620,13 @@ function M.Report()
   local level = myLevel()
   local have = DR.Num and DR.Num(GetMoney) or 0
   local spare = DR.Spendable and DR.Spendable(have) or have
+  local goal, gi = 0, nil -- #779: the epic mount at 60 holds its gold first
+  if DR.Plan.GoalReserve then goal, gi = DR.Plan.GoalReserve(level, spare) end
+  if gi then
+    add(format("goal: epic mount at 60 needs %s, ~%s earned on the way; holding %s", money(gi.need), money(gi.earn),
+      money(goal)))
+    spare = spare - goal
+  end
   local c = cps(level)
   local cands = M.BuysCached()
   if cands == nil then add("buy: the sets are not read yet")

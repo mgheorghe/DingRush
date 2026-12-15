@@ -197,7 +197,7 @@ function PS.SeqOf(P, steps)
       local o = P.opts[s.o]
       local kb = {}
       for _, k in ipairs(o.k or NO_LIST) do kb[#kb + 1] = { k[1], (k[2] == 1 or k[2] == true) and 1 or 0, k[3] or 0 } end
-      local a = { k = "stage", zone = o.zone, lo = o.lo, hi = o.hi, yd = o.yd or 0, fix = o.fix or 0,
+      local a = { k = "stage", zone = o.zone, lo = o.lo, lw = o.lw, hi = o.hi, yd = o.yd or 0, fix = o.fix or 0,
         xq = (o.xq or 0) + (s.lx or 0), kb = kb, b = s.bind and true or nil, tr = s.tr and true or nil } -- (lx: #592)
       if s.top then a.tc = { s.topMl, s.topE } end
       local d = o.dungeon
@@ -213,7 +213,7 @@ function PS.SeqOf(P, steps)
         top = s.top or 0, mt = s.mt, mv = s.mv }
     else
       seq[j] = { k = "grind", zone = s.zone, at = s.at, to = s.to, ml = s.ml, e = s.ce, forced = s.forced,
-        tail = s.tail, mv = s.mv }
+        tail = s.tail, mv = s.mv, zl = s.zl } -- (#799: zl, its quest line {qs, kb, yd, fix, xq})
     end
   end
   return seq, edge
@@ -430,12 +430,25 @@ local function act(c, a, e, noLeg, sh, strict)
     if to > L + 1e-9 then
       local g, gf, gw = grindAt(c, L, to, tonumber(a.ml) or max(1, floor(L) - 1), a.e)
       if g then
-        if c.teach then g, gf, gw = lacking(c, L, g, gf, gw) end
         -- #593: a grind moved to a camp of another zone (mv: the search's change of zone)
         if a.mv then
           if not noLeg then S.travel = S.travel + (tonumber(a.mv) or 0) end
           c.zone = a.zone
         end
+        if a.zl then -- #799: its quest line first, re-priced as a stage, then the camp for what is left
+          local walk, kill, fix, X = stagePrice(c, a.zl, L)
+          local lf = c.teach and lack(c, c, L) or 1
+          if c.P then
+            local kf, kw = stageKillParts(c, a.zl, L)
+            addParts(c, kf * lf, kw * lf, 0, 0, 0, 0)
+          end
+          S.travel, S.kill, S.fixed = S.travel + walk, S.kill + kill * lf, S.fixed + fix
+          L = addXP(L, X)
+          c.L = L
+          if to <= L + 1e-9 then return true end
+          g, gf, gw = grindAt(c, L, to, tonumber(a.ml) or max(1, floor(L) - 1), a.e)
+        end
+        if c.teach then g, gf, gw = lacking(c, L, g, gf, gw) end
         eatGrind(c, g, L, to)
         S.grind, c.L = S.grind + g, to
         if c.P then addParts(c, 0, 0, gf, gw, 0, 0) end
@@ -444,7 +457,7 @@ local function act(c, a, e, noLeg, sh, strict)
     end
     return false
   end
-  local lo, hi = tonumber(a.lo) or 1, tonumber(a.hi) or 60
+  local lo, hi = PS.Lo(a), tonumber(a.hi) or 60
   local top = K.topUp
   if not (L <= hi + K.late and not (strict and lo - L > top + 1e-9)) then return false end
   if not noLeg then
@@ -456,7 +469,8 @@ local function act(c, a, e, noLeg, sh, strict)
       addParts(c, 0, 0, 0, 0, fl, bt)
     end
   end
-  if sh >= 1 and L < lo - 1e-9 then
+  -- #811: a part-done stage tops up to its first level too, else its rest is priced below it until the ding
+  if L < lo - 1e-9 then
     local tc = a.tc
     local g, gf, gw = grindAt(c, L, lo, tc and tonumber(tc[1]) or max(1, floor(L) - 1), tc and tc[2] or 0)
     if g then

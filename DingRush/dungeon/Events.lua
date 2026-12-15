@@ -255,11 +255,26 @@ do
     return r
   end
 
-  -- The run of dungeon mode's state s counts once when it had kills (or was finished).
+  -- #789: the character's runs of a dungeon (saved), kept across /dr dungeon; never below this mode session's.
+  function D.RunsDone(key, s)
+    local t = type(DingRushLog) == "table" and DingRushLog.dungeonRuns
+    local n = type(t) == "table" and tonumber(t[key]) or 0
+    local m = (type(s) == "table" and s.key == key and tonumber(s.runs)) or 0
+    return n > m and n or m
+  end
+
+  -- A run counts once when it had kills (or was finished): into the mode's state s (nil for D.free) and the saved count.
   function D.CountRun(s, r)
-    if type(s) == "table" and type(r) == "table" and not r.counted and (r.finished or kills(r) > 0) then
-      s.runs = (tonumber(s.runs) or 0) + 1
+    if type(r) == "table" and not r.counted and (r.finished or kills(r) > 0) then
+      if type(s) == "table" then s.runs = (tonumber(s.runs) or 0) + 1 end
+      if type(DingRushLog) == "table" and r.key then
+        local t = type(DingRushLog.dungeonRuns) == "table" and DingRushLog.dungeonRuns or {}
+        DingRushLog.dungeonRuns = t
+        local n, m = (tonumber(t[r.key]) or 0) + 1, (type(s) == "table" and s.key == r.key and tonumber(s.runs)) or 0
+        t[r.key] = n > m and n or m
+      end
       r.counted = true
+      D.Dirty()
     end
   end
 
@@ -308,6 +323,7 @@ do
     else
       e = here or (type(D.free) == "table" and D.Entry(D.free.key)) or nil
       if not e then return false end
+      D.CountRun(nil, D.free)
       r = D.FreshRun(e.key, here ~= nil and here.key == e.key)
       D.free = r
     end
@@ -463,6 +479,7 @@ function D:OnWorld()
       check()
     elseif f and not f.left then
       f.left = time()
+      D.CountRun(nil, f)
       learn(D.LearnRun, f, D.Entry(f.key))
       learn(D.PlanRan, f, D.Entry(f.key))
     end

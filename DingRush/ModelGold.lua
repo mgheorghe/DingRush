@@ -141,6 +141,38 @@ function Model.GoldPrice(G, t)
   return nInfo.floor, nInfo
 end
 
+---------------------------------------------------------------------------------------------------- goals at 60
+-- #779: the epic mount at 60 (copper: Forever's Journeyman Riding with the epic included; the paladin and warlock class
+-- quests' fees and materials, ESTIMATE) and the priority's weight W: an hour farming its gold at 60 in leveling hours.
+Model.GOAL = { LEVEL = 60, EPIC = 10000000, EPIC_PALADIN = 6500000, EPIC_WARLOCK = 7000000, FAST_W = 0, BALANCED_W = 1,
+  GOLD_W = 2 }
+local GO = Model.GOAL
+function Model.EpicCost(cls) return GO["EPIC_" .. tostring(cls or "")] or GO.EPIC end
+function Model.GoalWeight(priority)
+  return (priority == "fast" and GO.FAST_W) or (priority == "gold" and GO.GOLD_W) or GO.BALANCED_W
+end
+
+-- The gold the goal at 60 holds now. Q = {level, have, cls, priority, mailIn, train (copper owed on the way), secs =
+-- function(L) seconds of play at level L}; G as GoldNet's. The gold earned on the way and mailed in pays first; the
+-- rest is held from what you have, x min(1, W). -> reserve (copper), {need, earn, short, w, lam (seconds a copper)}
+function Model.GoalReserve(Q, G)
+  local L0, L1 = Q.level or 1, GO.LEVEL
+  local need = Model.EpicCost(Q.cls) + max(0, Q.train or 0)
+  local earn = 0
+  for l = floor(L0), L1 - 1 do
+    local s = (Q.secs and Q.secs(l) or 0) * (l == floor(L0) and (1 - (L0 - l)) or 1)
+    if s > 0 then earn = earn + max(0, Model.GoldNet(G, l)) * s / 3600 end
+  end
+  local w = Model.GoalWeight(Q.priority)
+  local short = max(0, need - earn - max(0, Q.mailIn or 0))
+  local have = max(0, Q.have or 0)
+  local reserve = floor(min(have, short) * min(1, w) + 0.5)
+  local net = Model.GoldNet(G, L1 - 1)
+  local lam = Model.GoldFloor(G, L1)
+  if short > have and net > 0 then lam = max(lam, w * 3600 / net) end
+  return reserve, { need = need, earn = floor(earn + 0.5), short = floor(short + 0.5), w = w, lam = lam }
+end
+
 ---------------------------------------------------------------------------------------------------- tools
 -- What a tool changes in a price and what it costs (new #88, DESIGN-V6 5.7): its payback is two re-times of the plan
 -- (with and without it) less its seconds and copper. Every number is an ESTIMATE until play measures it.

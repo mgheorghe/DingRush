@@ -143,8 +143,42 @@ do
     return ok and type(r) == "table" and r or nil
   end
 
+  -- #779: the epic mount at 60 when wanted (Plan.GoalReserve): {level, need, have, earn, held, short, text, color,
+  -- shortText} or nil. short = what neither the way there, the mail-in nor your gold covers.
+  function B.Goal(have, lvl)
+    local Pl, M = DR.Plan, DR.Model
+    if not (Pl and Pl.GoalReserve and M and M.GOAL) then return nil end
+    have, lvl = have or B.Have(), lvl or B.Level()
+    if not (have and lvl) then return nil end
+    local ok, held, gi = pcall(Pl.GoalReserve, lvl, have)
+    if not (ok and type(gi) == "table" and tonumber(gi.need)) then return nil end
+    local L, short = M.GOAL.LEVEL, max(0, (tonumber(gi.short) or 0) - have)
+    local g = { level = L, need = gi.need, have = have, earn = gi.earn, held = tonumber(held) or 0, short = short }
+    g.text = format("Epic mount at %d: %s of %s", L, B.Short(have), B.Short(gi.need)) .. DOT .. "held "
+      .. B.Short(g.held) .. DOT .. (short > 0 and "short ~" .. B.Short(short) or "on track")
+    g.color = short > 0 and "ffd060" or "a0d8a0"
+    g.shortText = format("Epic %d: %s/%s", L, B.Short(have), B.Short(gi.need))
+    return g
+  end
+
+  -- the goal's hover rows
+  local function goalRows(out, g)
+    out[#out + 1] = { head = format("Epic mount at %d", g.level) }
+    out[#out + 1] = { "Needed (with training)", B.Money(g.need) }
+    out[#out + 1] = { "Earned on the way", B.Money(g.earn) }
+    out[#out + 1] = { "Held now", B.Money(g.held) }
+    out[#out + 1] = { "Still short", g.short > 0 and B.Money(g.short) or "none" }
+  end
+
   function B:Line(route)
     local s = self:Status(route)
+    local g = B.Goal()
+    if g then -- #779: the goal's line unless the route's own milestone is still ahead
+      local b, lvl = B.Data(route), B.Level()
+      local M = b and tonumber(b.target.level)
+      if s and M == g.level then return s.text .. DOT .. "held " .. B.Short(g.held), s.color, s.short end
+      if not s or (lvl and M and lvl >= M) then return g.text, g.color, g.shortText end
+    end
     if not s then
       local r = B.Reserve()
       if r then return r.text, r.color, r.short end
@@ -157,12 +191,17 @@ do
   function B:TipLines(route)
     local b = B.Data(route)
     local r = B.Reserve()
+    local g = B.Goal()
     if not b then
-      if not r then return nil end
-      local out = { { title = "Gold held back for the plan's buys" } }
-      if r.have then out[#out + 1] = { "Now", B.Money(r.have) } end
-      for _, p in ipairs(r.parts) do out[#out + 1] = { tostring(p.text), B.Money(p.cost) } end
-      out[#out + 1] = { "Total", B.Money(r.total) }
+      if not (r or g) then return nil end
+      local out = { { title = g and "Gold plan: epic mount" or "Gold held back for the plan's buys" } }
+      if g then out[#out + 1] = { "Now", B.Money(g.have) }; goalRows(out, g) end
+      if r then
+        if g then out[#out + 1] = { head = "Held back for the plan's buys" }
+        elseif r.have then out[#out + 1] = { "Now", B.Money(r.have) } end
+        for _, p in ipairs(r.parts) do out[#out + 1] = { tostring(p.text), B.Money(p.cost) } end
+        out[#out + 1] = { "Total", B.Money(r.total) }
+      end
       return out
     end
     local tgt = b.target
@@ -200,6 +239,7 @@ do
     elseif tgt.status == "band" then
       out[#out + 1] = { note = "A little under, inside the band: the route is planned for XP alone." }
     end
+    if g then goalRows(out, g) end
     out[#out + 1] = { gap = true }
     local lvl = B.Level()
     for _, c in ipairs(type(b.curve) == "table" and b.curve or {}) do

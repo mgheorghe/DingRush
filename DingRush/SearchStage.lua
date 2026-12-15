@@ -1,6 +1,6 @@
--- DingRush: the stage search, part 2 (#153): the hub batch of a line (new #121), its or-opt polish (new #168), the
+-- DingRush: the stage search, part 3 (#153): the hub batch of a line (new #121), its or-opt polish (new #168), the
 -- dominance cut and Search.Stage, the stage search itself (new #85), then the marginal price and the catalogue and step
--- orders. Part 1 (Search.lua) holds the scope, the line, its terms and bounds, the actions and the rollout.
+-- orders. Search.lua holds the line, its terms and bounds, the actions and the rollout; SearchScope.lua the scope.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Search = DR.Search
@@ -8,7 +8,7 @@ local Search = DR.Search
 local floor, max, min = math.floor, math.max, math.min
 local ipairs, pairs, type = ipairs, pairs, type
 local tsort = table.sort
--- part 1's locals (Search._)
+-- parts 1 and 2's locals (Search._)
 local S_ = Search._
 local kv, LEG_QUIET, clock, scopeOf, memoTail = S_.kv, S_.LEG_QUIET, S_.clock, S_.scopeOf, S_.memoTail
 local rootOf, maskOf, answer, better, avail = S_.rootOf, S_.maskOf, S_.answer, S_.better, S_.avail
@@ -521,6 +521,7 @@ function Search.Stage(items, ctx, env)
     local a = nd.at
     local s = atK[a]
     if not s then s = ":" .. a; atK[a] = s end
+    if S.UNT then return maskOf(nd) .. s .. ":" .. nd.XP end -- (#736: an until item's size depends on the XP)
     return maskOf(nd) .. s
   end
   local seen = { [keyOf(root)] = core(E, root) }

@@ -87,12 +87,15 @@ function Live:OffspecName()
   return off and (off:gsub("_", " ")) or nil
 end
 
--- #40: what a weapon or armor piece the gear advisor doesn't keep lost to (ge.cmp from ScanGear): short and full
--- reason. Short: "worse than your Chest (ilvl 12 vs 18)": ranks when both are ranked, else item levels when the worn
--- one's is higher, else scores at your weights. Full: both items with item levels and scores. off: the other spec.
-function Live.GearWorseText(cmp, off)
+-- #40: what a weapon or armor piece the gear advisor doesn't keep lost to (ge.cmp): short and full reason, e.g. "worse
+-- than your Chest (ilvl 12 vs 18)": ranks, else higher worn item levels, else scores. off: the other spec. lost: the
+-- other spec's hands loadout line it lost by (#777), said instead of "no other spec wants it".
+function Live.GearWorseText(cmp, off, lost)
   cmp = type(cmp) == "table" and cmp or {}
-  if type(cmp.rule) == "string" and cmp.rule ~= "" then return cmp.rule, cmp.rule end
+  if type(cmp.rule) == "string" and cmp.rule ~= "" then
+    if lost then return cmp.rule .. "; " .. lost, format("%s. For your %s spec, %s.", cmp.rule, off or "other", lost) end
+    return cmp.rule, cmp.rule
+  end
   local vs = cmp.vs
   local function sc(v) return floor((tonumber(v) or 0) + 0.5) end
   local function il(v) return tonumber(v) and tonumber(v) > 0 and tonumber(v) or nil end
@@ -134,7 +137,10 @@ function Live.GearWorseText(cmp, off)
     full = format("It adds nothing at your %s weights (score %d), even in an empty slot.",
       cmp.spec and tostring(cmp.spec) or "stat", sc(cmp.score))
   end
-  if off then
+  if lost then
+    short = short .. "; " .. lost
+    full = full .. format(" For your %s spec, %s.", off or "other", lost)
+  elseif off then
     short = short .. ", no other spec wants it"
     full = full .. format(" Your %s spec doesn't rank it either.", off)
   else
@@ -196,7 +202,7 @@ function Live:GearSellAdvice(bag, slot, info, ge)
     why = DR.GearRank.BelowText(ge.outranked, DR.GearRank.SlotOf(equipLoc))
     full = "Another piece you own is better for this slot: " .. why .. "."
   else
-    why, full = Live.GearWorseText(ge.cmp, self:OffspecName())
+    why, full = Live.GearWorseText(ge.cmp, self:OffspecName(), ge.offLost)
   end
   local setNote = Live.EquipSetNote(bag, slot)
   local C = DR.Craft

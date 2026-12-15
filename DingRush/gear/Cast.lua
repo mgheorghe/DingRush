@@ -739,7 +739,13 @@ local function breakdown(char, sh, ctx, purpose, target)
     if not (proc.stat or proc.kind == "stat") then
       local ab = { name = proc.name or "Proc", school = proc.school or "physical", armor = proc.armor,
         src = proc.src or src, threat_mult = 1 }
-      add(ab, item_proc(sh, proc, weapon, target, k), 0, 0)
+      local dps, mid = 0, ((tonumber(proc.min) or 0) + (tonumber(proc.max) or 0)) / 2
+      if proc.on == "block" then -- the sheet's blocks a second (#775)
+        dps = on_block(sh, { flat = mid }, purpose, k)
+      elseif proc.on == "struck" then
+        dps = mid * (tonumber(proc.chance) or 0) / 100 * M.Effects.StruckPerS(purpose, k)
+      else dps = item_proc(sh, proc, weapon, target, k) end
+      add(ab, dps, 0, 0)
     end
   end
   local awayS = 0

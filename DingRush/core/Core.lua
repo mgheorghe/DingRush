@@ -119,8 +119,7 @@ function DR.ActionBlocked(event, addon, fn)
   if DR.Plain(addon) ~= "DingRush" then return false end
   if DR.Stream and DR.Stream.Blocked and DR.Stream.Blocked(addon, fn) then return true end -- #504: Go live's own, handled
   local combat = (InCombatLockdown and InCombatLockdown()) and true or false
-  DR:Error(event, string.format("%s at %s, in combat: %s", tostring(DR.Plain(fn) or "?"),
-    date and date("%H:%M:%S") or "?", combat and "yes" or "no"))
+  DR:Error(event, string.format("%s, in combat: %s", tostring(DR.Plain(fn) or "?"), combat and "yes" or "no")) -- #786: no time, it is the key
   return true
 end
 DR:On("ADDON_ACTION_BLOCKED", function(_, addon, fn) DR.ActionBlocked("ADDON_ACTION_BLOCKED", addon, fn) end)

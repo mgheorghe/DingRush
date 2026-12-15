@@ -48,6 +48,18 @@ do
       return best
     end
     V6.Centre = centre
+    -- #807: npc's camps {{spot = {map, x, y}, n = spawns}, ...} in spawnsByMap's order, kept (NpcDB is fixed; V6.Forget)
+    local campMemo = {}
+    local function campsOf(npc)
+      local l = campMemo[npc]
+      if l then return l end
+      l = {}
+      for m, pts in pairs(spawnsByMap(npc)) do
+        if #pts > 0 then local c = centre(pts); l[#l + 1] = { spot = { map = m, x = c[1], y = c[2] }, n = #pts } end
+      end
+      campMemo[npc] = l
+      return l
+    end
     -- npc's camp on map: {map, x, y}, or nil when it has no spawn there
     function V6.Camp(npc, map)
       local pts = spawnsByMap(npc)[map]
@@ -93,7 +105,7 @@ do
       return v
     end
     V6.NextTo = nextTo
-    function V6.Forget() nbMemo = {} end
+    function V6.Forget() nbMemo, campMemo = {}, {} end
 
     local function mapName(m)
       return DR.ZoneName(m) -- new #115: never "map N"
@@ -153,13 +165,14 @@ do
 
     -- The fallback camp -> {npc, spot, ml, elite, how = "best" | "priced" | "nearest", rate}, or nil: of your level's quests'
     -- kill mobs and the plan's own on around's map and its neighbours (#100), fallbackLo below to fallbackHi above you, the most
-    -- XP a second to the next level (#736: leg, kills and their deaths), else the other levels' best there, else the nearest.
-    function V6.FallbackCamp(here, level, cls, around)
+    -- XP a second to upTo or the next level (#736: leg, kills, deaths, leg on to `on` x grindLeg), else other levels', else nearest.
+    function V6.FallbackCamp(here, level, cls, around, on, upTo)
       local Pl, M = DR.Plan, DR.Model
       around = around or here
       local K6 = Pl.K
       local Lv = floor(level)
-      local need = max(1, (Pl.XP[Lv] or 0) * (1 - (level - Lv)))
+      local need = max(1, (Pl.XP[Lv] or 0) * (min(upTo or Lv + 1, Lv + 1) - level))
+      local wOn = on and K6.grindLeg or 0
       local cand, order = {}, {}
       local function add(id)
         id = tonumber(id)
@@ -180,6 +193,7 @@ do
       local gf, spec, pf = COST.GrindArgs()
       local rm = K6.grindRisk and DR.SpecTraits.MyRiskMul() or 0
       local best, out, near
+      local far = {} -- #807: the camps for nearest, measured only when nothing is priced (id, camp, ml, elite)
       for _, id in ipairs(order) do
         local lo, hi, elite, hostile = mobInfo(id)
         if lo and hostile and hi > 1 and hi <= V6.HOSTILE_MAX then
@@ -187,26 +201,25 @@ do
           local s1, pd, x1 = M.Grind(Lv, ml, elite, cls, 1, gf, spec, pf)
           if x1 and x1 > 0 then
             local n = math.ceil(need / x1)
-            for m, pts in pairs(spawnsByMap(id)) do
-              if #pts >= K6.campSpawns then
-                local c = centre(pts)
-                local spot = { map = m, x = c[1], y = c[2] }
+            for _, cp in ipairs(campsOf(id)) do
+              local spot = cp.spot
+              local m = spot.map
+              if cp.n >= K6.campSpawns then
                 local win = ml >= Lv - K6.fallbackLo and ml <= Lv + K6.fallbackHi
                 if nextTo(around.map, m) and (win or K6.grindRisk) then
                   local cur = win and best or out
                   local work = n * s1 + COST.RiskSec(n * (pd or 0) * rm, spot, level)
                   if not cur or need / max(1, work) >= cur.rate then -- (no leg can make it dearer: skip the travel)
-                    local rate = need / max(1, (COST.Travel(here, spot) or 0) + work)
+                    local legOn = wOn > 0 and wOn * (COST.Travel(spot, on) or 0) or 0
+                    local rate = need / max(1, (COST.Travel(here, spot) or 0) + work + legOn)
                     if not cur or rate > cur.rate or (rate == cur.rate and id < cur.npc) then
                       cur = { npc = id, spot = spot, ml = ml, elite = elite, how = win and "best" or "priced", rate = rate }
                       if win then best = cur else out = cur end
                     end
                   end
                 elseif not (best or out) then
-                  local d = DR.Nav.PointDistance(around, spot)
-                  if d and (not near or d < near.d or (d == near.d and id < near.npc)) then
-                    near = { npc = id, spot = spot, ml = ml, elite = elite, how = "nearest", d = d }
-                  end
+                  local k = #far
+                  far[k + 1], far[k + 2], far[k + 3], far[k + 4] = id, spot, ml, elite or false
                 end
               end
             end
@@ -214,8 +227,17 @@ do
         end
         pause()
       end
-      V6.last = { cands = #order, best = best and best.npc, out = out and out.npc, near = near and near.npc } -- (/dr v6, tests)
-      return best or out or near
+      for k = 1, (best or out) and 0 or #far, 4 do
+        local id, spot = far[k], far[k + 1]
+        local d = DR.Nav.PointDistance(around, spot)
+        if d and (not near or d < near.d or (d == near.d and id < near.npc)) then
+          near = { npc = id, spot = spot, ml = far[k + 2], elite = far[k + 3], how = "nearest", d = d }
+        end
+      end
+      V6.last = { cands = #order, best = best and best.npc, out = out and out.npc, near = near and near.npc } -- (/dr plan, tests)
+      local c = best or out or near
+      if c then local s = c.spot; c.spot = { map = s.map, x = s.x, y = s.y } end -- (the camp memo's own stays unshared)
+      return c
     end
     -- #736: a grind from here to level `to` at spot: leg + kills + their deaths (Model.Grind's p) -> seconds, XP
     function V6.GrindPrice(here, spot, ml, elite, level, to, cls)
@@ -232,6 +254,103 @@ do
       if not sec then return nil end
       local c = V6.FallbackCamp(here, level, cls, around)
       return c and c.rate and c.rate > xp / max(1, sec) and c or nil
+    end
+    -- #736: where the line in hand goes next: the first open quest step of the stay's last line, else the next stay
+    local function open(s, N) -- (a placed step of the line not done yet)
+      local q, t = s.q, s.type
+      return q and s.map and s.x and s.y and not N.TurnedIn(q) and not (t == "ACCEPT" and N.InLog(q))
+        and not (t == "COMPLETE" and N.ObjectivesDone(q))
+    end
+    function V6.NextStep(p)
+      local N, ln = DR.Nav, L.v6line
+      for _, s in ipairs(ln and ln.p == p and ln.cur == p.cur and ln.steps or NO_LIST) do
+        if open(s, N) then return { map = s.map, x = s.x, y = s.y } end
+      end
+      return V6.NextPlace(p)
+    end
+    -- #736: a due route grind g's place -> the camp to play instead (c.upTo its target, c.why the window's words), or nil.
+    -- Plan.K.grindLeg 0: FallbackFirst (as before #736's gate). Else the plan's camp against the best near one for the same XP (to the next whole
+    -- level at most), each with its leg in, kills, deaths and the leg on to the line's next step at that weight.
+    function V6.GrindPlace(g, spot, target, here, level, cls, around, p)
+      local w, upTo = DR.Plan.K.grindLeg or 0, min(target, floor(level) + 1)
+      if w <= 0 then
+        local c = V6.FallbackFirst(g, spot, target, here, level, cls, around)
+        if c then c.upTo, c.why = upTo, format("stay %d's grind costs more at your level", p.cur or 0) end
+        return c
+      end
+      local sec, xp = V6.GrindPrice(here, spot, tonumber(g.ml) or floor(level), g.elite, level, upTo, cls)
+      if not sec then return nil end
+      local on = V6.NextStep(p)
+      sec = sec + (on and w * (COST.Travel(spot, on) or 0) or 0)
+      local c = V6.FallbackCamp(here, level, cls, around, on, upTo)
+      if not (c and c.rate and c.rate > xp / max(1, sec)) or (c.npc == tonumber(g.mob) and c.spot.map == spot.map) then
+        return nil
+      end
+      local name = qget("NpcDB", g.mob, "name")
+      c.upTo, c.why = upTo, format("grind here instead of %s at %s: the plan's camp is %d min away, %d min more in all",
+        type(name) == "string" and name or ("npc " .. tostring(g.mob)), mapName(spot.map),
+        floor((COST.Travel(here, spot) or 0) / 60 + 0.5), floor((sec - xp / c.rate) / 60 + 0.5))
+      return c
+    end
+    local function detour(a, spot, b)
+      local T = COST.Travel
+      return (T(a, spot) or 0) + (b and (T(spot, b) or 0) - (T(a, b) or 0) or 0)
+    end
+    -- #736: your level after xp more XP (a whole level reached is exact: a float step can't stall)
+    function V6.LevelAfter(level, xp)
+      local XP, lv, left = DR.Plan.XP, level, xp or 0
+      while left > 0 do
+        local Lf = floor(lv)
+        local per = XP[Lf]
+        if not per then break end
+        local room = (Lf + 1 - lv) * per
+        if left < room then return lv + left / per end
+        lv, left = Lf + 1, left - room
+      end
+      return lv
+    end
+    -- #736 E2 (Design 1b): the stay's next route grind g, not due yet, played now -> g, why; else nil. Only when the line
+    -- in hand is about to carry you away from its camp and now (detour + kills) beats both later options for the same XP:
+    -- the plan's camp from where its last `before` hand-in lands (the return trip at Plan.K.grindEarly) and the best near one.
+    function V6.DueEarly(p, g, here, level, cls, around)
+      local Pl, N = DR.Plan, DR.Nav
+      local w, ln = Pl.K.grindEarly or 0, L.v6line
+      if w <= 0 or not (g and ln and ln.p == p and ln.cur == p.cur) then return nil end
+      local spot = V6.Camp(g.mob, g.map)
+      if not spot then return nil end
+      local before, steps, i0, j = {}, ln.steps or NO_LIST, nil, nil
+      for _, q in ipairs(g.before or NO_LIST) do before[q] = true end
+      for i, s in ipairs(steps) do
+        if open(s, N) then
+          i0 = i0 or i
+          if s.type == "TURNIN" and before[s.q] then j = i end
+        end
+      end
+      if not (i0 and j) then return nil end
+      local xp = 0 -- (the XP the line brings up to that hand-in)
+      for i = i0, j do if open(steps[i], N) then xp = xp + (Pl.StepXP(steps[i]) or 0) end end
+      local target = Pl.GrindTo(g, Pl.CatchCap(p, p.cur, level))
+      local now, T = steps[i0], COST.Travel
+      if level >= target - 1e-6 or (T(here, spot) or 0) >= (T(now, spot) or 0) then return nil end -- (not leaving it yet)
+      local lv = V6.LevelAfter(level, xp)
+      if lv >= target - 1e-6 then return nil end -- (the line's own XP reaches it)
+      local ml = tonumber(g.ml) or floor(level)
+      local sN, xN = V6.GrindPrice(nil, spot, ml, g.elite, level, target, cls)
+      local sL, xL = V6.GrindPrice(nil, spot, ml, g.elite, lv, target, cls)
+      if not (sN and sL) then return nil end
+      local due, after = steps[j], nil
+      for i = j + 1, #steps do if open(steps[i], N) then after = steps[i] break end end
+      after = after or V6.NextPlace(p)
+      local nowSec = detour(here, spot, now) + xL * sN / xN
+      local later = w * detour(due, spot, after) + sL
+      local c = V6.FallbackCamp(due, lv, cls, around, after, target)
+      if c and c.spot then
+        local sC, xC = V6.GrindPrice(nil, c.spot, c.ml, c.elite, lv, target, cls)
+        if sC then later = min(later, w * detour(due, c.spot, after) + xL * sC / xC) end
+      end
+      if nowSec >= later then return nil end
+      return g, format("before the line leaves its camp: %d min now against %d min after its hand-ins", floor(nowSec / 60 + 0.5),
+        floor(later / 60 + 0.5))
     end
 
     -----------------------------------------------------------------------
@@ -318,6 +437,112 @@ do
       table.sort(out, function(a, b) if a.rate ~= b.rate then return a.rate > b.rate end return a.k < b.k end)
       for k = #out, V6.CATCH_N + 1, -1 do out[k] = nil end
       return out
+    end
+
+    V6.UNTIL_N = 3 -- #736 E4: the line's own camps one grind is offered at, besides the plan's and the exit's
+    -- #799: the quests whose kills npc's camp makes: the line's, named; the zone's log quests the plan does not hold (left),
+    -- named and their reward x the share of their hunt on npc x Plan.K.untilQuestW as the XP it brings closer -> names, credit
+    local function questsOn(npc, items, left, w)
+      local names, seen, credit = {}, {}, 0
+      local function add(q, nm)
+        if q and not seen[q] then seen[q] = true; names[#names + 1] = nm or (DR.Nav.QuestName and DR.Nav.QuestName(q)) or ("quest " .. q) end
+      end
+      for _, it in ipairs(items) do
+        local st = it.s
+        if it.rank == 2 and it.q and not (it.untilX or it.catch) and ((type(it.byMob) == "table" and it.byMob[npc])
+          or (type(st) == "table" and type(st.mobs) == "table" and tonumber(st.mobs[1]) == npc)) then add(it.q) end
+      end
+      for _, c in ipairs(w > 0 and left or NO_LIST) do
+        local mine = not c.done and Replan.HUNT.ByMob(c.hunt, c.huntShare or 1)
+        if mine and mine[npc] then
+          local tot = 0
+          for _, e in pairs(mine) do tot = tot + e.sec end
+          add(c.q, c.name)
+          credit = credit + w * (tonumber(c.xp) or 0) * (tot > 0 and mine[npc].sec / tot or 0)
+        end
+      end
+      return names, credit
+    end
+    -- #736 E4 (Plan.K.grindInLine): the stay's next route grind as until items (Search.Until), one per camp: the plan's, the
+    -- UNTIL_N best of the line's objectives and `left`'s (#799), the best near `exit`; each to the grind's target at its
+    -- seconds an XP less questsOn's credit (the kills also make those quests). -> items
+    function V6.UntilItems(p, items, level, cls, exit, left)
+      local Pl, SR, out = DR.Plan, DR.Search, {}
+      local g = (Pl.K.grindInLine or 0) > 0 and SR and SR.Until and Pl.DueGrind(p, true, nil, level)
+      if not g then return out end
+      local target = Pl.GrindTo(g, Pl.CatchCap(p, p.cur, level))
+      local need = Pl.XPBetween(level, target)
+      if not (need and need > 0) then return out end
+      local plan = qget("NpcDB", g.mob, "name")
+      plan = format("%s at %s", type(plan) == "string" and plan or ("npc " .. tostring(g.mob)), mapName(g.map))
+      local seen, own, w = {}, {}, Pl.K.untilQuestW or 0
+      local function item(npc, spot, ml, elite)
+        local key = tostring(npc) .. ":" .. tostring(spot and spot.map)
+        if not spot or seen[key] then return nil end
+        seen[key] = true
+        local sec, xp = V6.GrindPrice(nil, spot, ml, elite, level, target, cls)
+        local st = sec and grindStep(npc, spot, ml, elite, target, "route", level, cls)
+        if not st then return nil end
+        if npc ~= tonumber(g.mob) then st.note = st.note .. format(", the plan's grind (%s) on the line's way", plan) end
+        local names, credit = questsOn(npc, items, left, w)
+        local x1 = DR.Model.MobXP(level, ml, elite)
+        if #names > 0 and x1 and x1 > 0 then -- ("Beware of Pterrordax, Roll the Bones: 25 kills here (...)")
+          st.note = format("%s: %d kills here (%s)", table.concat(names, ", "), math.ceil(need / x1), st.note)
+        end
+        local spx = sec / xp * need / (need + min(credit, need))
+        return SR.Until(st, need, spx, { s = st, inLine = true, rate = 1 / spx, k = #own, credit = credit > 0 and credit or nil })
+      end
+      out[1] = item(tonumber(g.mob), V6.Camp(g.mob, g.map), tonumber(g.ml) or floor(level), g.elite)
+      for _, it in ipairs(items) do
+        local st = it.s
+        local npc = it.rank == 2 and it.pos and not it.opt and type(st) == "table" and type(st.mobs) == "table"
+          and tonumber(st.mobs[1]) or nil
+        local lo, hi, elite, hostile
+        if npc then lo, hi, elite, hostile = V6.MobInfo(npc) end
+        if lo and hostile and hi <= V6.HOSTILE_MAX then own[#own + 1] = item(npc, it.pos, (lo + hi) / 2, elite) end
+      end
+      for _, c in ipairs(w > 0 and left or NO_LIST) do -- #799: the camps of the zone's log quests the plan does not hold
+        local map, ids = not c.done and type(c.spot) == "table" and c.spot.map, {}
+        for npc in pairs(map and Replan.HUNT.ByMob(c.hunt, c.huntShare or 1) or NO_LIST) do ids[#ids + 1] = npc end
+        table.sort(ids)
+        for _, npc in ipairs(ids) do
+          local lo, hi, elite, hostile = V6.MobInfo(npc)
+          if lo and hostile and hi <= V6.HOSTILE_MAX then own[#own + 1] = item(npc, V6.Camp(npc, map), (lo + hi) / 2, elite) end
+        end
+      end
+      table.sort(own, function(a, b) if a.rate ~= b.rate then return a.rate > b.rate end return a.k < b.k end)
+      for k = 1, min(#own, V6.UNTIL_N) do out[#out + 1] = own[k] end
+      local c = exit and V6.FallbackCamp(exit, level, cls, nil, nil, target)
+      if c and c.how ~= "nearest" then out[#out + 1] = item(c.npc, c.spot, c.ml, c.elite) end
+      return out
+    end
+
+    -- #736 E5 (Design 3, Search.K.LEVEL_W): each kill item's work at 1 and 2 levels up, from Model.Grind's kill seconds at
+    -- its mob's level (an until item: its seconds an XP), as it.lr = {level, x at +1, x at +2} for the stage search
+    function V6.LevelW(items, level, cls)
+      local lw, M = DR.Search and DR.Search.K.LEVEL_W or 0, DR.Model
+      if lw <= 0 or not (M and M.Grind) or not level then return end
+      local gf, spec, pf = COST.GrindArgs()
+      local L0 = floor(level)
+      cls = cls or (L.plan and L.plan.class) or "WARRIOR"
+      for _, it in ipairs(items) do
+        local st = it.s
+        local npc = it.rank == 2 and type(st) == "table" and type(st.mobs) == "table" and tonumber(st.mobs[1]) or nil
+        local lo, hi, elite = nil, nil, nil
+        if npc then lo, hi, elite = V6.MobInfo(npc) end
+        it.lr = nil
+        if lo and L0 + 2 <= 60 then
+          local ml, r = (lo + hi) / 2, { level }
+          local s0, _, x0 = M.Grind(L0, ml, elite, cls, 1, gf, spec, pf)
+          for k = 1, 2 do
+            local s1, _, x1 = M.Grind(L0 + k, ml, elite, cls, 1, gf, spec, pf)
+            local q = s0 and s1 and s0 > 0 and s1 / s0
+            if q and it.untilX then q = (x1 and x1 > 0 and x0 and x0 > 0) and q * x0 / x1 or nil end
+            r[k + 1] = q and 1 + lw * (q - 1) or 1
+          end
+          it.lr = r
+        end
+      end
     end
 
     -- A step in words, for the decision record.

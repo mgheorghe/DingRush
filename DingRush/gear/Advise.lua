@@ -251,6 +251,8 @@ local function noteProc(item, text)
   local school = text:match("(%a+) damage")
   if school then proc.school = school:lower() end
   local low = text:lower()
+  if low:find("every time you block", 1, true) then proc.on = "block" -- #775
+  elseif low:find("when struck", 1, true) then proc.on, proc.chance = "struck", tonumber(low:match("(%d+%.?%d*)%%%s+chance")) end
   if low:find("mechanical", 1, true) and (text:find("2x", 1, true) or low:find("twice", 1, true) or low:find("2 times", 1, true)) then
     proc.vs = proc.vs or {}
     proc.vs.mechanical = 2

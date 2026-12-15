@@ -8,8 +8,8 @@
 ## X-DingRush-Source: cmangos
 ## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
 ## X-DingRush-Kind: data
-## X-DingRush-Digest: 5cb7455f10fc
-## X-DingRush-Built: 2026-12-13
+## X-DingRush-Digest: 8796d619fb41
+## X-DingRush-Built: 2026-12-15
 
 Zones.lua
 Supply.lua

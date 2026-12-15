@@ -6,7 +6,8 @@ local tostring, type = tostring, type
 -- stored, DR.Pref gives the default. The objectives are the store, the old keys their mirror. Fields: docs/PREFS.md.
 do
   local PREF_DEFAULTS = { dungeons = true, group = "solo", professions = true, role = "auto", role2 = "none", logFree = 2,
-    appetite = "balanced", elite = "groups", classQuests = true, objective = "play" }
+    appetite = "balanced", elite = "groups", classQuests = true, objective = "play",
+    epicMount = false, goldPriority = "balanced", ah = "both", mailIn = 0 } -- #779: goals at 60 (mailIn: gold)
   local SETS = { dungeonSkip = true, profs = true, preferZones = true, avoidZones = true }
   DR.PREF_DEFAULTS, DR.PREF_SETS = PREF_DEFAULTS, SETS
   DR.ROLES = { auto = true, tank = true, healer = true, dps = true }
@@ -272,9 +273,14 @@ do
       or (k == "elite" and v ~= nil and v ~= "solo" and v ~= "groups")
       or (k == "logFree" and v ~= nil and not (type(v) == "number" and v >= 1 and v <= 5))
       or (k == "appetite" and v ~= nil and not APPETITE[v])
-      or (k == "objective" and v ~= nil and v ~= "play" and v ~= "race") then return false end
-    if k == "logFree" and v ~= nil then v = math.floor(v) end
-    if (k == "dungeons" or k == "professions" or k == "classQuests") and v ~= nil then v = v and true or false end
+      or (k == "objective" and v ~= nil and v ~= "play" and v ~= "race")
+      or (k == "goldPriority" and v ~= nil and v ~= "fast" and v ~= "balanced" and v ~= "gold")
+      or (k == "ah" and v ~= nil and v ~= "none" and v ~= "buy" and v ~= "both")
+      or (k == "mailIn" and v ~= nil and not (type(v) == "number" and v >= 0 and v <= 1e6)) then return false end
+    if (k == "logFree" or k == "mailIn") and v ~= nil then v = math.floor(v) end
+    if (k == "dungeons" or k == "professions" or k == "classQuests" or k == "epicMount") and v ~= nil then
+      v = v and true or false
+    end
     local p = DR.Prefs()
     p[k] = v
     if k == "dungeons" or k == "professions" then

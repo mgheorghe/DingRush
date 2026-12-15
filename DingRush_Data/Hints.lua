@@ -5,7 +5,7 @@
 -- Source: cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "hints", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "hints", made = 1797347912, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   npc = {
     [151] = "At the inn",
     [225] = "Walks a patrol up to 20 yd from the marked spot",
@@ -62,7 +62,7 @@ DR.Data:Register({ kind = "hints", made = 1797218736, source = "cMaNGOS classic-
     [1212] = "In the Cathedral of Light",
     [1217] = "In the Deepwater Tavern",
     [1226] = "In the Thunderbrew Distillery",
-    [1228] = "15 yd north of the inn",
+    [1228] = "In the Thunderbrew Distillery",
     [1229] = "At the inn",
     [1232] = "In the Thunderbrew Distillery",
     [1234] = "At the inn",
@@ -369,7 +369,7 @@ DR.Data:Register({ kind = "hints", made = 1797218736, source = "cMaNGOS classic-
     [4773] = "At the inn",
     [4775] = "10 yd north of the auction house",
     [4782] = "20 yd southeast of the inn",
-    [4794] = "15 yd southwest of the inn",
+    [4794] = "Inside, 15 yd southwest of the inn",
     [4875] = "30 yd west of the inn",
     [4876] = "At the inn",
     [4877] = "At the inn",
@@ -445,7 +445,7 @@ DR.Data:Register({ kind = "hints", made = 1797218736, source = "cMaNGOS classic-
     [6495] = "Walks a patrol up to 120 yd from the marked spot",
     [6577] = "Walks a patrol up to 15 yd from the marked spot",
     [6734] = "In the Stoutlager Inn",
-    [6740] = "45 yd south of the auction house",
+    [6740] = "Inside, 45 yd south of the auction house",
     [6741] = "15 yd south of the auction house",
     [6746] = "40 yd south of the bank",
     [6749] = "30 yd west of the inn",
@@ -461,13 +461,13 @@ DR.Data:Register({ kind = "hints", made = 1797218736, source = "cMaNGOS classic-
     [7313] = "In the Temple of the Moon",
     [7318] = "Walks a patrol up to 35 yd from the marked spot",
     [7363] = "Walks a patrol up to 60 yd from the marked spot",
-    [7406] = "20 yd south of the auction house",
+    [7406] = "Inside, 20 yd south of the auction house",
     [7407] = "20 yd north of the bank",
     [7408] = "25 yd north of the bank",
     [7485] = "50 yd northeast of the inn",
     [7564] = "35 yd west of the bank",
     [7643] = "At the inn",
-    [7733] = "50 yd north of the bank",
+    [7733] = "Inside, 50 yd north of the bank",
     [7740] = "In the Temple of the Moon",
     [7744] = "Walks a patrol near the inn",
     [7763] = "45 yd north of the inn",
@@ -663,6 +663,8 @@ DR.Data:Register({ kind = "hints", made = 1797218736, source = "cMaNGOS classic-
     [17598] = "50 yd west of the inn",
   },
   obj = {
+    [269] = "In the Thunderbrew Distillery",
+    [270] = "In the Thunderbrew Distillery",
     [2652] = "On Thandol Span",
     [3972] = "At the bank",
     [142071] = "45 yd north of the inn",

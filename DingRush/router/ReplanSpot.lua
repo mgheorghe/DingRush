@@ -11,6 +11,7 @@ local nav, xpFor = Router._.nav, Router._.xpFor
 local QSTEP, travelSec, K, L, yTravel = Replan._.QSTEP, Replan._.travelSec, Replan._.K, Replan._.L, Replan._.yTravel
 local qget, questie, areaUi, list = Replan._.qget, Replan._.questie, Replan._.areaUi, Replan._.list
 local pause, nearest, nearestOf, facts = Replan._.pause, Replan._.nearest, Replan._.nearestOf, Replan._.facts
+local seaYd = Replan._.seaYd
 local PEN, COST, HUNT, CRAFT, greyUnlock = Replan._.PEN, Replan._.COST, Replan._.HUNT, Replan._.CRAFT, Replan._.greyUnlock
 -- the run speed with the player's class factor (#611)
 local function footRun() return COST.RUN * (DR.SpeedMod and DR.SpeedMod.Own() or 1) end
@@ -321,7 +322,7 @@ do
       local function placeHunts(gs)
         local PD, out = DR.Nav.PointDistance, {}
         for _, e in ipairs(gs) do
-          local d = PD(ref, e.p)
+          local d = PD(ref, e.p) or seaYd(ref, e.p) -- #781: a camp over the sea (drops only there) is still the place
           if d and (not bestD or d < bestD) then best, bestD = { map = e.p.map, x = e.p.x, y = e.p.y }, d end
           if e.at then out[#out + 1] = { map = e.at.map, x = e.at.x, y = e.at.y } end
         end
@@ -522,6 +523,10 @@ do
         c.spot, c.work, c.mobs, c.kinds, c.kills, c.objs, c.objKinds, c.est, c.explore, c.crafts, c.hunt, c.huntAt =
           spot(c.q, f, ti or from, level, ti and from or nil)
         c.hasSpawns = Replan._.spawnSeen
+        if not (c.spot or c.explore) and Replan.EnderIsPlace(c.q) then -- #789: no objective in the data: go to the ender
+          c.spot = nearestOf(f.fb, from)
+          c.hasSpawns = c.spot ~= nil or c.hasSpawns
+        end
         if c.explore and c.inLog and DR.Nav.ExploreDone(c.q) then -- #115: explored already
           local p = c.explore.p
           c.explore, c.kinds, c.objKinds, c.work = nil, c.kinds - 1, c.objKinds - 1, c.work - K.EXPLORE_SEC

@@ -30,7 +30,7 @@ local function rateOf(P, acts)
 end
 
 -- #479, the portfolio: the plan's first K.portfolio dungeons, each banned in a beam K.portfolioWidth as wide (rest
--- priced by the plan in hand, no LNS); a result that beats the plan replayed with every option in is kept and polished
+-- at the reference rates unless K.portfolioPlanRate, no LNS); a result that beats the plan replayed with every option in is kept and polished
 -- (LNS), and then the new plan's first dungeons not banned yet get their turn (one more round).
 local function firsts(P, best, done)
   local ids, seen, n = {}, {}, 0
@@ -54,18 +54,20 @@ local function chosen(rs)
 end
 PS.PortfolioChosen = chosen
 
-local function portfolio(P, best, info)
+local function portfolio(P, best, info, rate0)
   local K = PS.K
-  local w, done, got, ban, raw = K.width, {}, { floor(best.f) }, {}, {}
+  local w, done, got, ban, raw, keep = K.width, {}, { floor(best.f) }, {}, {}, {}
   if #firsts(P, best, done) == 0 then return best end -- a plan without dungeons: nothing to ban, no cost
-  P.rate = rateOf(P, best.acts)
+  P.rate = K.portfolioPlanRate and rateOf(P, best.acts) or rate0
   for _ = 1, 2 do
     local ids, won, rs, lns = firsts(P, best, done), false, {}, {}
     K.width = max(1, floor(w * K.portfolioWidth + 0.5))
     for _, i in ipairs(ids) do
       done[i], P.opts[i].ban = true, true
+      for _, k in ipairs(keep) do P.opts[k].ban = true end -- K.portfolioKeep: the earlier winning bans stay
       local b2 = beam(P)
       P.opts[i].ban = nil
+      for _, k in ipairs(keep) do P.opts[k].ban = nil end
       rs[#rs + 1], ban[#ban + 1] = b2 and PS.Replay(P, b2.acts) or false, P.opts[i].id or i
       raw[#raw + 1] = rs[#rs] and floor(rs[#rs].f) or false
     end
@@ -81,6 +83,7 @@ local function portfolio(P, best, info)
       if r and r.f < best.f - 1e-6 then best, won = r, j end
     end
     if not won then break end
+    if K.portfolioKeep then keep[#keep + 1] = ids[won] end
     if K.lnsIter > 0 and not lns[won] then best = PS.LNS(P, best, {}) end -- a winner with a whole LNS has had it
   end
   info.portfolio, info.portfolioBan, info.portfolioRaw = got, ban, raw
@@ -100,7 +103,22 @@ function PS.Search(P)
     if b2 and K.lnsIter > 0 then b2 = PS.LNS(P, b2, i2) end
     if b2 and b2.f < best.f then best = b2 end
   end
-  if best and K.portfolio > 0 then best = portfolio(P, best, info) end
+  for _, q in ipairs({ K.restQ, K.restQ2 }) do -- #479: rest(L) at another quantile, searched, polished, better kept
+    if best and q > 0 then
+      local q0 = K.rateQ
+      K.rateQ = q
+      P.rate = PS.Rates(P)
+      K.rateQ = q0
+      local b2, i2 = beam(P)
+      P.rate = rate0
+      if b2 and K.lnsIter > 0 then b2 = PS.LNS(P, PS.Replay(P, b2.acts), i2) end
+      b2 = b2 and PS.Replay(P, b2.acts)
+      info.restQ = info.restQ or {}
+      info.restQ[#info.restQ + 1] = b2 and floor(b2.f) or false
+      if b2 and b2.f < best.f - 1e-6 then best = b2 end
+    end
+  end
+  if best and K.portfolio > 0 then best = portfolio(P, best, info, rate0) end
   P.rate = rate0
   return best, info
 end

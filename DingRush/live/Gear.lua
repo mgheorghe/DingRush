@@ -47,8 +47,11 @@ local HEALER = {}
 for k, v in pairs(WEIGHTS.caster) do HEALER[k] = v end
 HEALER.ITEM_MOD_SPELL_HEALING_DONE_SHORT, HEALER.ITEM_MOD_SPELL_HEALING_DONE = 1, 1
 HEALER.ITEM_MOD_MANA_REGENERATION_SHORT, HEALER.ITEM_MOD_STAMINA_SHORT = 2, 0.3
-function Live.RoleWeights(role)
-  if role == "healer" then return HEALER end
+local PALADIN_HEALER = {} -- #774: a paladin healer's Spirit is 0.25 (regen only outside the 5-second rule, no Spirit talents)
+for k, v in pairs(HEALER) do PALADIN_HEALER[k] = v end
+PALADIN_HEALER.ITEM_MOD_SPIRIT_SHORT = 0.25
+function Live.RoleWeights(role, cls)
+  if role == "healer" then return cls == "PALADIN" and PALADIN_HEALER or HEALER end
   return WEIGHTS[role]
 end
 function Live.StatScoreWith(stats, w)
@@ -267,7 +270,7 @@ function Live.SpecWeights(cls, tree, role, treeRole)
   if byTree and treeRole == role then return byTree end
   -- #173: a damage caster (warlock, mage, priest; a balance druid or elemental shaman) has no use for a weapon's DPS
   if role == "dps" and (CASTER_DPS[cls] or (tree and CASTER_TREE[tree:lower()])) then return WEIGHTS.caster end
-  if role == "healer" then return HEALER end -- #768: the main spec heals on the same table
+  if role == "healer" then return cls == "PALADIN" and PALADIN_HEALER or HEALER end -- #768: the main spec heals on the same table
   return WEIGHTS[role] or WEIGHTS.tank
 end
 -- The stat weights and the role they are for: #119 the settings page's role, else #157 the role of the
@@ -331,17 +334,27 @@ function Live:GearScore(link)
   return (self:StatScore(stats))
 end
 
--- #753: a weapon's "Chance on hit" line, which the stat score can't see, priced as K.PROC_SHARE of its DPS score
+-- Equip and Use lines (procs, on-use stats) as average stats at your weights (#775)
+local function effectScore(self, lines)
+  local E = DR.GearMath and DR.GearMath.Effects
+  if not (E and E.Fold) then return 0 end
+  local w, role, cls = self:GearWeights()
+  return (Live.ScoreAt(E.Fold({}, lines, role), nil, w, role, cls))
+end
+
+-- #753: a weapon's "Chance on hit" line, which the stat score can't see, priced as K.PROC_SHARE of its DPS score;
+-- #775: plus the Equip and Use effects
 function Live:ProcScore(link, lines)
+  local eff = effectScore(self, lines)
   local proc = false
   for _, l in ipairs(lines or {}) do
     if stripCodes(l.left or ""):find("^%s*Chance on hit:") then proc = true break end
   end
   local f = proc and link and ((C_Item and C_Item.GetItemStats) or GetItemStats)
-  if not f then return 0 end
+  if not f then return eff end
   local ok, stats = pcall(f, link)
   local dps = ok and type(stats) == "table" and tonumber(stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT) or 0
-  return dps > 0 and K.PROC_SHARE * (self:StatScore({ ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps })) or 0
+  return eff + (dps > 0 and K.PROC_SHARE * (self:StatScore({ ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps })) or 0)
 end
 
 -- One equipped slot's item: link, ranks, score (a proc priced in, #753).
@@ -644,6 +657,8 @@ function scanGear(self, now)
     local okG, errG = pcall(GR.Scan, self, pieces, eq, eval, level)
     if not okG then DR:Error("gear review", errG) end
   end
+  local MS = DR.MountSwap -- #776: the mount trinket and the one it swapped out: kept, never offered
+  if MS then MS.Guard(self, eval, pieces) end
 end
 
 -- an item that was not loaded when the gear was last read is loaded now: read it again
@@ -698,6 +713,7 @@ function Live:KeepGear(bag, slot)
   -- (new #115: a piece of a set you are collecting is kept, so no profile's mail category takes it)
   local GRk = DR.GearReview
   if e and GRk and GRk.SetKeep and GRk.SetKeep(e) then return true end
+  if e and e.mountSwap then return true end -- #776: a mount trinket, or the trinket swapped out for one
   return e and e.upgrade or false
 end
 

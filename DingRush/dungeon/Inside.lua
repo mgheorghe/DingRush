@@ -77,8 +77,7 @@ end
 function D:NextBoss(e)
   e = e or self:Here() or self:Active()
   if not e then return nil end
-  local r = run()
-  local killed = (r and (r.key == nil or r.key == e.key) and r.killed) or {}
+  local killed = D.RunKilled(e)
   local list = type(e.bosses) == "table" and e.bosses or {}
   -- new #115: a later boss down means the ones before it were skipped (a fast group), unless a quest of yours
   -- still needs them
@@ -90,6 +89,12 @@ function D:NextBoss(e)
     end
   end
   return nil
+end
+
+-- The run's kills for dungeon e ([npc] = true), the set D:NextBoss reads (#783: the map window and the Live line).
+function D.RunKilled(e)
+  local r = run()
+  return (r and type(e) == "table" and (r.key == nil or r.key == e.key) and r.killed) or {}
 end
 
 -- Inside the current DUNGEON step's dungeon, NOW is the first quest you will finish there, in kill order (#43).
@@ -165,9 +170,13 @@ do
     local e = D.Entry(key) or here
     local N = DR.Nav
     local cand, order = {}, {}
+    local RP = DR.Replan
     local function add(q)
       q = tonumber(q)
-      if q and not cand[q] then cand[q] = true; order[#order + 1] = q end
+      if q and not cand[q] then
+        cand[q] = true -- #789: a quest whose work and ender are all outdoors is no work in here
+        if not (RP and RP.QuestOutside and RP.QuestOutside(q)) then order[#order + 1] = q end
+      end
     end
     for _, q in ipairs(type(s.quests) == "table" and s.quests or {}) do add(q) end
     for _, b in ipairs(type(e.bosses) == "table" and e.bosses or {}) do
@@ -299,13 +308,16 @@ do
       local g = D.Guide(e.key)
       local done = (st and tonumber(st.runs)) or 0
       local total = tonumber(g and g.runs) or 0
+      local n = D.RunsDone(e.key, st) + 1 -- #789: the character's run number; "k of total" is this mode session's
       -- #176: a run beyond the plan is "run 4 · extra", never "run 4 of 4"; no plan: "run 1"
       if total <= 0 then
-        title = format("%s%srun %d", title, DOT, done + 1)
+        title = format("%s%srun %d", title, DOT, n)
       elseif done + 1 > total then
-        title = format("%s%srun %d%sextra", title, DOT, done + 1, DOT)
+        title = format("%s%srun %d%sextra", title, DOT, n, DOT)
+      elseif n == done + 1 then
+        title = format("%s%srun %d of %d", title, DOT, n, total)
       else
-        title = format("%s%srun %d of %d", title, DOT, done + 1, total)
+        title = format("%s%srun %d%s%d of %d", title, DOT, n, DOT, done + 1, total)
       end
     end
     local cap = D.ROLL.ITEMS_PER_BOSS

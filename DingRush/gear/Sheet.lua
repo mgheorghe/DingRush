@@ -14,7 +14,7 @@ local function blank()
   return g
 end
 
-local function collect(char, sources, ctx)
+local function collect(char, sources, ctx, purpose)
   local g = blank()
   local weapons = { main = nil, off = nil, ranged = nil, twohand = false }
   local shield, procs = nil, {}
@@ -48,8 +48,9 @@ local function collect(char, sources, ctx)
     end
   end
   local E, mods = M.Effects, M.Effects.Mods()
+  local opt = { purpose = purpose, speed = weapons.main and tonumber(weapons.main.speed) } -- procs (#775)
   for _, it in ipairs(char.items or {}) do -- Use and Equip effects (#693)
-    for _, eff in ipairs(E.Of(it, G.kn(ctx))) do E.Apply(g, mods, eff) end
+    for _, eff in ipairs(E.Of(it, G.kn(ctx), opt)) do E.Apply(g, mods, eff) end
   end
   return g, weapons, shield, procs, mods
 end
@@ -233,7 +234,7 @@ local function sheet(char, ctx)
   local form = (row.forms or {})[formName] or {}
   local apRow = form.ap or row.ap or {}
   local sources = {}
-  local gear, weapons, shield, procs, emods = collect(char, sources, ctx)
+  local gear, weapons, shield, procs, emods = collect(char, sources, ctx, G.purpose(char, spec))
   sources[race.src or "assumed"] = true
   local tal = talent_state(char, doc, ctx, sources, worn(weapons, shield, formName, spec))
   local mult, rating = tal.mult, tal.rating

@@ -287,13 +287,14 @@ do
       end
       local function n(field) return tonumber(qget("QuestDB", q, field)) or 0 end
       local function t(field) return list(qget("QuestDB", q, field)) end
-      f = { name = name, req = n("requiredLevel"), ql = n("questLevel"), sb = t("startedBy"), fb = t("finishedBy"),
+      f = { id = q, name = name, req = n("requiredLevel"), ql = n("questLevel"), sb = t("startedBy"), fb = t("finishedBy"),
         pre1 = t("preQuestSingle"), preG = t("preQuestGroup"), excl = t("exclusiveTo"), nxt = n("nextQuestInChain"),
         parent = n("parentQuest"), special = n("specialFlags"), maxLevel = n("requiredMaxLevel"),
         crumb = n("breadcrumbForQuestId"), offBy = n("disabledByQuest"), untilQ = n("availableUntilCompleted"),
         withQ = n("availableStartingWith"), srcItem = n("sourceItemId"), sort = n("zoneOrSort") }
       -- a profession, reputation, spell or specialization gate: only Questie can tell (IsDoable)
       f.skill = t("requiredSkill") -- {skill line, value}: #119 prices a profession quest by preference
+      f.gates = t("gates") -- #780: DingRush_Quests' non-quest requirement groups (Replan._.gateState)
       f.gated = (f.skill or t("requiredMinRep") or t("requiredMaxRep") or t("requiredRanks")) ~= nil
         or n("requiredSpell") ~= 0 or n("requiredSpecialization") ~= 0
       L.facts[q] = f
@@ -372,12 +373,95 @@ do
       for _, e in ipairs(d.list) do if tonumber(e.area) == area then return e end end
       return nil
     end
+    -- #789: true when every point of spawns {[area] = {{x, y}}} is on an outdoor map (not a dungeon's area)
+    local function outdoors(spawns, dun)
+      local any = false
+      for area, pts in pairs(type(spawns) == "table" and spawns or NO_LIST) do
+        local a = tonumber(area)
+        local ui = a and not dun[a] and areaUi(a)
+        local info = ui and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(ui)
+        if not ui or (type(info) == "table" and tonumber(info.mapType) == 4) then return false end
+        for _, p in ipairs(list(pts) or NO_LIST) do
+          if (tonumber(p[1]) or -1) < 0 then return false end
+          any = true
+        end
+      end
+      return any
+    end
+    local function idsOut(db, ids, dun)
+      local any = false
+      for _, id in pairs(list(ids) or NO_LIST) do
+        if type(id) ~= "number" or not outdoors(qget(db, id, "spawns"), dun) then return false end
+        any = true
+      end
+      return any
+    end
+    -- #789: is all of quest f's known work outdoors: every objective's spawns (an item: its drop sources), its explore
+    -- point and its ender? An objective with no place, or any place inside, says no. f.noObj: the data lists none.
+    function PEN.WorkOutside(f)
+      if f.out ~= nil or not f.id then return f.out or false end
+      local dun = {}
+      local d = DR.Dungeon and DR.Dungeon.Data and DR.Dungeon.Data()
+      for _, e in ipairs(d and d.list or NO_LIST) do dun[tonumber(e.area) or 0] = true end
+      local fb = f.fb or NO_LIST
+      local ok = (fb[1] or fb[2]) ~= nil and (fb[1] == nil or idsOut("NpcDB", fb[1], dun))
+        and (fb[2] == nil or idsOut("ObjectDB", fb[2], dun))
+      local objs = list(qget("QuestDB", f.id, "objectives")) or NO_LIST
+      local te = list(qget("QuestDB", f.id, "triggerEnd"))
+      local n = 0
+      for _, e in pairs(list(objs[1]) or NO_LIST) do n = n + 1; ok = ok and idsOut("NpcDB", { type(e) == "table" and e[1] }, dun) end
+      for _, e in pairs(list(objs[2]) or NO_LIST) do n = n + 1; ok = ok and idsOut("ObjectDB", { type(e) == "table" and e[1] }, dun) end
+      for _, e in pairs(list(objs[3]) or NO_LIST) do
+        local item = type(e) == "table" and tonumber(e[1])
+        if item ~= f.srcItem then
+          n = n + 1
+          local nd, od = list(qget("ItemDB", item, "npcDrops")), list(qget("ItemDB", item, "objectDrops"))
+          ok = ok and (nd or od) ~= nil and (nd == nil or idsOut("NpcDB", nd, dun)) and (od == nil or idsOut("ObjectDB", od, dun))
+        end
+      end
+      for _, e in pairs(list(objs[5]) or NO_LIST) do n = n + 1; ok = ok and type(e) == "table" and idsOut("NpcDB", e[1], dun) end
+      if next(list(objs[4]) or NO_LIST) or next(list(objs[6]) or NO_LIST) then n, ok = n + 1, false end
+      if te then n = n + 1; ok = ok and outdoors(te[2], dun) end
+      f.noObj, f.out = n == 0, ok and true or false
+      -- #789: a talk-only breadcrumb whose chain leads into dungeon work stays that dungeon's (1489 -> 1490 -> 914)
+      local nq, k = f.out and f.noObj and ((f.nxt ~= 0 and f.nxt) or (f.crumb ~= 0 and f.crumb)), 0
+      while nq and k < 6 do
+        k = k + 1
+        local g = facts(nq)
+        if not g then break end
+        local tg = tagged(nq)
+        if (tg == "dungeon" or (tg == nil and PEN.Dungeon(g))) and not PEN.WorkOutside(g) then f.out = false break end
+        nq = (g.nxt ~= 0 and g.nxt) or (g.crumb ~= 0 and g.crumb)
+      end
+      return f.out
+    end
+    -- #789: q's ender is the place of its work: the data lists no objective, the ender is outdoors and the log shows no
+    -- kill or item objective (an event or object one is met there: 96337's floorboard by its trunk)
+    local HUNTED = { monster = true, item = true, reputation = true }
+    function Replan.EnderIsPlace(q)
+      q = tonumber(q)
+      local f = q and facts(q)
+      if not (f and PEN.WorkOutside(f) and f.noObj) then return false end
+      local QL = C_QuestLog
+      local ok, objs = false, nil
+      if QL and QL.GetQuestObjectives then ok, objs = pcall(QL.GetQuestObjectives, q) end
+      for _, o in ipairs(ok and type(objs) == "table" and objs or NO_LIST) do
+        if type(o) == "table" and HUNTED[o.type] then return false end
+      end
+      return true
+    end
+    -- #789: is all of q's known work (objectives and ender) outdoors: then it is no dungeon quest (Dungeon:InsideQuests)
+    function Replan.QuestOutside(q)
+      local f = facts(tonumber(q) or 0)
+      return f and PEN.WorkOutside(f) or false
+    end
     -- Is f a dungeon quest (tag: Questie's tag, nil when it has none: then its zone decides), its DingRushDungeons
     -- entry (nil when the zone isn't one), and are you inside that dungeon (sit = DR.Situation()).
     -- #168: PEN.Of prices one you could take by it; the live plan holds one in your log by it.
     function PEN.DungeonOf(f, tag, sit)
       local e = (tag == "dungeon" or tag == nil) and PEN.Dungeon(f) or nil
       if not (tag == "dungeon" or e) then return false end
+      if PEN.WorkOutside(f) then return false end -- #789: its objectives and ender are all outdoors
       local inside = sit.instance and ((sit.id and tonumber(e and e.instance) == sit.id) or (e and sit.name == e.name))
       return true, e, inside and true or false
     end

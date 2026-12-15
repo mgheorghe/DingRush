@@ -587,7 +587,6 @@ do
       self.tipXButton:ClearAllPoints()
       self.tipXButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, layoutY("tip"))
     end
-    self:PlaceWrong(L) -- #646
     if self.bar then
       self.bar:ClearAllPoints()
       self.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 10, L.bar)

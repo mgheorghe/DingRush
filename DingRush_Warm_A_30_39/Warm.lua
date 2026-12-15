@@ -3,7 +3,7 @@
 -- Loaded on demand by the DingRush_Seeds plugin (#13); the live router scores it as a seed (#112).
 local S = _G.DingRushSeeds
 if not (type(S) == "table" and S.AddWarm) then return end
-S.AddWarm({ kind = "warm", faction = "Alliance", lo = 30, hi = 39, made = 1797218757, keys = "1:WARRIOR,1:PALADIN,1:HUNTER,1:ROGUE,1:PRIEST,1:MAGE,1:WARLOCK,3:WARRIOR,3:PALADIN,3:HUNTER,3:ROGUE,3:PRIEST,3:SHAMAN,4:WARRIOR,4:HUNTER,4:ROGUE,4:PRIEST,4:DRUID,7:WARRIOR,7:ROGUE,7:PRIEST,7:MAGE,7:WARLOCK,95:WARRIOR,95:HUNTER,95:ROGUE,95:MAGE,95:DRUID" }, {
+S.AddWarm({ kind = "warm", faction = "Alliance", lo = 30, hi = 39, made = 1797347931, keys = "1:WARRIOR,1:PALADIN,1:HUNTER,1:ROGUE,1:PRIEST,1:MAGE,1:WARLOCK,3:WARRIOR,3:PALADIN,3:HUNTER,3:ROGUE,3:PRIEST,3:SHAMAN,4:WARRIOR,4:HUNTER,4:ROGUE,4:PRIEST,4:DRUID,7:WARRIOR,7:ROGUE,7:PRIEST,7:MAGE,7:WARLOCK,95:WARRIOR,95:HUNTER,95:ROGUE,95:MAGE,95:DRUID" }, {
   ["1:WARRIOR"] = function() return {
     made = 1795604454, version = 2, source = "warm", ids = true, fromLevel = 30, toLevel = 40, predictedXPH = 24671,
     warm = { race = 1, class = "WARRIOR", lo = 30, hi = 39, endLevel = 40.01, hours = 25.18 },
@@ -7885,8 +7885,8 @@ S.AddWarm({ kind = "warm", faction = "Alliance", lo = 30, hi = 39, made = 179721
       { type = "LOGOFF", npc = 1464, lvl = 30.62, hub = 9, minutes = 0.05, to = "{map:1437}", at = 105, note = "Log off at the inn here: rested XP for next session", session = 1, rested = 2962 },
       { type = "FLY", npc = 1571, lvl = 30.62, hub = 9, to = "{map:1417}", note = "{npc:1571} to {npc:2835}", destNpc = 2835 },
       { type = "TURNIN", q = 690, npc = 2789, lvl = 30.62, hub = 7, minutes = 3.25, xp = 1950 },
-      { type = "ACCEPT", q = 88757, npc = 271322, lvl = 30.66, hub = 5, minutes = 3.92, why = "level 33 quest, but you only loot {item:284705}: kill Modr (level 32 elite) first; you only loot {item:284150}: kill Modr (level 32 elite) first; you only loot {item:284146}: kill Modr (level 32 elite) first" },
-      { type = "COMPLETE", q = 88757, obj = { 1, 2, 3 }, radius = 22, lvl = 30.66, hub = 5, items = { 284705, 284150, 284146 }, objs = { 678585, 678590, 687845 }, minutes = 11.71, xp = 3859, kills = 4.8, objGate = 30, why = "level 33 quest, but you only loot {item:284705}: kill Modr (level 32 elite) first; you only loot {item:284150}: kill Modr (level 32 elite) first; you only loot {item:284146}: kill Modr (level 32 elite) first", hunt = 1437 },
+      { type = "ACCEPT", q = 88757, npc = 271322, lvl = 30.66, hub = 5, minutes = 3.92, why = "level 33 quest, but you only loot {obj:687845}: kill Modr (level 32 elite) first; you only loot {obj:678590}: kill Modr (level 32 elite) first; you only loot {obj:678585}: kill Modr (level 32 elite) first" },
+      { type = "COMPLETE", q = 88757, obj = { 1, 2, 3 }, radius = 22, lvl = 30.66, hub = 5, items = { 284705, 284150, 284146 }, objs = { 678585, 678590, 687845 }, minutes = 11.71, xp = 3859, kills = 4.8, objGate = 30, why = "level 33 quest, but you only loot {obj:687845}: kill Modr (level 32 elite) first; you only loot {obj:678590}: kill Modr (level 32 elite) first; you only loot {obj:678585}: kill Modr (level 32 elite) first", hunt = 1437 },
       { type = "TURNIN", q = 88757, npc = 271322, lvl = 30.74, hub = 5, minutes = 0.29, xp = 2650 },
       { type = "FLY", npc = 2835, lvl = 30.8, hub = 7, to = "{map:1432}", note = "{npc:2835} to {npc:1572}", destNpc = 1572 },
       { type = "TURNIN", q = 707, npc = 1344, lvl = 30.8, hub = 21, minutes = 10.49, xp = 700 },

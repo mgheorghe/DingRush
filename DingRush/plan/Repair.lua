@@ -22,7 +22,8 @@ local function grindRate(level, cls)
   if COST and COST.GrindArgs then f, spec, pf = COST.GrindArgs() end
   local s1, _, x1 = M.Grind(L, L, false, cls, 1, f, spec, pf)
   if not (s1 and x1 and x1 > 0) then return 1 end
-  return s1 / x1
+  local ST = DR.SpecTraits
+  return s1 / x1 * (ST and ST.GrindLoop(cls, spec) or 1) -- (#797)
 end
 Plan.GrindRate = grindRate
 -- #728: the seconds an XP of a stay's first grind with XP left to make at `level` (nil: it has none)
@@ -180,12 +181,12 @@ function Plan.SetLedger(p, i, ledger, level)
   s.ledger, s.ledgerAt, s.ledgerLv = ledger, time and time() or 0, level and floor(level * 100 + 0.5) / 100 or nil
 end
 
--- The drift ladder (DESIGN-V6 6), the rungs inside a stay: D0 under K.driftD1 s behind (nothing); D1 from K.driftD1 or
--- a stay ending short of its leave level (top-ups); D2 from K.driftD2 (also log quests folded in). D3 and D4 sit above
--- (Plan.Ladder). -> the stage's rung (0 to 2), the drift in s, the ladder's rung (0 to 4: plan.rung.n)
+-- The drift ladder (DESIGN-V6 6) on Plan.DriftOf (#811), the rungs inside a stay: D0 under K.driftD1 s behind; D1 from
+-- K.driftD1 or a stay ending short of its leave level (top-ups); D2 from K.driftD2 (log quests folded in). D3 and D4
+-- sit above (Plan.Ladder). -> the stage's rung (0 to 2), the drift in s, the ladder's rung (0 to 4: plan.rung.n)
 function Plan.Rung(p, short, level)
   if not p then return 0, 0, 0 end
-  local d = Plan.DriftSec(p, level)
+  local d = Plan.DriftOf(p, level)
   local n = (d >= K.driftD2 and 2) or ((d >= K.driftD1 or short) and 1) or 0
   local shown = n
   local up = type(p.repair) == "table" and tonumber(p.repair.rung) or nil
@@ -194,7 +195,9 @@ function Plan.Rung(p, short, level)
   p.rung = { n = shown, stage = n, drift = d }
   if shown ~= old then
     local why = shown >= 3 and type(p.repair) == "table" and p.repair.why or nil
-    Plan.Log("rung", format("drift ladder: D%d (%+d min against the plan's schedule%s%s)", shown, floor(d / 60 + 0.5),
+    -- (#811: the window's figure, plan.driftC with it)
+    local w = Plan.DriftShown and Plan.DriftShown(p) or d
+    Plan.Log("rung", format("drift ladder: D%d (%+d min against the plan's schedule%s%s)", shown, floor(w / 60 + 0.5),
       short and "; this stay ends short of its level" or "", why and ("; " .. why) or ""), p)
   end
   return n, d, shown
@@ -378,7 +381,7 @@ function Plan.Adopt(p, r, why, force)
     adopted = ok or nil, why = why }
   while #R.log > 20 do table.remove(R.log, 1) end
   if not ok then return false, info end
-  info.drift0 = Plan.DriftSec(p)
+  info.drift0 = Plan.DriftOf(p)
   Plan.ApplyRepair(p, r)
   R.adopt = (tonumber(R.adopt) or 0) + 1
   R.adoptAt = tonumber(p.played) or 0
@@ -629,7 +632,7 @@ end
 function Plan.OffPlan(p, level)
   local c = cur(p)
   if not c then return nil end
-  local d = Plan.DriftSec(p, level)
+  local d = Plan.DriftOf(p, level)
   if d >= K.driftD3 then return format("%d min behind the plan's schedule", floor(d / 60 + 0.5)) end
   local m = DR.Pos and (DR.PlanPos or DR.Pos)()
   local live = DR.Replan and DR.Replan.live
@@ -662,7 +665,7 @@ local function farOff(p, c, level)
   local nh = c.handins and #c.handins or 0
   if nh > 0 then want = want + min(1, (c.got or 0) / nh) * max(0, (tonumber(c.leave) or want) - want) end
   if level > want + K.farLv then return "lv", level - want, want end
-  local d = Plan.DriftSec(p, level)
+  local d = Plan.DriftOf(p, level)
   if d > K.farDrift then return "drift", d end
   return nil
 end
@@ -689,199 +692,6 @@ function Plan.FarNow(p, level)
   return farOff(p, c, level or levelNow())
 end
 
--- A route's plan (no numbers) is not repaired; its pins apply as far as they can without numbers: "never" and "this zone
--- next" ("smaller" and "larger" need the Atlas's numbers). -> {never, next} done, or nil
-local function routePins(p, pins, level)
-  local c = p.cur
-  if not c then return nil end
-  local done = {}
-  for i = c, #p.stays do
-    local s = p.stays[i]
-    if not s.done and pins.never[s.map] then leave(p, i, "pin", false); done.never = true end
-  end
-  if pins.next then
-    local k, first
-    for i = c, #p.stays do
-      if not p.stays[i].done then
-        first = first or i
-        if p.stays[i].map == pins.next then k = i break end
-      end
-    end
-    if k and first and k ~= first then
-      local s = table.remove(p.stays, k)
-      table.insert(p.stays, first, s)
-      for i, x in ipairs(p.stays) do x.id = i end
-    end
-    if k then done.next = true end
-  end
-  if not next(done) then return nil end
-  local PP = DR.PlanPage
-  for _, w in ipairs(PP and PP.Pins and PP.Pins(p) or NO_LIST) do
-    if w.kind == "next" and done.next and not w.applied then w.applied = floor(tonumber(p.played) or 0) end
-  end
-  for k in pairs({ hold = 1, holdFor = 1, qs = 1, qsFor = 1, tailFor = 1 }) do rt[k] = nil end
-  p.cur = nil
-  Plan.Sync(p, nil, level, true)
-  return done
-end
-
-local function say(msg) if DR.Print then DR.Print(msg) end end
--- new #182: what the last repair said of each pin it did not apply ("not applied: your chosen stay"), for the page
-local function pinNotes(p, applied)
-  local PP = DR.PlanPage
-  for _, w in ipairs(PP and PP.Pins and PP.Pins(p) or NO_LIST) do
-    if type(w) == "table" and not w.applied and w.kind ~= "never" then
-      local v = applied and applied[w.kind]
-      w.note = type(v) == "string" and v or nil
-    end
-  end
-end
-local function fmtHM(sec)
-  sec = abs(tonumber(sec) or 0)
-  local h, mm = floor(sec / 3600), floor(sec % 3600 / 60 + 0.5)
-  if h > 0 then return format("%d h %02d m", h, mm) end
-  return format("%d min", mm)
-end
-
--- The words of an adoption (D3) or of a new plan (D4) -> the line.
-local function adoptLine(p, rung, info, what)
-  local c = cur(p)
-  local e = p.eta or {}
-  local pace = tonumber(e.pace) or Plan.Pace(p)
-  if rung == 4 then
-    local d = (info.gain or 0) * pace
-    return format("New plan: %s, 60 comes ~%s %s.", what or "your goals changed", fmtHM(d), d >= 0 and "sooner" or "later")
-  end
-  local h = (tonumber(e.sec) or 0) * pace / 3600
-  local late = ((info.drift0 or 0) - (info.gain or 0) * pace) / 60
-  return format("Re-routed from here: %s next. 60 in ~%s h (%s%d min).", c and zoneName(c.map) or "?", Plan.Hours(h),
-    late >= 0 and "+" or "-", floor(abs(late) + 0.5))
-end
-Plan.AdoptLine = adoptLine
-
--- Plan.Ladder(p, pause, level): the rungs D3 and D4, in the plan's coroutine. -> rung (3, 4 or nil), the line said
-function Plan.Ladder(p, pause, level)
-  if not p then return nil end
-  level = level or levelNow()
-  -- new #88: the tools' paybacks, once a plan build and a level (cached), a re-time a slice
-  if K.tools then Plan.Tools(p, level, pause) end
-  local R = repairRec(p)
-  local played = tonumber(p.played) or 0
-  local sig, pinSig, party = goalSig(p)
-  if R.sig == nil then R.sig = sig end
-  -- new #130: a signature saved before the settled party keyed a party of 3 to 5 by its size: it is a party (2) now
-  if type(R.sig) == "string" then R.sig = R.sig:gsub("|([3-5])$", "|2") end
-  local pins, _, anyPin = Plan.PinSet(p)
-  local why4
-  if R.sig ~= sig then
-    local oldPins, oldParty = tostring(R.sig):match("^(.-)|(.*)$")
-    local newParty = tostring(sig):match("|([^|]*)$")
-    if oldPins ~= pinSig then why4 = "pins"
-    elseif tostring(oldParty) ~= tostring(newParty) then why4 = newParty ~= "1" and "group" or "solo" end
-  end
-  local why3 = Plan.OffPlan(p, level)
-  local imp = impossible(p, level, pins)
-  R.rung = (why4 and 4) or (why3 and 3) or nil
-  R.why = (why4 == "pins" and "your wishes changed") or (why4 == "group" and "a group formed")
-    or (why4 == "solo" and "the group left") or why3
-  -- the deviation's clock: open at D3 or D4, closed by an adoption or once you are off D3 under K.driftD1 of drift
-  if R.rung and not R.dev then
-    R.dev = { at = played, why = R.why }
-  elseif R.dev and not R.rung and Plan.DriftSec(p, level) < K.driftD1 then
-    addRec(R, (played - (tonumber(R.dev.at) or played)) / 60)
-    R.dev, R.step, R.next = nil, 0, nil
-  end
-  if inFight() then
-    if Plan.SwapHeld then Plan.SwapHeld(p) end -- (new #182: a pending swap asks for a re-plan after the fight)
-    return R.rung
-  end
-  -- new #182: your zone swap from its priced re-flow, before the rungs act on the plan (which then holds it in place)
-  local said = Plan.SwapStep and Plan.SwapStep(p, pause, level) or nil
-  if said then why3, imp = Plan.OffPlan(p, level), impossible(p, level, pins) end
-  -- #185 (D4): the mount funded by your helpers' gold: the plan is re-timed with it (Plan.Tools) and says what it saves
-  local mt = K.tools and type(p.tools) == "table" and p.tools.list and p.tools.list.mount
-  if type(mt) == "table" then
-    local nowF = mt.fund and mt.fund.helped and true or false
-    if R.funded == nil then R.funded = nowF
-    elseif nowF ~= R.funded then
-      R.funded = nowF
-      if nowF then
-        said = format("New plan: with the mount funded, 60 comes ~%s sooner.", fmtHM(mt.fund.save))
-        say(said)
-        Plan.Log("adopt", said, p)
-      end
-    end
-  end
-  -- D4 from your wishes on a route's plan: what can be applied without numbers
-  if why4 == "pins" and not arith(p) then
-    R.sig = sig
-    local done = routePins(p, pins, level)
-    R.sig = goalSig(p)
-    if done then
-      said = format("New plan: your wishes applied (%s); a route's plan has no numbers to price them.",
-        (done.next and done.never and "this zone next, never this zone") or (done.next and "this zone next")
-          or "never this zone")
-      say(said)
-      Plan.Log("adopt", said, p)
-    end
-    return R.rung, said
-  end
-  -- new #159: far off the plan: repaired from here once a cause, K.repair on or off; adopted by the switching rule
-  local farWhy
-  local fk, fx, fw = Plan.FarDue(p, level)
-  if fk then
-    R.far = type(R.far) == "table" and R.far or {}
-    R.far[fk], R.farAt = { stay = p.cur, adopt = tonumber(R.adopt) or 0 }, played
-    farWhy = fk == "lv" and format("far off the plan: level %.2f in stay %d, which it has at %.2f", level, p.cur, fw)
-      or format("far off the plan: %d min behind its schedule", floor(fx / 60 + 0.5))
-    if not arith(p) then Plan.Log("repair", farWhy .. "; a route's plan has no numbers to re-route with", p) end
-  end
-  local cause = farWhy or R.why or imp
-  local due = (why4 == "pins") or farWhy ~= nil or (K.repair and (why4 or imp or (why3 and played >= (tonumber(R.next)
-    or -1) and played - (tonumber(R.adoptAt) or -1e9) >= K.coolDown)))
-  if due and arith(p) then
-    local r, whyNot = Plan.Repair(p, pause, { pins = pins, level = level })
-    if r then pinNotes(p, r.applied) end
-    R.n = (tonumber(R.n) or 0) + 1
-    R.sig = sig
-    if r then
-      local force = (why4 == "pins" and anyPin and "pins") or (K.repair and imp and "impossible") or nil
-      local ok, info = Plan.Adopt(p, r, cause, force)
-      if ok then
-        Plan.Sync(p, nil, level, true)
-        local what = (why4 == "pins" and "with your wishes") or (why4 == "group" and format("priced for your group of %d",
-          party or 2)) or (why4 == "solo" and "priced solo again") or nil
-        said = adoptLine(p, why4 and 4 or 3, info, what)
-        say(said)
-        Plan.Log("adopt", format("%s (gain %d s, margin %d s, %d of %d draws%s; %s)", said, info.gain, info.margin,
-          info.wins, info.of, info.forced and (", " .. info.forced) or "", tostring(cause)), p)
-        if R.dev then addRec(R, (played - (tonumber(R.dev.at) or played)) / 60) end
-        R.dev, R.rung = nil, nil
-        R.sig = goalSig(p) -- (the pins applied once are out of it now)
-        Plan.Tail(p, pause)
-      else
-        Plan.Log("repair", format("repair: the plan in hand kept (gain %d s against a margin of %d s, %d of %d draws; %s)",
-          info.gain, info.margin, info.wins, info.of, tostring(cause)), p)
-        R.step = min((tonumber(R.step) or 0) + 1, 8)
-        R.next = played + min(K.backoffMax, K.backoff * 2 ^ (R.step - 1))
-      end
-    else
-      Plan.Log("repair", "repair: " .. tostring(whyNot), p)
-      R.next = played + K.backoffMax
-    end
-  elseif why4 then
-    R.sig = sig
-  end
-  -- the pins' costs: after a change of the plan, a new stay, or an hour of play
-  if arith(p) and not inFight() then
-    local key = tostring(p.cur) .. ":" .. tostring(#p.stays)
-    if p.costs == nil or rt.costsFor ~= p or rt.costsKey ~= key or played - (tonumber(rt.costsAt) or -1e9) >= 3600 then
-      rt.costsFor, rt.costsKey, rt.costsAt = p, key, played
-      Plan.PinCosts(p, pause, level)
-    end
-  end
-  return R.rung, said
-end
-
 -- the locals the later parts use (Plan._)
 Plan._.install = install
+Plan._.impossible, Plan._.addRec, Plan._.inFight = impossible, addRec, inFight

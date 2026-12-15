@@ -14,7 +14,7 @@ local EMPTY = {}
 -- Open at level L by the tool's strict rule: at most a top-up below its first level, at most K.late past its last.
 local function openStrict(a, L)
   local K = PS.K
-  local lo, hi = tonumber(a.lo) or 1, tonumber(a.hi) or 60
+  local lo, hi = PS.Lo(a), tonumber(a.hi) or 60
   local top = K.topUp
   return L <= hi + K.late and lo - L <= top + 1e-9
 end

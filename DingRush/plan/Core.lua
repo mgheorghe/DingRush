@@ -11,7 +11,7 @@ DR.Plan = Plan
 local floor, max, min, abs, log, exp = math.floor, math.max, math.min, math.abs, math.log, math.exp
 local format, ipairs, pairs, type, tonumber, tostring = string.format, ipairs, pairs, type, tonumber, tostring
 
--- The values the owner tunes in play (/dr v6 set <name> <value>, kept in DingRushDB.planK, each change logged;
+-- The values the owner tunes in play (/dr plan set <name> <value>, kept in DingRushDB.planK, each change logged;
 -- booleans take true, false, on, off, 1 or 0).
 Plan.K = {
   minHandins = 3,       -- the stay rule: a visit of this many hand-ins or more is a stay (a smaller one is folded in)
@@ -19,6 +19,7 @@ Plan.K = {
   guardTravel = 3600,   -- new #82: a stay's guard waits this long for you to reach its zone
   exhaust = false,      -- new #98: a stay you have reached with none of its planned hand-ins open (Plan.Exhausted) moves on
   exhaustLevels = 1,    -- ... open: at your level, or once you are this many levels higher
+  backStay = true,      -- #800: a stay left by level with hand-ins open is taken up again in its zone when they pay at the bid
   holdRoots = true,     -- #232: on an Atlas plan the hold lets the chain roots of the stay's hand-ins through (their
                         -- prerequisites not handed in, planned before or in no stay; a route plan keeps its own order:
                         -- on it the scenario guard's A32-alterac lost 11 %)
@@ -30,6 +31,9 @@ Plan.K = {
   fallbackLo = 3,       -- its camps: mobs from this many levels below you ...
   fallbackHi = 1,       -- ... to this many above
   grindRisk = true,     -- #736: a fallback camp and a route grind above its levels are priced with their kills' deaths
+  grindLeg = 1,         -- #736: a due route grind: the plan's camp or a near one, the leg on to the line at this weight
+  grindEarly = 0,       -- #736 E2: a route grind not due yet played before the line leaves its camp, the return trip at this weight
+  grindInLine = 1,      -- #736 E4: the stay's next route grind is offered to the stage search at its camps (0: played ahead of the line)
   campSpawns = 3,       -- a camp: one hostile NPC with this many spawns on one map
   neighbourYd = 100,    -- a zone's neighbours: maps whose bounds come this close
   pace = 1.76,          -- played over priced before anything is measured (DESIGN-V6 7: 41 h below level 32)
@@ -166,6 +170,10 @@ Plan.K = {
                         -- finished quest's trip when its seconds are at most its XP x the ask (off: 0.35 x the route's rate)
   focusLedger = true,   -- #283 (S3): a quest the route does not have takes the focus unless Plan.QuestWorth fails it (the
                         -- ledger's "skip", else seconds over XP x the ask); off: 0.5 x the route's rate
+  adhocKills = true,    -- #799: the ad-hoc rule counts the kills' XP, prices them at the kill cycle (shared mobs once, the grind's
+                        -- price when one is due) and waits the kills' expected gap for progress
+  untilQuestW = 0.5,    -- #799: a due grind's camp on a zone log quest's mob the plan does not hold: its reward share x this
+                        -- counts as XP the camp brings closer (0: kill XP only)
   behindDrift = true,   -- #281 (S1): "Behind plan" on the arrival's drift, held hand-ins counted (Plan.HeldDrift), not
                         -- on your pace; a route without a plan keeps the pace rule
   dungeonListSec = true,  -- #287 (S7): the dungeon list's pick and tip by the seconds to 60 a run saves (over 0), a
@@ -264,7 +272,7 @@ end
 
 local BOOL = { ["true"] = true, on = true, ["1"] = true, ["false"] = false, off = false, ["0"] = false }
 
--- /dr v6 set <name> <value> -> true | false, why
+-- /dr plan set <name> <value> -> true | false, why
 function Plan.Set(name, value)
   if Plan.K_DEFAULT[name] == nil then return false, "no value called " .. tostring(name) end
   local v
@@ -309,7 +317,8 @@ function Plan.GrindSec(from, to, ml, elite, cls, f, spec, pf)
     sec, xp, dx = sec + need / x1 * s1, xp + need, dx + need / x1 * (pd or 0)
     lv = upto
   end
-  return sec, xp, dx
+  local ST = DR.SpecTraits
+  return sec * (ST and ST.GrindLoop(cls, spec) or 1), xp, dx -- (#797)
 end
 
 -- A grind's target as a level with its fraction.

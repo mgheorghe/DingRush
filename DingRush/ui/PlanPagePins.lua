@@ -13,7 +13,7 @@ local VKNOWN = {}
 for _, v in ipairs(VERDICTS) do VKNOWN[v] = true end
 local PINS = { "next", "never", "smaller", "larger" }
 local PINTEXT = { next = "this zone next", never = "never this zone", smaller = "smaller", larger = "larger" }
-local PINNOTE = "applied at the plan's next build: never for good, the others once"
+local PINNOTE = "applied at the next re-plan, and again on a rebuilt plan: never for good, the others once"
 PP.PINS, PP.PINTEXT, PP.PINNOTE = PINS, PINTEXT, PINNOTE
 
 local function qdb(q, field)
@@ -332,8 +332,8 @@ end
 PP.Minutes = minutes
 
 -- The stored wishes: plan.pins = {{kind, map, zone, t, cost (the record's at the time), applied}}, restored from
--- DingRushLog.planPins for a rebuilt record. The planner applies them at its next build (new #87): "never" for good,
--- the others once (applied: the played seconds); a route's plan takes only "never" and "this zone next".
+-- DingRushLog.planPins for a rebuilt record. Plan.Ladder applies them at the next re-plan and on a rebuilt plan (#87,
+-- #795): "never" for good, the others once (applied: the played seconds); a route's plan takes only never and next.
 function PP.Pins(p)
   p = p or PP.Record()
   if not p then return {} end
@@ -341,6 +341,8 @@ function PP.Pins(p)
     local keep = type(DingRushLog) == "table" and DingRushLog.planPins
     p.pins = type(keep) == "table" and keep or {}
   end
+  -- #795: the live plan's list is the kept one (a reload splits the two copies), so applied marks survive a rebuild
+  if type(DingRushLog) == "table" and DingRushLog.plan == p then DingRushLog.planPins = p.pins end
   return p.pins
 end
 function PP.PinOn(p, kind, map)
@@ -366,6 +368,8 @@ function PP.Pin(p, kind, map, on)
   p.pins = keep
   if type(DingRushLog) == "table" then DingRushLog.planPins = keep end
   if PP.Dirty then PP.Dirty() end -- new #116: the page's next check redraws (a pin from chat too)
+  local RP = DR.Replan -- #795: the next re-plan's Plan.Ladder applies it, no rebuild needed
+  if RP and RP.LiveWant then RP:LiveWant(on and "your wish" or "a wish removed") end
   return pin
 end
 
@@ -426,9 +430,11 @@ end
 -- tail table of the next n stays (new #83); /dr plan tools: the tools on the plan and their payback (new #88);
 -- /dr plan options: each option on and its cost in hours to 60 (#260).
 function PP.Command(rest)
+  local w, more = tostring(rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  if w:lower() == "log" then PP.LogCommand(more) return end -- #794: the words come before the numbers
+  if DR.Plan and DR.Plan.Sub and DR.Plan.Sub(rest) then return end
   local p = PP.Active()
   if not p then none() return end
-  local w, more = tostring(rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
   if w:lower() == "tools" then
     local lines = PP.ToolLines(p)
     if not lines then say("plan tools: none priced yet (an Atlas plan prices them once a level)") return end
@@ -459,7 +465,7 @@ function PP.Command(rest)
     local r = PP.Stay(p, i)
     if r then say(stayText(r)) end
   end
-  say("/dr plan <n> opens one stay; /dr v6 log shows the decisions")
+  say("/dr plan <n> opens one stay; /dr plan log shows the decisions")
 end
 
 -- new #182: your wish for a stay (its key): zone in mode "insert" or "replace"; nil drops it. The live router plans
@@ -606,7 +612,7 @@ function PP.SwapCommand(rest)
   local Pl = DR.Plan
   local p = PP.Active()
   if not p then none() return end
-  if not Pl.K.swap then say("swap: zone swaps are off (/dr v6 set swap true turns them on)") return end
+  if not Pl.K.swap then say("swap: zone swaps are off (/dr plan set swap true turns them on)") return end
   local arg = tostring(rest or ""):match("^%s*(.-)%s*$")
   local verb, text = arg:match("^(%a+)%s*(.-)$")
   if verb and LISTCMD[verb:lower()] then listCommand(Pl, p, verb:lower(), text) return end
@@ -629,7 +635,7 @@ function PP.SwapCommand(rest)
     return
   end
   if arg ~= "" then
-    if not Pl.K.swapApply then say("swap: applying a swap is off (/dr v6 set swapApply true turns it on)") return end
+    if not Pl.K.swapApply then say("swap: applying a swap is off (/dr plan set swapApply true turns it on)") return end
     local i, z, mode = swapArgs(Pl, p, arg)
     if not i then say("swap: " .. tostring(z)) return end
     PP.Swap(p, Pl.StayKey(p.stays[i]), z, mode)
@@ -691,23 +697,17 @@ function PP.AdviceCommand(rest)
   for _, k in ipairs(keys) do say("  " .. k) end
 end
 
--- /dr v6 log [n]: the last decisions (time, kind, text); other /dr v6 words go on to Plan.lua's (prev).
-function PP.V6Command(rest, prev)
-  local w, more = tostring(rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
-  if w:lower() == "log" then
-    local p = PP.Active()
-    if not p then none() return end
-    local lines = PP.LogLines(p, tonumber(more))
-    if #lines == 0 then say("v6 log: no decisions yet") return end
-    say("v6 log: the last " .. #lines .. " decisions (time, kind, text)")
-    for _, l in ipairs(lines) do say("  " .. l) end
-    return
-  end
-  if prev then prev(rest) return end
-  say("v6: /dr v6 log [n] - the last decisions of the plan; /dr plan - the stays")
+-- /dr plan log [n]: the last decisions (time, kind, text).
+function PP.LogCommand(more)
+  local p = PP.Active()
+  if not p then none() return end
+  local lines = PP.LogLines(p, tonumber(more))
+  if #lines == 0 then say("plan log: no decisions yet") return end
+  say("plan log: the last " .. #lines .. " decisions (time, kind, text)")
+  for _, l in ipairs(lines) do say("  " .. l) end
 end
 
--- Install the commands over whatever is registered (Plan.lua's /dr v6): ours
+-- Install the commands over whatever is registered: ours
 -- handle their words and hand the rest on. Again at PLAYER_LOGIN, when every file has loaded.
 local function wrap(name, handler)
   local cur = DR.commands[name]
@@ -725,7 +725,6 @@ function PP.Install()
   DR.commands.ledger = PP.LedgerCommand
   DR.commands.pin = PP.PinCommand
   DR.commands.swap = PP.SwapCommand
-  wrap("v6", PP.V6Command)
   wrap("audit", PP.AuditCommand)
 end
 PP.Install()

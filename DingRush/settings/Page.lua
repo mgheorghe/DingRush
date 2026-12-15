@@ -176,6 +176,26 @@ function S:Build(panel)
     function() return DR.MountBy() or 0 end,
     function(v) DR.SetObjective("mount", nil, v ~= 0 and { by = v } or nil) end,
     "The level you want to ride at: the gold for it is a goal.")
+  y = y - 28
+  -- #779: the epic mount at 60 and its priority, the auction house
+  label(f, "Epic at 60", "GameFontHighlight", 16, y - 4)
+  S.epicRow = cycle(f, 150, y, 130, function(v) return v == "on" and "Wanted" or "No goal" end, { "off", "on" },
+    function() return DR.Pref("epicMount") == true and "on" or "off" end,
+    function(v) DR.SetPref("epicMount", v == "on") end,
+    "The epic mount at 60 (the class quest, else epic riding): its gold is held from the auction house's buys.")
+  label(f, "Priority", "GameFontHighlight", 300, y - 4)
+  S.priorityRow = cycle(f, 380, y, 130, function(v) return S.PRIORITY_LABEL[v] or v end, S.PRIORITY_ORDER,
+    function() return DR.Pref("goldPriority") end, function(v) DR.SetPref("goldPriority", v) end,
+    "Fastest to 60: the epic mount may slip, nothing is held. Balanced and Gold at 60: the gold it is short is held, and gold is priced by an hour farming it at 60.")
+  y = y - 28
+  label(f, "Auction house", "GameFontHighlight", 16, y - 4)
+  S.ahRow = cycle(f, 150, y, 130, function(v) return S.AH_LABEL[v] or v end, S.AH_ORDER,
+    function() return DR.Pref("ah") end, function(v) DR.SetPref("ah", v) end,
+    "None: no auction house stop. Buy only: buys, no sales (a fresh realm or a race to 60).")
+  label(f, "From outside", "GameFontHighlight", 300, y - 4)
+  S.mailInRow = cycle(f, 380, y, 130, function(v) return format("%dg", tonumber(v) or 0) end, S.MAIL_IN,
+    function() return DR.Pref("mailIn") end, function(v) DR.SetPref("mailIn", v) end,
+    "Gold you expect from other characters before 60: it pays toward the epic mount first.")
   y = y - 34
 
   -- dungeons

@@ -383,6 +383,8 @@ do
       if type(e) == "table" then return e.doAt, e.why end
       return nil
     end
+    -- #810: the hold code of a log quest in the last plan (L.held: "deaths", "level", "camp"...), nil when none
+    function DR.HeldOf(q) return L.held and L.held[q] or nil end
     -- new #115: does the plan come back to a quest that waits for `doAt`? Yes while the current stay ends at or after that
     -- level (or no plan says otherwise); else the drop advice offers it
     function DR.DoAtReturns(q)

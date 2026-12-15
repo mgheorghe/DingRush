@@ -342,6 +342,13 @@ local function buyHover(s, buys)
     s.hover[#s.hover + 1] = { "Numbers", tostring(b.numbers) }
   end
 end
+-- #778: the tag names what the buys are: weapons are not set pieces
+local function buyTag(buys)
+  local w = 0
+  for _, b in ipairs(buys) do if b.weapon then w = w + 1 end end
+  local what = w == #buys and "weapon upgrade" or w == 0 and "set piece" or "piece"
+  return format("%d %s%s you can afford", #buys, what, #buys == 1 and "" or "s")
+end
 local function buyRows(buys)
   local out = {}
   for _, b in ipairs(buys) do
@@ -374,7 +381,7 @@ local function marketItem(M, au, items, V, cps, mode, city, buys, bTotal, bValue
   elseif n > 0 then s.line = format("%s AH: %s: worth the trip, no alt to post them", tostring(city), what)
   else s.line = format("%s AH: %s: worth the trip", tostring(city), what) end
   s.note = n > 0 and format("%d item%s the auction house pays ~%s more for than a vendor", n, n == 1 and "" or "s", M.Money(V))
-    or format("%d set piece%s you can afford", #buys, #buys == 1 and "" or "s")
+    or buyTag(buys)
   buyHover(s, buys)
   return { s = s, pos = s, w = w, x = 0, v = v, vp = s.vp, node = "market" }
 end
@@ -423,7 +430,10 @@ end
 local function market(P)
   local M, env = DR.Market, P.env
   if not (M and M.SalesCached) then return end
+  local ah = DR.Pref and DR.Pref("ah") -- #779: none | buy (no sales) | both
+  if ah == "none" then return skip(P, "market", "no auction house (your setting)") end
   local list = M.SalesCached() -- (read only: the job runs outside the plan)
+  if ah == "buy" then list = {} end
   local cands = M.BuysCached and M.BuysCached() or nil -- #248 (read only, the same way)
   local hasCands = type(cands) == "table" and #cands > 0
   local staged, sValue = {}, 0 -- #483: the plan's quest items the helper buys and mails ahead
@@ -452,7 +462,9 @@ local function market(P)
   -- #248 (Q1: gold in hand only, never what the sales will bring): in person your money less the plan's holds
   local cash = DR.Num and DR.Num(GetMoney) or 0
   local buys, bTotal, bValue = {}, 0, 0
-  if hasCands then buys, bTotal, bValue = M.BuyPlan(cands, cash - held, level) end
+  -- #779: the epic mount at 60 holds its gold first
+  local goal = DR.Plan.GoalReserve and DR.Plan.GoalReserve(level, cash - held) or 0
+  if hasCands then buys, bTotal, bValue = M.BuyPlan(cands, cash - held - goal, level) end
   -- the alt's letter carries only what goes to that alt anyway (M.ForAlt: its route or the bank alt's, never back to
   -- where it came from); the city and a trip sell the whole list. #248: the alt buys with its own gold.
   local alt, anyAlt = M.PostAlt(items)

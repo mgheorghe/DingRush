@@ -16,7 +16,8 @@ K.ONWAY_TURNIN_SEC = 45 -- Navigator's NEAR_DETOUR_SEC: a ready turn-in at most 
 K.ONWAY_ACCEPT_YD = 60 -- the live router's K.PICK_YD: a giver this close to the block's way
 K.ONWAY_MAX = 4 -- the live router's K.PICK_MAX
 K.ONWAY_LOOK = 60 -- route steps after the block looked at
-local GUIDE_LATER = { level = true, after = true, inside = true } -- guide states that wait (or start inside)
+-- guide states that wait (or start inside); #789 post: on the guide's own steps after the run
+local GUIDE_LATER = { level = true, after = true, inside = true, post = true }
 local QTYPE = { ACCEPT = true, COMPLETE = true, TURNIN = true }
 
 local function stepKey(a) return tostring(a.type) .. ":" .. tostring(a.q or a.name or "") end
@@ -110,6 +111,12 @@ function D.AddAll(key, g, defs)
       end
       ok = ok and accept(q, name(q, x.name), #needs > 0 and needs or nil)
       if ok then
+        local need = DR.Goto and DR.Goto.Need and DR.Goto.Need(q) -- #787: the item it needs from outside (#747)
+        for _, s in ipairs(need and not need.have and need.steps or {}) do
+          s.all, s.dprep = true, key
+          s.note = format("before you go in: %s needs the %s", name(q, x.name), tostring(need.name))
+          pre[#pre + 1] = s
+        end
         if not onRun[q] then dun.quests[#dun.quests + 1] = q; onRun[q] = true end
         -- #409: counted false is an earlier wing (bring it for the boss; turn in after the last wing)
         if x.counted ~= false then turnin(q, name(q, x.name), post, x.xp) end

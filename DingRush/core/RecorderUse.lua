@@ -41,10 +41,14 @@ local function itemFor(spellID)
   return bySpell[spellID]
 end
 
+-- HP/mana percent of the player, "" when a value is secret or not a number (math on a secret throws).
 local function pct(cur, max)
-  local ok, c, m = pcall(function() return tonumber(cur()), tonumber(max()) end)
-  if ok and c and m and m > 0 then return math.floor(c / m * 100 + 0.5) end
-  return ""
+  local ok, v = pcall(function()
+    local c, m = DR.Plain(cur()), DR.Plain(max())
+    if type(c) ~= "number" or type(m) ~= "number" or m <= 0 then return "" end
+    return math.floor(c / m * 100 + 0.5)
+  end)
+  return ok and v or ""
 end
 
 DR:On("UNIT_SPELLCAST_SENT", function(_, unit, _, _, spellID)

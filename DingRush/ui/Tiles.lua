@@ -415,7 +415,7 @@ do
     self.dungeonTile = t
     local head = t:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", t, "TOPLEFT", 10, -6)
-    head:SetSize(INNER - 44, 12)
+    head:SetSize(INNER - 62, 12)
     head:SetJustifyH("LEFT")
     if head.SetWordWrap then head:SetWordWrap(false) end
     head:SetTextColor(UI.DUNGEON_COLOR[1], UI.DUNGEON_COLOR[2], UI.DUNGEON_COLOR[3])
@@ -470,6 +470,12 @@ do
       UI:DungeonTick(GetTime())
     end)
     self.dungeonFold:SetPoint("RIGHT", self.dungeonClose, "LEFT", -2, 0)
+    -- #783: the dungeon map window
+    self.dungeonMapBtn = small("M", "Open or close the dungeon map (/dr dungeon map)", function()
+      local D = DR.Dungeon
+      if D and D.MapShow then D.MapShow() end
+    end)
+    self.dungeonMapBtn:SetPoint("RIGHT", self.dungeonFold, "LEFT", -2, 0)
     self.dungeonRows = {}
     for k = 1, DMAX_ROWS do
       local b = CreateFrame("Button", nil, t)

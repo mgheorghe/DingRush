@@ -4,7 +4,7 @@
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Plan = DR.Plan
-local floor, max, abs = math.floor, math.max, math.abs
+local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 local format, ipairs, pairs, type, tonumber, tostring = string.format, ipairs, pairs, type, tonumber, tostring
 -- the earlier parts' locals (Plan._)
 local K, levelNow, cur, rt, arith = Plan._.K, Plan._.levelNow, Plan._.cur, Plan._.rt, Plan._.arith
@@ -81,6 +81,26 @@ function Plan.GoldRecord(p, level, secs)
     milestones = { { "riding", need } }, t = 0 }
   G.purchases = { P }
   return G, P, P.gold
+end
+
+-- #779: the gold the epic mount at 60 holds from have (copper) at level, with its parts; 0 with no goal wanted, the
+-- epic owned, or at 60 with its gold. Your gold record's income (Plan.GoldRecord), Value.LevelSec a level, the mail-in
+-- setting (before 60 only). -> reserve, info or nil
+function Plan.GoalReserve(level, have)
+  local M, Nv = DR.Model, DR.Nav
+  if not (M and M.GoalReserve and DR.Pref and DR.Pref("epicMount") == true) then return 0, nil end
+  if Nv and Nv.MountFactor and (tonumber((Nv:MountFactor())) or 0) >= 2 then return 0, nil end
+  level = min(tonumber(level) or levelNow(), M.GOAL.LEVEL)
+  local cls = _G.UnitClass and select(2, _G.UnitClass("player")) or nil
+  local G = Plan.GoldRecord({ class = cls }, level)
+  if not G then return 0, nil end
+  local V, T, at60 = DR.Value, DR.Train, level >= M.GOAL.LEVEL
+  local train = T and T.Owed and tonumber((T:Owed(level, M.GOAL.LEVEL - 1))) or 0 -- the ranks on the way to 60
+  have = tonumber(have) or money()
+  local r, gi = M.GoalReserve({ level = level, have = have, cls = cls, priority = DR.Pref("goldPriority"),
+    mailIn = at60 and 0 or (tonumber(DR.Pref("mailIn")) or 0) * M.GOLD.GOLD, secs = V and V.LevelSec, train = train }, G)
+  if at60 and have >= gi.need then return 0, nil end
+  return r, gi
 end
 
 -- The gold record Plan.Tools made last for the plan in hand (Account.Need's default, new #89), or nil.
@@ -395,7 +415,15 @@ end
 
 -- The price of gold, seconds a copper (DESIGN-V6 4): your planner route's budget price, else (new #88) the plan's own
 -- gold record's (Plan.Tools), else the model's floor -> {sec, from ("budget", "floor"), by ("route" | "plan"), gap}
+local goldPrice
 function Plan.GoldPrice(p, level)
+  local g = goldPrice(p, level)
+  -- #779: the epic mount at 60 short of the gold you have prices gold at its late price when that is dearer
+  local _, gi = Plan.GoalReserve(level)
+  if gi and g and gi.lam > (g.sec or 0) then return { sec = floor(gi.lam * 10000 + 0.5) / 10000, from = "goal" } end
+  return g
+end
+function goldPrice(p, level)
   local own = DR.ForChar and DR.ForChar(_G.DingRushRoutes) or nil
   local b = type(own) == "table" and type(own.budget) == "table" and own.budget or nil
   local lam = b and tonumber(b.lambda)

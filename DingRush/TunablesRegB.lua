@@ -47,6 +47,15 @@ R("Model", DR.Model.K, {
   SD0 = "share|a block's spread when it says none|",
   WALK = "x|the kill model's walk factor over the straight kill, until yours is measured|measured",
 })
+R("Goal", DR.Model.GOAL, { -- #779
+  LEVEL = "level|the goal level the epic mount is wanted at|",
+  EPIC = "copper|Forever's Journeyman Riding, the first epic included (900g at Honored, not modelled)|Forever guides, Nov 2026",
+  EPIC_PALADIN = "copper|the paladin Charger quest: fees and materials, riding granted|ESTIMATE: ~350g fees, ~650g in all",
+  EPIC_WARLOCK = "copper|the warlock Dreadsteed quest: fees and materials, riding granted|ESTIMATE: ~406g fees, ~700g in all",
+  FAST_W = "x|fastest to 60: an hour farming the goal's gold at 60 costs this many leveling hours|",
+  BALANCED_W = "x|balanced: the same, and the share of the shortfall held from your gold (at most 1)|ESTIMATE",
+  GOLD_W = "x|gold at 60: the same|ESTIMATE",
+})
 R("Hostile", DR.Model.HOSTILE, {
   PVP = "flag|the realm when the setting is not read: 0 PvE, 1 PvP|",
   PVE_HAZ = "1/s|deaths a second flagged by the other side's capital on a PvE realm|ESTIMATE",
@@ -132,25 +141,26 @@ R("Focus", DR.Nav.FocusK, {
   NEAR_DETOUR_SEC = "s|... or a turn-in whose detour from the way costs at most this|",
   NEAR_DETOUR_MAX_YD = "yd|... and only this close ...|",
   NEAR_DETOUR_MAX_SEC = "s|... or this far away in seconds|",
-  SAID_AGAIN_SEC = "s|no second chat line about the same quest within this|",
-  NEAR_HOLD_EXTRA = "yd|a near action stays current while within its range plus this (hysteresis)|",
+  SAID_AGAIN_SEC = "s|no second chat line on a quest within this|",
+  NEAR_HOLD_EXTRA = "yd|a near action stays current within its range plus this|",
   NEAR_DECLINE_SEC = "s|walked away from a near action: not offered again for this long|",
-  NEAR_WORK_YD = "yd|while you work a camp a lone turn-in waits for a batch: only one this close comes first|",
+  NEAR_WORK_YD = "yd|working a camp, a lone turn-in waits for a batch unless this close|",
   BATCH_N = "count|... or this many ready turn-ins ...|",
   BATCH_YD = "yd|... within this of it|",
-  FOLLOW_AHEAD = "steps|a turn-in whose NPC gives a route accept among this many next steps comes first|",
+  FOLLOW_AHEAD = "steps|a turn-in whose NPC gives an accept in this many next steps comes first|",
   FOLLOW_YD = "yd|... that accept's NPC within this of the turn-in|",
   WORK_SEC = "s|working a camp: a kill this recent counts|",
   WORK_COMBAT_SEC = "s|working a camp: combat this recent counts|",
   WORK_AHEAD = "steps|working: an open objective among this many next steps|",
   ADHOC_RECENT = "s|ad-hoc focus needs objective progress this recent|",
-  ADHOC_STALE = "s|an ad-hoc quest with no progress for this long: back to the route|",
-  ADHOC_VALUE_MIN = "share|an ad-hoc quest must earn this share of the route's XP a second|",
+  ADHOC_STALE = "s|an ad-hoc quest idle this long goes back to the route|",
+  ADHOC_VALUE_MIN = "share|an ad-hoc quest earns at least this share of the route's XP/s|",
   ADHOC_SEC_PER_KILL = "s|finding and killing one mob, for the ad-hoc estimate|ESTIMATE",
+  ADHOC_GAP_MARGIN = "x|ad-hoc progress windows: at least this x the s to the next credit|",
   GROUND_HOLD_SEC = "s|a quest with progress this recent holds the focus|",
   TURNIN_HOLD = "yd|a turn-in whose NPC is within this holds the step|",
-  TURNIN_NEAR = "yd|a turn-in this close that is part of a batch comes first|",
-  ON_THE_WAY = "x|a turn-in is on the way when the walk via it is within this times the direct one|",
+  TURNIN_NEAR = "yd|a batch's turn-in this close comes first|",
+  ON_THE_WAY = "x|a turn-in is on the way when the walk via it is at most this x the direct one|",
   MOUNT_EPIC_YD = "yd/s|a seen riding speed this fast is an epic mount|",
   MOUNT_READ_SEC = "s|the riding speed is read again after this|",
   RELOCATE_FAR_YD = "yd|a place this far from you is far when relocating|",
@@ -234,6 +244,7 @@ R("Recorder", DR.Recorder.K, {
   GROUP_DEBOUNCE = "s|the party (gp) is read this long after a roster, role, leader or level change|",
   STATS_DEBOUNCE = "s|a stat sheet (cs) is read this long after a gear, talent or level change|",
   BAGS_EVERY = "s|after a bag change the bags are read (bs) this long after, and at most this often|",
+  GEARSRC_MAX = "keys|(how, item, source) keys of gx records kept per character; past it the oldest go (#710)|",
   BAGS_RETRY = "s|a bag read waits this long again in combat or when the bags read empty|",
   PET_DEBOUNCE = "s|the pet (pt) is read this long after a summon, level or happiness change|",
   REP_DEBOUNCE = "s|standings are read this long after a faction change (rq)|",
@@ -424,6 +435,8 @@ R("ReplanHere", DR.Replan.V6.K, {
   HANDIN_KILLS = "kills|at a hand-in short of its checkpoint: at most this many kills of a mob in reach, a rule for every class (#613)|",
   HANDIN_YD = "yd|... a mob of a kill step this close to the hand-in (or on the way to it) is in reach (#613)|ESTIMATE",
   PATH_REACH_YD = "yd|a held quest's giver this close is offered on the path; taken only when on the way to a line step (#662)|ESTIMATE",
+  DSTAY_RERUN = "runs|a dungeon quest left out of its stay costs its XP and this many second runs of the stay (#787; owner, 13 Dec)|",
+  DSTAY_ITEM_SEC = "s|the work of a step that makes a dungeon quest's item outside (key, summon item; #747) before the run (#787)|ESTIMATE",
 })
 R("ReplanQR", DR.Replan.QR, {
   BASE = "s|the next plan after Questie's checks failed: this x the fails|",
@@ -567,6 +580,8 @@ R("StreamTest", DR.Stream.Test.K, {
 R("GearMath", DR.GearMath.K, {
   USE_SITUATIONAL = "x|a Use effect counts this share of its cooldown average (not always pressed at the best moment)|ESTIMATE",
   MOUNT_SHARE = "x|share of leveling time spent mounted, which a mounted-speed item shortens|ESTIMATE",
+  STRUCK_OFF_TANK = "x|in a group, a healer's or damage dealer's share of one mob's swings, for when-struck procs (#775)|ESTIMATE",
+  BLOCK_SHARE = "x|share of the swings a shield tank blocks, for the stat-table score of an on-block proc (#775)|ESTIMATE",
 })
 -- #678: the risk price follow-ups of #657 (each gated with priceRisk off)
 R("Cost", DR.Replan.COST, {

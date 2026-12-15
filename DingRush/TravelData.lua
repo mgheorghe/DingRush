@@ -157,10 +157,10 @@ DR.TRAVEL_DATA = {
     { 15177, 1451, 50.58, 34.45, "A", "Cenarion Hold, Silithus" },
     { 15178, 1451, 48.68, 36.67, "H", "Cenarion Hold, Silithus" },
     { 16227, 1413, 63.08, 37.16, "AH", "Ratchet, The Barrens" },
-    { 0, 2482, 68.64, 44.11, "AH", "Summit of Eternity, Mount Hyjal" },
-    { 0, 2548, 59.61, 45.06, "H", "Rog'mar, Riverglades" },
+    { 41861, 2482, 68.71, 46.8, "AH", "Summit of Eternity, Mount Hyjal" },
+    { 255993, 2548, 59.58, 45.12, "H", "Rog'mar, Riverglades" },
+    { 257087, 2548, 60.62, 81.51, "A", "Farholde Keep, Riverglades" },
     { 0, 2482, 55.1, 82.55, "AH", "Tainted Foothills, Mount Hyjal" },
-    { 0, 2548, 60.59, 81.57, "A", "Farholde Keep, Riverglades" },
   },
   fly = { over = 10, speed = 32, curve = 1.15, via = {
     { "Menethil Harbor, Wetlands", "Ironforge, Dun Morogh", { 1432, 25.5, 2 } },

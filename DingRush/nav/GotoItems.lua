@@ -13,9 +13,16 @@ Goto.ITEMS = {
     use = "Ring the Gong of Zul'Farrak with the Mallet to summon Gahz'rilla", short = "Ring the gong with the Mallet" },
   [9241] = { name = "Sacred Mallet", verb = "Do", npc = 7996, map = 1425, x = 48.6, y = 68.2,
     how = "Kill Qiaga the Keeper (level 50 elite) for the Sacred Mallet" },
+  [4639] = { name = "Enchanted Sea Kelp", verb = "Do", npc = 4363, map = 1445, x = 59.9, y = 10.0,
+    how = "Kill Mirefin Oracles on the north shore for an Enchanted Sea Kelp (rare drop)",
+    use = "Put the kelp on the Seaworn Altar (60.4, 12.2) to bring up Dagun, an underwater elite shark",
+    short = "Kelp on the Seaworn Altar" },
 }
 -- boss npc -> the item that summons it: a quest whose objective is that boss, or its drop, needs the item
-Goto.BOSS_ITEM = { [7273] = 9240 } -- Gahz'rilla, summoned at the Gong of Zul'Farrak (object 141832)
+Goto.BOSS_ITEM = {
+  [7273] = 9240, -- Gahz'rilla, summoned at the Gong of Zul'Farrak (object 141832)
+  [2937] = 4639, -- Dagun the Ravenous, brought up by the kelp on the Seaworn Altar (#790)
+}
 
 local function dbGet(db, id, field)
   if not (type(db) == "table" and db.Get and id) then return nil end
@@ -25,22 +32,27 @@ end
 local function have(item) return (tonumber(itemCount(item)) or 0) > 0 end
 
 -- The item quest q's objective needs, or nil: a creature objective that is the boss, or an item objective it drops.
-local memo = { q = {} }
+-- memo.label[q]: that objective's name (boss or item), to tell its step from the quest's other objectives (#790).
+local memo = { q = {}, label = {} }
 function Goto.NeedItem(q)
   q = tonumber(q)
   local QDB = DR.Data.Quests()
-  if memo.db ~= QDB or memo.idb ~= _G.ItemDB then memo = { db = QDB, idb = _G.ItemDB, q = {} } end
+  if memo.db ~= QDB or memo.idb ~= _G.ItemDB then memo = { db = QDB, idb = _G.ItemDB, q = {}, label = {} } end
   if not q then return nil end
   local m = memo.q[q]
   if m ~= nil then return m or nil end
   local objs, found = dbGet(QDB, q, "objectives"), false
   if type(objs) == "table" then
     for _, e in ipairs(type(objs[1]) == "table" and objs[1] or {}) do
-      found = found or (type(e) == "table" and Goto.BOSS_ITEM[tonumber(e[1])]) or false
+      local it = not found and type(e) == "table" and Goto.BOSS_ITEM[tonumber(e[1])]
+      if it then found, memo.label[q] = it, dbGet(_G.NpcDB, tonumber(e[1]), "name") end
     end
     for _, e in ipairs(type(objs[3]) == "table" and objs[3] or {}) do
       local drops = type(e) == "table" and dbGet(_G.ItemDB, tonumber(e[1]), "npcDrops")
-      for _, npc in ipairs(type(drops) == "table" and drops or {}) do found = found or Goto.BOSS_ITEM[tonumber(npc)] or false end
+      for _, npc in ipairs(type(drops) == "table" and drops or {}) do
+        local it = not found and Goto.BOSS_ITEM[tonumber(npc)]
+        if it then found, memo.label[q] = it, dbGet(_G.ItemDB, tonumber(e[1]), "name") end
+      end
     end
   end
   memo.q[q] = found
@@ -82,11 +94,26 @@ function Goto.NeedLines(need)
   return out
 end
 
+-- Does step s (COMPLETE, s.obj = quest log indexes) work on the objective that needs the item? Yes when the step names
+-- no objectives, the log can't say, or one of its objective texts has the label (#790: not the Star or Heart steps).
+local function stepWants(s)
+  local label = type(memo.label[tonumber(s.q)]) == "string" and memo.label[tonumber(s.q)]:lower()
+  if not (label and type(s.obj) == "table" and s.obj[1]) then return true end
+  local QL = _G.C_QuestLog
+  local ok, objs = pcall(function() return QL.GetQuestObjectives(s.q) end)
+  if not (ok and type(objs) == "table" and objs[1]) then return true end
+  for _, i in ipairs(s.obj) do
+    local o = objs[tonumber(i)]
+    if type(o) == "table" and type(o.text) == "string" and o.text:lower():find(label, 1, true) then return true end
+  end
+  return false
+end
+
 -- The hint line of quest step s whose objective needs an item: how to use it, or where it comes from; nil otherwise.
 function Goto.NeedHint(s)
   if type(s) ~= "table" or s.type ~= "COMPLETE" or not s.q then return nil end
   local need = Goto.Need(s.q)
-  if not need then return nil end
+  if not need or not stepWants(s) then return nil end
   local text = need.have and tostring(need.use) or format("Needs the %s: /dr goto objective %d", need.name, s.q)
   local tips = { { title = "What to do" } }
   for _, l in ipairs(Goto.NeedLines(need)) do tips[#tips + 1] = l end

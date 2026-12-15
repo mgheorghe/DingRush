@@ -34,7 +34,15 @@ function D.ClassParse(rest)
   return nil, format("no class called \"%s\"", w)
 end
 
--- the class's quests: requiredClasses has its bit, or QuestDB files them under its class sort. Cached per QuestDB.
+-- #788: how many of the 11 class bits a mask has (3+ is a gear or "everyone but" quest, no class quest)
+local function classBits(mask)
+  local n = 0
+  for i = 0, 10 do if DR.MaskOverlaps(mask, 2 ^ i) then n = n + 1 end end
+  return n
+end
+
+-- the class's quests: requiredClasses has its bit (and at most one other), or QuestDB files them under its class
+-- sort. Cached per QuestDB.
 local scan = {}
 function D.ClassQuestIds(token)
   local c = CLASSES[token]
@@ -49,7 +57,7 @@ function D.ClassQuestIds(token)
     local okC, cls = pcall(Q.Get, q, "requiredClasses")
     local okS, sort = pcall(Q.Get, q, "zoneOrSort")
     cls, sort = okC and tonumber(cls) or 0, okS and tonumber(sort)
-    if (cls > 0 and DR.MaskOverlaps(cls, bit)) or sort == c.sort then out[#out + 1] = q end
+    if (cls > 0 and DR.MaskOverlaps(cls, bit) and classBits(cls) < 3) or sort == c.sort then out[#out + 1] = q end
   end
   table.sort(out)
   scan[token] = out
@@ -79,7 +87,8 @@ function D.ClassModel(token)
       if not (own and questDone(q)) then rw[q] = rewardLine(q, f and f.name, own) end
     end
   end
-  local m = D.ChainModel("class:" .. token, c.name .. " class", dq, rw, { other = not own, byLevel = true })
+  local m = D.ChainModel("class:" .. token, c.name .. " class", dq, rw, { other = not own, byLevel = true,
+    chain = D.WorldChains and D.WorldChains() })
   m.class, m.own = token, own
   return m
 end

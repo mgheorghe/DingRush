@@ -24,7 +24,8 @@ function V6.PlacesIn(c, map)
   return n > 0 and not bad
 end
 
-V6.K = { ZONE_GIVE_MAX = 8, HANDIN_KILLS = 2, HANDIN_YD = 150, PATH_REACH_YD = 900 }
+V6.K = { ZONE_GIVE_MAX = 8, HANDIN_KILLS = 2, HANDIN_YD = 150, PATH_REACH_YD = 900,
+  DSTAY_RERUN = 1, DSTAY_ITEM_SEC = 120 } -- #787: a dungeon quest missed costs this many of its stay's runs
 
 -- #662: p is on the way when near(p) or within FOLD_YD of the straight leg from here to a line step (not optional).
 function V6.OnWay(p, here, items, near)

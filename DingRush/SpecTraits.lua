@@ -14,6 +14,7 @@ ST.K = {
   SURV_MAX = 2.5, -- the most
   AOE_NONE = 0.5, -- the party share of a spec with no AoE: one mage's pulls of the mage party's two
   MY_SEC = 10,    -- s: the player's own multiplier is read again after this (a talent change shows within it)
+  TANK_LOOP = 1.5, -- #797: a tank spec's share of the grind's kill-loop excess (PlanSearch.K.grindLoop - 1)
 }
 
 -- tag: seconds to tag a mob another player is walking to (range in yd; an instant opener is its cast time);
@@ -21,9 +22,9 @@ ST.K = {
 -- surv: health lost per kill against the Warrior's (1), the larger the safer (read against the class's tree). ESTIMATE all.
 local T = {
   WARRIOR = { _ = "arms", arms = { tag = 3, range = 5, surv = 1 }, fury = { tag = 3, range = 5, surv = 1 },
-    protection = { tag = 3, range = 5, aoe = 0.6, surv = 1.4 } },
+    protection = { tag = 3, range = 5, aoe = 0.6, surv = 1.4, tank = true } },
   PALADIN = { _ = "retribution", retribution = { tag = 3, range = 5, surv = 0.95 },
-    holy = { tag = 3, range = 5, surv = 0.9 }, protection = { tag = 3, range = 5, aoe = 0.8, surv = 1.25 } },
+    holy = { tag = 3, range = 5, surv = 0.9 }, protection = { tag = 3, range = 5, aoe = 0.8, surv = 1.25, tank = true } },
   HUNTER = { _ = "beastmastery", beastmastery = { tag = 0.5, range = 35, surv = 0.9 },
     marksmanship = { tag = 0.5, range = 35, surv = 0.85 }, survival = { tag = 0.5, range = 35, surv = 0.85 } },
   ROGUE = { _ = "combat", combat = { tag = 3, range = 5, surv = 0.7 }, assassination = { tag = 3, range = 5, surv = 0.7 },
@@ -82,6 +83,14 @@ function ST.AoeKills(class, tree)
   return g * (tonumber(row.aoe) or ST.K.AOE_NONE)
 end
 
+-- #797: the grind's kill-loop factor: 1 + (grindLoop - 1) x the spec's share (a tank's TANK_LOOP: above its class)
+function ST.GrindLoop(class, tree)
+  local PS = DR.PlanSearch
+  local g = PS and tonumber(PS.K.grindLoop) or 1
+  local row = ST.Row(class, tree)
+  return max(1, 1 + (g - 1) * (row and row.tank and ST.K.TANK_LOOP or 1))
+end
+
 local function surv(class, tree) return max(ST.K.SURV_MIN, min(ST.K.SURV_MAX, ST.Value("surv", class, tree, 1))) end
 -- the multiplier on a quest's expected deaths: the class's leveling tree's survivability over the spec's. #590: the
 -- class's own death chance is already Model.K.CLASS's row, so only the spec moves it (the class is not counted twice).
@@ -132,7 +141,7 @@ function ST.KOf(name, class, tree, K)
   return K[name]
 end
 
--- the player's own; a value the player set (/dr v6 set, DingRushDB.planK) wins over the table
+-- the player's own; a value the player set (/dr plan set, DingRushDB.planK) wins over the table
 function ST.MyK(name, K)
   local saved = type(DingRushDB) == "table" and type(DingRushDB.planK) == "table" and DingRushDB.planK or nil
   K = K or (DR.Plan and DR.Plan.K) or {}

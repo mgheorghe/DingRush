@@ -31,6 +31,27 @@ function Rank.GroupOf(equipLoc, dual)
   return g, TWO[g] or 1
 end
 
+-- #777: the hands as one loadout: the best two-hander against the best main hand + off hand (shield, held item, or a
+-- second one-hander when dual). cands: {score, loc, where}. needMain: no pair without a main hand. nil: nothing to compare.
+local MAIN_OK = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true }
+local OFF_OK = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+function Rank.Hands(cands, dual, needMain)
+  local two, main, off
+  for _, c in ipairs(cands) do
+    if c.loc == "INVTYPE_2HWEAPON" then
+      if not two or c.score > two.score then two = c end
+    elseif MAIN_OK[c.loc] and (not main or c.score > main.score) then main = c end
+  end
+  for _, c in ipairs(cands) do
+    local fits = OFF_OK[c.loc] or (dual and (c.loc == "INVTYPE_WEAPON" or c.loc == "INVTYPE_WEAPONOFFHAND"))
+    if fits and c ~= main and (not off or c.score > off.score) then off = c end
+  end
+  if not two or not (main or (off and not needMain)) then return nil end
+  local pair = (main and main.score or 0) + (off and off.score or 0)
+  return { two = two, main = main, off = off, pair = pair,
+    twoWins = two.score > pair or (two.score == pair and two.where == "worn") }
+end
+
 -- The upgrade margin a piece must beat a worn one by: Advise's 0.3% of the goal on the model's score ("%"), else
 -- the Gear page's factor on stat points (live/Gear.lua's rule). nil unit: no margin.
 function Rank.Edge(c)
@@ -204,6 +225,36 @@ local function score(L, cands)
   return ws, goal
 end
 
+-- #777: "your best loadout: A + B (+1.2%) beats C (+0.8%)"
+local function handsLine(lo)
+  local function amt(x, c) return c.unit == "%" and format("%+.1f%%", x) or format("score %d", floor(x + 0.5)) end
+  local pairName = lo.off and format("%s + %s", lo.main.name, lo.off.name) or lo.main.name
+  local a = format("%s (%s)", pairName, amt(lo.pair, lo.main))
+  local b = format("%s (%s)", lo.two.name, amt(lo.two.score, lo.two))
+  if lo.twoWins then a, b = b, a end
+  return format("your best loadout: %s beats %s", a, b)
+end
+
+-- #777: the main spec's hands as one loadout. Model gains add up (a worn piece's is 0) and stat points are absolute,
+-- so the sums compare either way. The winner's pieces are best; the other best hand pieces lose with the line.
+local HANDS = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true,
+  INVTYPE_2HWEAPON = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+local function handsPick(all, dual)
+  local hands = {}
+  for _, c in ipairs(all) do if HANDS[c.loc] then hands[#hands + 1] = c end end
+  local lo = Rank.Hands(hands, dual, true)
+  if not lo then return end
+  local win = lo.twoWins and { [lo.two] = true } or { [lo.main] = true, [lo.off or false] = true }
+  local line = handsLine(lo)
+  for _, c in ipairs(hands) do
+    if win[c] then
+      if not c.best then c.best, c.below, c.vs = true, nil, nil end
+    elseif c.best or c == lo.two or c == lo.main or c == lo.off then
+      c.best, c.lost = false, line
+    end
+  end
+end
+
 -- pieces/eval: Live:ScanGear's; eq(slot): the worn reader; bank: {{str}} wearable now. Returns {[key] = cand}.
 function Rank.Run(L, pieces, eq, eval, bank)
   local off = eq(17)
@@ -252,6 +303,7 @@ function Rank.Run(L, pieces, eq, eval, bank)
   end
   setWorth(all, groups, dual, ws, goal)
   for _, list in pairs(groups) do Rank.Pick(list, list.cap) end
+  handsPick(all, dual)
   for _, c in ipairs(all) do
     local vs = c.vs or nil
     if c.best then -- a best piece compares with the worn one of its group it would replace (the weakest)
@@ -270,7 +322,8 @@ function Rank.Run(L, pieces, eq, eval, bank)
       local ev = eval[c.key]
       if ev and ev.upgrade then
         ev.upgrade, ev.tie = false, false
-        ev.outranked = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below or 0, unit = c.unit }
+        ev.outranked = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below or 0, unit = c.unit,
+          line = c.lost }
       end
     end
   end
@@ -283,6 +336,7 @@ end
 -- "3.2% below your best shoulder, X (in the bags)" for an outranked piece; inside the margin, a tie with it
 function Rank.BelowText(o, slot)
   if type(o) ~= "table" then return nil end
+  if o.line then return o.line end -- #777: lost the hands loadout
   local where = o.where == "bank" and " (in the bank)" or (o.where == "bag" and " (in the bags)" or "")
   if (o.below or 0) < 0 then
     return format("a tie with your best %s, %s%s (inside the upgrade margin)", slot or "piece", tostring(o.vs or "?"), where)
@@ -298,6 +352,6 @@ function Rank.TipLine(id)
   local c = Rank.byId and Rank.byId[tonumber(id) or -1]
   if not (c and c.text) then return nil end
   if c.best then return "Best you own for its slot; " .. c.text end
-  local o = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below, unit = c.unit }
+  local o = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below, unit = c.unit, line = c.lost }
   return Rank.BelowText(o, GROUP[c.loc]) .. "; " .. c.text
 end

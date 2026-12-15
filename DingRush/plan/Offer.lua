@@ -1,4 +1,4 @@
--- Plan, part 5/5 (#153): dungeon offers (new #105) and /dr v6.
+-- Plan, part 5/5 (#153): dungeon offers (new #105), /dr plan's words and /dr rebuild.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Plan = DR.Plan
@@ -278,7 +278,7 @@ function Plan.Ran(p, key)
   Plan.Log("dungeon", format("ran %s (%d so far)", tostring(key), p.ran[key]), p)
 end
 
--- /dr v6 dungeon set <NAME> <value>: a number tunable of Model.DUNGEON (kept in DingRushDB.dungeonK; "default"
+-- /dr plan dungeon set <NAME> <value>: a number tunable of Model.DUNGEON (kept in DingRushDB.dungeonK; "default"
 -- puts it back).
 function Plan.SetDungeonK(name, value)
   local M = DR.Model
@@ -305,10 +305,10 @@ function Plan.ApplyDungeonK()
   for k, v in pairs(s) do if M.DUNGEON_DEFAULT[k] ~= nil and tonumber(v) then M.DUNGEON[k] = tonumber(v) end end
 end
 
----------------------------------------------------------------------------------------------------- /dr v6
+---------------------------------------------------------------------------------------------------- /dr plan words
 local function say(msg) if DR.Print then DR.Print(msg) end end
 -- new #115: hours of play as the player reads them: under 10 h one decimal, to 100 h whole, above that to the nearest 5
--- (a 130 h arrival is not good to the hour). The one formatter of the HUD, /dr v6, the Plan page and the re-route line.
+-- (a 130 h arrival is not good to the hour). The one formatter of the HUD, /dr plan status, the Plan page and the re-route line.
 function Plan.Hours(h)
   h = tonumber(h) or 0
   if h < 10 then return format("%.1f", h) end
@@ -346,7 +346,7 @@ Plan.FmtH = fmtH
 
 local function status(debug)
   local p = Plan.Get()
-  if not p then say("v6: no plan yet: it is made when the router plans (none without a route to make it from)") return end
+  if not p then say("plan: no plan yet: it is made when the router plans (none without a route to make it from)") return end
   local c = cur(p)
   local e = p.eta or {}
   say(format("plan from %s, %d stays; %s", p.source == "atlas" and "the Atlas" or (p.source == "route" and
@@ -399,17 +399,18 @@ local function status(debug)
   end
 end
 
-DR.commands = DR.commands or {}
-DR.commands.v6 = function(rest)
-  rest = tostring(rest or "")
+-- /dr plan <word> (#794): the plan's words; PP.Command (ui/PlanPagePins.lua) calls this first. -> true when `rest` began with one.
+local SUB = { status = 1, debug = 1, set = 1, values = 1, k = 1, log = 1, stays = 1, dungeon = 1, perf = 1 }
+function Plan.Sub(rest)
+  rest = tostring(rest or ""):gsub("^%s+", "")
   local cmd, a, b = rest:match("^(%S*)%s*(%S*)%s*(%S*)")
-  if cmd == "" then
-    status()
-  elseif cmd == "debug" then
-    status(true)
+  cmd = cmd:lower()
+  if not SUB[cmd] then return false end
+  if cmd == "status" or cmd == "debug" then
+    status(cmd == "debug" or a == "debug")
   elseif cmd == "set" then
     local ok, why = Plan.Set(a, b)
-    say(ok and format("%s = %s", a, tostring(K[a])) or ("v6 set: " .. tostring(why)))
+    say(ok and format("%s = %s", a, tostring(K[a])) or ("plan set: " .. tostring(why)))
   elseif cmd == "values" or cmd == "k" then
     local ks = {}
     for k in pairs(Plan.K_DEFAULT) do ks[#ks + 1] = k end
@@ -439,7 +440,7 @@ DR.commands.v6 = function(rest)
       local name, value = rest:match("^%S+%s+%S+%s+(%S+)%s+(%S+)")
       local ok, why = Plan.SetDungeonK(name, value)
       say(ok and format("dungeon.%s = %s", name, tostring(DR.Model.DUNGEON[name]))
-        or ("v6 dungeon set: " .. tostring(why)))
+        or ("plan dungeon set: " .. tostring(why)))
     else
       local o = Plan.DungeonOffer(Plan.Get(), nil, true)
       say(o and format("dungeon: %s; saves ~%d min to 60", o.why, floor(o.saves / 60 + 0.5))
@@ -460,16 +461,25 @@ DR.commands.v6 = function(rest)
     end
   elseif cmd == "perf" then
     for _, l in ipairs(Plan.Perf()) do say(l) end
-  elseif cmd == "rebuild" then
-    if type(DingRushLog) == "table" then
-      local old = DingRushLog.plan
-      DingRushLog.plan = nil
-      local p, why = Plan.Ensure()
-      if p and type(old) == "table" then p.log = old.log or p.log end
-      say(p and format("plan made again: %d stays", #p.stays) or ("no plan: " .. tostring(why)))
-    end
-  else
-    say("/dr v6 [set <name> <value> | values | log [n] | stays | rebuild | perf | dungeon [set <NAME> <value>] | debug]")
+  end
+  return true
+end
+
+-- /dr rebuild (#794): the plan is made again.
+DR.commands = DR.commands or {}
+DR.commands.rebuild = function()
+  if type(DingRushLog) == "table" then
+    local old = DingRushLog.plan
+    DingRushLog.plan = nil
+    -- #795: the log, the pace learned and the played time carry (as on an Atlas build change); the pins come back
+    if type(old) == "table" then DingRushLog.planCarry = { log = old.log, learn = old.learn, played = tonumber(old.played) } end
+    local p, why = Plan.Ensure()
+    local anyPin = p and select(3, Plan.PinSet(p))
+    say(p and format("plan made again: %d stays%s", #p.stays, anyPin and "; your wishes are applied next" or "")
+      or ("no plan: " .. tostring(why)))
+    -- #795: the live router plans again at once: its Plan.Ladder applies the pins ("Planning..." meanwhile)
+    local RP = DR.Replan
+    if p and RP and RP.LiveWant then RP:LiveWant("the plan was made again") end
   end
 end
 

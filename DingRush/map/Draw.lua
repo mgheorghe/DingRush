@@ -299,11 +299,12 @@ end)
 DR:On("PLAYER_REGEN_ENABLED", function() Map:Mark() end)
 DR:On("ZONE_CHANGED_NEW_AREA", function() Map:Mark() end)
 
--- /dr map [on|off]: the route on the world map (settings.mapRoute, default on)
+-- /dr map [on|off]: the route on the world map (settings.mapRoute, default on); /dr map dungeon: the dungeon map (#783)
 DR.commands.map = function(rest)
   local st = DingRushDB and DingRushDB.settings
   if not st then return end
   rest = tostring(rest or ""):lower()
+  if rest:match("^%s*dungeon") and DR.commands.dungeon then return DR.commands.dungeon("map") end -- #783
   if rest == "on" then st.mapRoute = true
   elseif rest == "off" then st.mapRoute = false
   else st.mapRoute = not Map.On() end

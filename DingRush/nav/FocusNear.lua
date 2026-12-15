@@ -355,56 +355,121 @@ function Nav:QuestValueXP(q)
   return nil
 end
 
--- XP per second for finishing quest q from here, the route's XP per second, the seconds and the XP.
+-- #799: the log quests (q too) with open work on one of q's mobs: they share its kills
+local function killShare(q)
+  local W = DR.Waste
+  local npcs = W and W.QuestNpcs and W.QuestNpcs(q)
+  if not (npcs and #npcs > 0 and DR.LogQuestIds) then return 1 end
+  local mine, n = {}, 1
+  for _, m in ipairs(npcs) do mine[m] = true end
+  for _, x in ipairs(DR.LogQuestIds()) do
+    if x ~= q and not objectivesDone(x) then
+      for _, m in ipairs(W.QuestNpcs(x)) do if mine[m] then n = n + 1 break end end
+    end
+  end
+  return n
+end
+
+-- XP per second for finishing quest q from here, the route's XP per second, the seconds and the XP. #799
+-- (Plan.K.adhocKills): the XP counts the kills' XP (kxp), the kills run at the model's cycle and are shared with the
+-- log quests that need the same mobs; gap: the expected seconds to the next credit.
 function Nav:AdhocRate(q)
   local r = self.route or {}
   local lam = tonumber(r.lambda) or ((tonumber(r.predictedXPH) or 0) / 3600)
   if not lam or lam <= 0 then lam = 3 end
   local xp = self:QuestValueXP(q)
   if not xp then return nil, lam end
-  local sec = 0
+  local Pl = DR.Plan
+  local on = Pl and Pl.K and Pl.K.adhocKills
+  local spk, kx1, share = K.ADHOC_SEC_PER_KILL, 0, 1
+  if on then
+    spk = tonumber(Pl.KillSecNow and Pl.KillSecNow()) or spk
+    local pl = myLevel()
+    kx1 = tonumber(self:MobXP()) or (DR.Model and DR.Model.MobXP(pl, pl)) or 0
+    share = killShare(q)
+  end
+  local kills, gap = 0, nil
   local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(q)
   for k, o in ipairs(type(objs) == "table" and objs or {}) do
     local have, need = tonumber(DR.Plain(o.numFulfilled)), tonumber(DR.Plain(o.numRequired))
     if have and need and need > have and not DR.Plain(o.finished) then
-      local left = need - have
-      local kills = left
+      local p = 1
       if o.type == "item" then
-        local p = DR.DropK.DEFAULT_P
+        p = DR.DropK.DEFAULT_P
         local rt = liveCall("ObjectiveRate", q, k)
         if type(rt) == "table" and (tonumber(rt.kills) or 0) >= 3 then
           p = max(0.05, (tonumber(rt.drops) or 0) / rt.kills)
         end
-        kills = left / p
       end
-      sec = sec + kills * K.ADHOC_SEC_PER_KILL
+      kills = kills + (need - have) / p
+      gap = min(gap or 1e9, spk / p)
     end
   end
+  local sec = kills * spk / share
+  local kxp = kills * kx1 / share
   local t = Nav.QuestieTurnin(q)
   local d = t and Nav.StepDistance(t)
   sec = sec + (d and d / self:RunSpeed() or 60) + 20
-  return xp / max(1, sec), lam, sec, xp
+  xp = xp + kxp
+  return xp / max(1, sec), lam, sec, xp, kxp, gap
 end
 
--- #283 (Plan.K.focusLedger): the value test in seconds (Plan.QuestWorth) -> nil when it passes, else the why.
-local function adhocWorthWhy(Pl, q, sec, xp)
-  local ok, verdict, _, ask = Pl.QuestWorth(q, xp, sec)
+-- #799: the progress windows of an ad-hoc quest: the focus test's and the release's, each at least the margin x the
+-- expected seconds to its next credit (Plan.K.adhocKills)
+function Nav:AdhocWindow(q, gap)
+  local Pl = DR.Plan
+  local recent, stale = K.ADHOC_RECENT, K.ADHOC_STALE
+  if Pl and Pl.K and Pl.K.adhocKills then
+    if gap == nil then gap = select(6, self:AdhocRate(q)) end
+    local w = (tonumber(gap) or 0) * K.ADHOC_GAP_MARGIN
+    recent, stale = max(recent, w), max(stale, w)
+  end
+  return recent, stale
+end
+
+-- #799: when the plan's next XP is a grind, its seconds an XP (Plan.GrindBid), else nil
+local function grindBidNow(Pl)
+  local p = Pl.Get and Pl.Get()
+  local st = type(p) == "table" and Pl.Current and Pl.Current(p)
+  if type(st) ~= "table" or not Pl.GrindBid then return nil end
+  local COST = DR.Replan and DR.Replan.COST
+  local ga = COST and COST.GrindArgs and { COST.GrindArgs() } or nil
+  return Pl.GrindBid(st, Pl.LevelNow(), p.class, ga)
+end
+
+-- #283 (Plan.K.focusLedger): the value test in seconds (Plan.QuestWorth) -> nil when it passes, else the why. #799:
+-- the kills' XP (kxp) pays at the grind's price when the plan's next XP is a grind (else the ask): only the seconds
+-- over it are charged against the reward.
+local function adhocWorthWhy(Pl, q, sec, xp, kxp)
+  local net, restXP = sec, xp
+  if kxp and kxp > 0 and sec and xp then
+    local kp = grindBidNow(Pl) or select(2, Pl.XPSec())
+    restXP, net = xp - kxp, max(0, sec - kxp * (tonumber(kp) or 0))
+  end
+  local ok, verdict, _, ask = Pl.QuestWorth(q, restXP, net)
   if ok then return nil end
   local left = sec and format("~%.1f min left", sec / 60) or "its time left unknown"
   if verdict then return format("the plan's quest ledger skips it (%s)", left) end
+  if net ~= sec then
+    return format("%s for %d XP (%d of it kills), ~%.1f min past the kills' worth for its %d, worth ~%.1f min at the "
+      .. "plan's price", left, floor(xp + 0.5), floor(kxp + 0.5), net / 60, floor(restXP + 0.5), restXP * (tonumber(ask) or 0) / 60)
+  end
   return format("%s for %d XP, worth ~%.1f min at the plan's price", left, floor(xp + 0.5), xp * (tonumber(ask) or 0) / 60)
 end
 
 local adhocSaid = {}
 function Nav:AdhocOK(q)
   local why, kind
-  if not self:RecentProgress(q, K.ADHOC_RECENT) then
-    why, kind = "no objective progress in the last minute", "idle"
+  local rate, lam, sec, xp, kxp, gap = self:AdhocRate(q)
+  local recent = self:AdhocWindow(q, gap or false)
+  if not self:RecentProgress(q, recent) then
+    why = recent == 60 and "no objective progress in the last minute"
+      or format("no objective progress in the last %.1f min", recent / 60)
+    kind = "idle"
   else
-    local rate, lam, sec, xp = self:AdhocRate(q)
     local Pl = DR.Plan
     if Pl and Pl.K and Pl.K.focusLedger and Pl.QuestWorth then
-      why = adhocWorthWhy(Pl, q, sec, xp)
+      why = adhocWorthWhy(Pl, q, sec, xp, kxp)
       kind = why and "value"
     elseif rate and rate < K.ADHOC_VALUE_MIN * lam then
       why, kind = format("~%.1f XP/s left vs the route's ~%.1f", rate, lam), "value"
@@ -431,6 +496,8 @@ function Nav:ReleaseAdhoc()
   if not inLog(q) or objectivesDone(q) then return false end -- Check moves on
   if self.activeQ == q or self:RecentProgress(q, K.ADHOC_STALE) then return false end
   if GetTime() - (self.focusT[q] or 0) < K.ADHOC_STALE then return false end
+  local _, stale = self:AdhocWindow(q) -- (#799: never under ADHOC_STALE, so read only past it)
+  if self:RecentProgress(q, stale) or GetTime() - (self.focusT[q] or 0) < stale then return false end
   local list = { cur }
   for j = i + 1, #self.steps do
     local s = self.steps[j]
@@ -438,8 +505,8 @@ function Nav:ReleaseAdhoc()
   end
   self:MoveBack(list, "release")
   local text = format("Back to the route: %s isn't on it and hasn't moved for %d min", cur.name or Nav.QuestName(q),
-    floor(K.ADHOC_STALE / 60))
-  say(format("Back to the route: %s isn't on it and hasn't moved for %d min", Nav.ChatName(q, cur.name), floor(K.ADHOC_STALE / 60)))
+    floor(stale / 60))
+  say(format("Back to the route: %s isn't on it and hasn't moved for %d min", Nav.ChatName(q, cur.name), floor(stale / 60)))
   if DR.RecDecision then DR:RecDecision("adhoc-release", cur._idx, q, text) end
   self:SkipSatisfied(false, "release")
   self:StepChanged()

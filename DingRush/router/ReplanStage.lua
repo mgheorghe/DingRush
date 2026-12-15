@@ -340,7 +340,7 @@ do
       if V6.Lift then
         todo = V6.Lift(v6b, a, v6s, items, todo, { addOpt = addOpt, optional = optional, near = near, nNew = nNew })
       end
-      L.v6foldLast = v6s.fold -- (new #127: the last plan's folds, for /dr v6 and the tests)
+      L.v6foldLast = v6s.fold -- (new #127: the last plan's folds, for /dr plan and the tests)
       -- #396: a log quest whose places are all in the zone you are in is not "not on this stay's way". Far off, and
       -- in another zone, V6.HerePick prices staying there against this line; otherwise V6.HerePark says what it pays.
       v6s.hereMap, v6s.stayMap = a.here and a.here.map, stay6.map
@@ -368,6 +368,8 @@ do
         end
       end
       if V6.HerePark then V6.HerePark(v6s, a) end
+      -- #736 E4, #799: the due grind's until camps, after the folds (the zone's log quests left out are v6s.hereLeft)
+      for _, it in ipairs(V6.UntilItems(p6, items, v6s.lv0, cls6, v6s.exitTo or a.here, v6s.hereLeft)) do items[#items + 1] = it end
       -- new #86, arrive ready (docs/DESIGN-V6.md 5.8; DingRush/Moves.lua moveArrive): the plan's next stop trains at
       -- a level the line ends just short of: the cheapest kills on the way make it, priced against the next trip to a
       -- trainer (its miss cost); "Level 29, 4 % short: 6 more kills on the way in"
@@ -539,6 +541,7 @@ do
         end
         sctx.bind, sctx.death, sctx.hearthExit = mvx.bind, mvx.death, mvx.hearthExit
       end
+      if v6s and V6.LevelW then V6.LevelW(items, ctx.level) end -- #736 E5
       -- (new #114: its legs may pause inside a road walk, and each such pause ends its stretch: deep)
       local seq, _, info = SR.Stage(items, sctx, { travel = yTravel, xpFor = xpFor, PD = N.PointDistance,
         pause = pause, GATE_PEN = SC.GATE_PEN, SD_ITEM = SC.SD_ITEM, seeds = seeds, keep = keep, deep = deepHooks })
@@ -568,15 +571,16 @@ do
         stopped = info.stopped }
       if not v6s then return seq, info, nil end
       local Pl = DR.Plan
-      local lvR = v6s.lv0
+      local lvR, xR = v6s.lv0, 0
       for _, it in ipairs(seq) do
+        local x = it.untilX and max(0, it.untilX - xR) or it.x or 0 -- (#736: an until item plays what is left)
         if it.catch then
-          local tg = Pl.LevelAfter(lvR, it.x or 0)
+          local tg = Pl.LevelAfter(lvR, x)
           local ul = floor(tg)
           it.s.untilLevel = ul
           it.s.untilXP = ul < 60 and floor((tg - ul) * (Pl.XP[ul] or 0) + 0.5) or 0
-        end
-        lvR = Pl.LevelAfter(lvR, it.x or 0)
+        elseif it.untilX then it.s.xp, it.s.minutes = math.ceil(x), x * it.spx / 60 end
+        lvR, xR = Pl.LevelAfter(lvR, x), xR + x
       end
       local p = Pl.Get()
       local rec = V6.Record(p, v6s, info, seq)
@@ -623,7 +627,9 @@ do
       inner.v6in = true
       -- #206: the plan's memo from here, so Plan.Sync / Guard below ask each quest's state once with LiveBuild
       Replan.PlanBegin(DR.Nav.MyLevel(), (UnitFactionGroup and UnitFactionGroup("player") == "Horde") and "H" or "A")
+      if Pl.SetBusy then Pl.SetBusy("the plan") end -- #795: "Planning..." while a new plan is made in slices
       local p, why0 = Pl.Ensure(pause) -- (new #83: a new Atlas plan's tail table in slices)
+      if Pl.SetBusy then Pl.SetBusy(nil) end
       pause()
       if not p then
         if not L.v6said then
@@ -657,12 +663,13 @@ do
         L.v6g = g and { key = key, kind = kind, target = g.target } or nil
       end
       local around = V6.Around(stay, here)
-      local function fallback(c, what)
-        local st = c and grindStep(c.npc, c.spot, c.ml, c.elite, floor(level) + 1, "fallback", level, cls)
+      local function fallback(c, what, to)
+        to = to or floor(level) + 1 -- (#736: a moved route grind keeps its target)
+        local st = c and grindStep(c.npc, c.spot, c.ml, c.elite, to, "fallback", level, cls)
         if not st then return nil end
         L.v6path = "fallback"
-        decided({ mob = c.npc, map = c.spot.map, target = floor(level) + 1 }, "fallback", format("fallback: %s; grind %s "
-          .. "at %s to level %d (%s camp)", what, st.name, mapName(c.spot.map), floor(level) + 1,
+        decided({ mob = c.npc, map = c.spot.map, target = to }, "fallback", format("fallback: %s; grind %s "
+          .. "at %s to level %.4g (%s camp)", what, st.name, mapName(c.spot.map), to,
           c.how .. (around ~= here and ", by the stay over the sea" or "")))
         return v6Route(st, "no plan: the fallback grind", here, level)
       end
@@ -672,8 +679,8 @@ do
         if not spot then return nil end
         g.x, g.y = spot.x, spot.y
         local target = Pl.GrindTo(g, Pl.CatchCap(p, p.cur, level))
-        local fb = V6.FallbackFirst(g, spot, target, here, level, cls, around) -- #736: deaths priced, the cheaper grind
-        if fb then return fallback(fb, format("stay %d's grind costs more at your level", p.cur or 0)) end
+        local fb = V6.GrindPlace(g, spot, target, here, level, cls, around, p) -- #736: the cheaper camp
+        if fb then return fallback(fb, fb.why, fb.upTo) end
         local st = grindStep(g.mob, spot, tonumber(g.ml) or floor(level), g.elite, target, "route", level, cls)
         if not st then return nil end
         if type(g.aoe) == "table" and g.aoe.place then -- #562: a party AoE stage of a race plan
@@ -684,10 +691,11 @@ do
         L.v6path = "grind"
         return v6Route(st, why, here, level)
       end
-      if stay then
-        local g = Pl.DueGrind(p, false)
+      if stay and not ((Pl.K.grindInLine or 0) > 0 and V6.StayOpen(stay, level)) then -- (#736 E4: the line plays it)
+        local g, why = Pl.DueGrind(p, false), "its hand-ins before it are done"
+        if not g then g, why = V6.DueEarly(p, Pl.DueGrind(p, true), here, level, cls, around) end -- #736 E2
         if g then
-          local r = routeGrind(g, "its hand-ins before it are done")
+          local r = routeGrind(g, why)
           if r then return r end
         end
       end
@@ -695,7 +703,7 @@ do
       local route, why, built
       if not stay or V6.StayOpen(stay, level) then route, why = self:LiveBuild(inner); built = true end
       if type(route) == "table" and type(route.steps) == "table" and #route.steps > 0 then
-        L.v6path = "stay"
+        L.v6path, L.v6line = "stay", { p = p, cur = p.cur, steps = route.steps } -- (#736: V6.NextStep)
         decided(nil)
         if Pl.TagHubs then Pl.TagHubs(route, stay) end -- new #82, new #91: an Atlas stay's steps carry their block's ID
         return route, why

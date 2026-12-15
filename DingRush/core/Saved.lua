@@ -232,10 +232,10 @@ DR.COMMAND_HELP = {
   pace = "- XP/h against the plan", auto = "- toggle auto accept and hand-in (Shift bypasses)",
   arrow = "auto | journeys | tomtom | both - how the way is shown", focus = "on | off - Questie focus on the current quest",
   leave = "- put the current quest off, come back later", why = "- what NOW and NEXT are worth, the last decisions",
-  plan = "[n | tail [n]] - the V6 plan: its stays, or stay n's quests, grinds and hand-ins, or the tail table of the "
-    .. "next n stays",
-  v6 = "[set <name> <value> | values | log [n] | stays | rebuild | perf | dungeon [set <NAME> <value>]] - the V6 "
-    .. "plan: status, its values, decisions, stays, the Atlas's costs in this client, the dungeon offer and its values",
+  plan = "[n | tail [n] | status | stays | log [n] | values | set <name> <value> | perf | dungeon [set <NAME> <value>]] - the "
+    .. "plan: its stays, or stay n's quests, grinds and hand-ins, the tail table of the next n stays, its status, decisions, "
+    .. "values, the Atlas's costs in this client, the dungeon offer and its values",
+  rebuild = "- make the plan again (keeps its log and your pins)",
   dungeon = "[name | off | runs | next | newrun] - dungeons for your level; start a dungeon's guide",
   ["dungeon!"] = "<name> - that dungeon alone", class = "[<class> | off] - class mode: every class quest, by chain, with your state", role = "[auto | tank | healer | dps | tank+healer] - the role you group as",
   sell = "[reset] - the items you kept at a merchant", cleanup = "[reset] - quests worth dropping",

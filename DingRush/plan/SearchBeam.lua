@@ -24,10 +24,14 @@ PS.K = {
   lnsMax = 5,          -- ... to this many
   lnsCand = 10,        -- ... and re-inserting by regret from at most this many candidates
   restCal = 0,         -- #479: searches again this many times with rest(L) priced by the plan in hand (0: one search)
-  portfolio = 4,       -- #479: the plan's first this many dungeons, each banned in a narrower beam (0: none)
-  portfolioWidth = 0.5, -- ... that beam's width as a share of width
+  portfolio = 5,       -- #479: the plan's first this many dungeons, each banned in a beam (0: none; 14 Dec: 5, was 4)
+  portfolioWidth = 1,  -- ... that beam's width as a share of width (#479 14 Dec: 1, was 0.5)
   portfolioLns = 1,    -- ... and each chosen banned result an LNS of this share of lnsIter (0: none)
   portfolioTop = 1,    -- ... chosen: the best this many by raw score (0: all; 8 Dec: 1 as good as all, half the CPU)
+  portfolioPlanRate = false, -- ... its rest(L) priced by the plan in hand (false: the reference rates, PS.Rates)
+  portfolioKeep = false, -- ... round 2 keeps round 1's winning ban (two dungeons out at once)
+  restQ = 0.6,         -- #479: one more search with rest(L) at this rateQ quantile, the better plan kept (0: none)
+  restQ2 = 0,          -- ... and one more at this one (0: none)
   draws = 16,          -- the switching rule's paired draws of the factors (the score takes their moments, #266)
   seed = 82,           -- the draws' and the neighbourhood's random stream
   unver = 0.25,        -- #266: a stage's unverified seconds (x 1 - its option's ver) count this much more in the score
@@ -65,6 +69,7 @@ PS.K = {
   startSec = 7200,     -- ... costs this in the score (st.far, not in the seconds)
   raceCrowd = 1.5,     -- #481, the race (P.race, the re-time's from.race): kill and grind seconds x this from the first
                        -- hour, a launch's crowd in every camp (ESTIMATE; 1: off)
+  grindLoop = 1,       -- #797: the grind's seconds x this (a tank spec more, SpecTraits.GrindLoop; 1: off)
   teachKill = 0.6,     -- #545: the share of the rest's seconds that are kills, for a missing ability's look-ahead
 }
 -- #545 (P.teach, tools/teach.py): kill and grind seconds x (1 + this) from the level a class quest teaches it until done
@@ -383,48 +388,13 @@ local function grindSec(P, a, b, c)
     sec = sec + (upto - L) * XP[l] / x1 * s1
     L = upto
   end
+  local ST = DR.SpecTraits
+  sec = sec * (ST and ST.GrindLoop(P.class, P.tree) or 1) -- (#797)
   return P.race and sec * PS.Crowd(P) or sec -- (#481)
 end
 PS.GrindSec = grindSec
 
--- #215: the seconds a stage of sec seconds costs a duo's partner over the worth of its XP X2 at its own grind rate
--- (a mob of its level; memoised a level), at your level L; 0 at 60.
-function PS.DuoLoss(P, L, sec, X2)
-  local mate = PS.MateAt(P.duo, L)
-  if mate.level >= 60 then return 0 end
-  P._duoRate = P._duoRate or {}
-  local r = P._duoRate[mate.level]
-  if not r then
-    local s1, _, x1 = model().Grind(mate.level, mate.level, false, mate.class or P.class, 1)
-    r = (x1 and x1 > 0 and s1 and s1 > 0) and x1 / s1 or 0
-    P._duoRate[mate.level] = r
-  end
-  if r <= 0 then return 0 end
-  return max(0, sec - (X2 or 0) / r)
-end
-
--- The best camp of a zone at level L (the most XP a second; mobs from 3 below to 1 above, else the nearest level), or
--- nil when none of its camps gives XP at L (#593: a town, a capital, a zone grey at L; no made-up mob 0).
-local function campOf(P, zone, L)
-  local M = model()
-  local list = P.camps and P.camps[zone]
-  local best, br, near, nd
-  local l = floor(L)
-  for _, c in ipairs(list or NO_LIST) do
-    local s1, _, x1 = M.Grind(l, c[2], c[3] == 1 or c[3] == true, P.class, 1)
-    if x1 and x1 > 0 then
-      if c[2] >= l - 3 and c[2] <= l + 1 then
-        local r = x1 / s1
-        if not br or r > br then best, br = c, r end
-      else
-        local dd = math.abs(c[2] - (l - 1))
-        if not nd or dd < nd then near, nd = c, dd end
-      end
-    end
-  end
-  return best or near
-end
-PS.CampOf = campOf
+-- (PS.DuoLoss and PS.CampOf: plan/SearchCamp.lua, #799)
 
 -- the state
 local function newState(P)
@@ -468,6 +438,21 @@ local function spend(st, k, sec)
   end
 end
 
+-- #798: an option's first level: lo, or the reference class's gated one (lw, tools/atlas_problem.py gate_lo) when no
+-- death prices the levels below it (planRisk off) or on a Hardcore realm. P (optional) keeps the realm's answer.
+function PS.Lo(o, P)
+  local lw = o.lw
+  if not lw then return tonumber(o.lo) or 1 end
+  local hc = P and P.hc
+  if hc == nil then
+    local Mv = DR.Moves
+    hc = (Mv and Mv.Hardcore and Mv.Hardcore()) and true or false
+    if P then P.hc = hc end
+  end
+  return (hc or not PS.K.planRisk) and lw or (tonumber(o.lo) or 1)
+end
+local planLo = PS.Lo
+
 -- Can option o be played from state st? -> the level it is played at (after a top-up), or nil, why
 local function openAt(P, st, o)
   if o.ban then return nil, "ban" end -- (#479: the portfolio's banned option)
@@ -485,14 +470,15 @@ local function openAt(P, st, o)
   if (o.n or 0) < PS.K.minNew and o.zone ~= st.zone and not PS.Mends(st, o) then return nil, "small" end
   -- #207: below firstLevel a stage is in the start zone (P.firstZone); none open there: the forced grind takes you up
   if P.firstZone and L < PS.K.firstLevel and o.zone ~= P.firstZone then return nil, "first" end
-  if L < (o.lo or 1) then
+  local lo = planLo(o, P)
+  if L < lo then
     local top = PS.K.topUp
     -- new #126: the bridge: below homeLevel a home option may be topped up topUpHome levels (grind the gap at home)
     if P.home and L < (P.homeLevel or PS.K.homeLevel) and L >= PS.K.bridgeFrom and o.en and (o.en[1] == P.home or o.en[1] == P.home2) then
       top = max(top, PS.K.topUpHome)
     end
-    if o.lo - L > top + 1e-9 then return nil, "below" end
-    return o.lo
+    if lo - L > top + 1e-9 then return nil, "below" end
+    return lo
   end
   return L
 end
@@ -520,7 +506,7 @@ local function play(P, st, a)
     local L0 = st.L
     local to = min(60, a.to or (floor(L0) + 1))
     if to <= L0 + 1e-9 then return false end
-    local c, z = campOf(P, st.zone, L0), st.zone
+    local c, z = PS.CampOf(P, st.zone, L0), st.zone
     -- #593: no camp at your level: no free grind; a forced one (or none open, a.away) goes to PS.CampAway's zone
     local move, far = 0, nil
     if not c and (a.forced or a.away) then
@@ -532,16 +518,18 @@ local function play(P, st, a)
     if not g then return false end
     g = g * lack(P, st, L0)
     spend(st, "travel", move)
+    local zl, L1 = PS.ZqPlay(P, st, z, L0, to, not a.tail and c, g) -- (#799: a quest line first; none in the tail)
+    if zl then g = L1 < to - 1e-9 and grindSec(P, L1, to, c) * lack(P, st, L1) or 0 end
     spend(st, "grind", g)
-    st.L = to
+    st.L = max(to, L1)
     if z ~= st.zone then
       st.zone = z
       st.fz[z] = true
       if c[4] then st.pt, st.ea, st.ef = c[4], c[5] or EMPTY, c[6] or EMPTY end -- (#611: you stand at the camp)
     end
-    st.steps[#st.steps + 1] = { k = "grind", at = L0, to = to, grind = g, camp = c[1], zone = z,
+    st.steps[#st.steps + 1] = { k = "grind", at = L0, to = st.L, grind = g, camp = c[1], zone = z,
       forced = a.forced, tail = a.tail, t = st.t, ml = c[2], ce = (c[3] == 1 or c[3] == true) and 1 or 0,
-      mv = move > 0 and move or nil, unpriced = far }
+      mv = move > 0 and move or nil, unpriced = far, zl = zl }
     st.acts[#st.acts + 1] = a
     st.n = st.n + 1
     return true
@@ -559,8 +547,8 @@ local function play(P, st, a)
   if at > L0 + 1e-9 then
     -- (#593: the zone you are in, else the stage's, else PS.CampAway's, a detour)
     local tz = st.zone or o.zone
-    local c = campOf(P, tz, L0)
-    if not c and tz ~= o.zone then tz, c = o.zone, campOf(P, o.zone, L0) end
+    local c = PS.CampOf(P, tz, L0)
+    if not c and tz ~= o.zone then tz, c = o.zone, PS.CampOf(P, o.zone, L0) end
     if not c then
       c, tz = PS.CampAway(P, st, L0, at, o) -- (#602: the walk there and on to the stage included)
       if tz ~= st.zone and tz ~= o.zone then
@@ -670,7 +658,7 @@ function PS.Rates(P)
   local by = {}
   for l = 1, 59 do by[l] = {} end
   for _, o in ipairs(P.opts) do
-    for l = max(1, floor(o.lo or 1)), min(59, floor(o.hi or 59)) do
+    for l = max(1, floor(planLo(o, P))), min(59, floor(o.hi or 59)) do
       local w, kl, fx, X = priceOpt(P, o, l)
       by[l][#by[l] + 1] = X / max(1, w + kl + fx + PS.K.legSec)
     end
@@ -725,11 +713,12 @@ local function index(P)
   local by = {}
   for l = 1, 60 do by[l] = {} end
   for i, o in ipairs(P.opts) do
-    local a = max(1, floor((o.lo or 1) - PS.K.topUp))
+    local lo = planLo(o, P)
+    local a = max(1, floor(lo - PS.K.topUp))
     -- new #126: a home option the bridge can reach (below homeLevel, from bridgeFrom) is a candidate topUpHome levels
     -- early; only those, so the LNS pool holds no option that cannot open
-    if P.home and o.en and (o.en[1] == P.home or o.en[1] == P.home2) and (o.lo or 1) - PS.K.topUpHome < (P.homeLevel or PS.K.homeLevel) then
-      a = min(a, max(1, floor(PS.K.bridgeFrom), floor((o.lo or 1) - PS.K.topUpHome)))
+    if P.home and o.en and (o.en[1] == P.home or o.en[1] == P.home2) and lo - PS.K.topUpHome < (P.homeLevel or PS.K.homeLevel) then
+      a = min(a, max(1, floor(PS.K.bridgeFrom), floor(lo - PS.K.topUpHome)))
     end
     local b = min(60, floor((o.hi or 60) + PS.K.late))
     for l = a, b do by[l][#by[l] + 1] = i end
@@ -869,5 +858,6 @@ end
 -- #153: the locals the later parts use (PS._)
 PS._ = {}
 PS._.stats, PS._.XP, PS._.addXP, PS._.xpBetween, PS._.model = stats, XP, addXP, xpBetween, model
+PS._.spend = spend
 PS._.newState, PS._.score, PS._.index, PS._.beam, PS._.sub = newState, score, index, beam, sub
 PS._.prep = function(P) M = momentsOf(P); P.rate = P.rate or PS.Rates(P) end

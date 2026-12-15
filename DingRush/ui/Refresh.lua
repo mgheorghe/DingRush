@@ -11,6 +11,7 @@ UI.ICONS = {
   skip  = { atlas = "common-icon-redx", tex = "Interface\\Buttons\\UI-GroupLoot-Pass-Up", legacy = true },
   back  = { atlas = "common-icon-backarrow", tex = "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up", legacy = true },
   prof  = { tex = "Interface\\Icons\\INV_Misc_Book_09" },
+  wrong = { tex = "Interface\\Icons\\INV_Misc_QuestionMark" }, -- #646, #782: "this step is wrong"
   -- grow: the bag sort atlas has empty margins; drawn this many px past each edge it matches the arrows in the same
   -- 16 px button (the button and its click area stay 16 px)
   clean = { atlas = "bags-button-autosort-up", pushedAtlas = "bags-button-autosort-down",

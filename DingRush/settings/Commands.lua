@@ -57,6 +57,19 @@ DR.commands.settings = function(rest)
     say(S.Summary())
     return
   end
+  -- #779: the goals at 60 (epic, priority, ah, mailin)
+  local GOAL_CMD = { epic = "epicMount", priority = "goldPriority", ah = "ah", mailin = "mailIn" }
+  if GOAL_CMD[cmd] then
+    local a, v = arg:lower(), nil
+    if cmd == "epic" then v = (a == "on" and true) or (a == "off" and false) or nil
+    elseif cmd == "mailin" then v = tonumber(a) else v = a end
+    if v == nil or not DR.SetPref(GOAL_CMD[cmd], v) then
+      say("usage: /dr settings epic on|off | priority fast|balanced|gold | ah both|buy|none | mailin <gold>")
+      return
+    end
+    say(S.Summary())
+    return
+  end
   if cmd == "appetite" then
     if not DR.SetPref("appetite", arg:lower()) then say("usage: /dr settings appetite only | level | balanced | complete") return end
     say(S.Summary())
@@ -129,5 +142,6 @@ DR.commands.settings = function(rest)
   end
   say("/dr settings - open the settings page; show | solo | group | party | role <r> [<r2>] | dungeons [<name>] on|off|once | "
     .. "professions [<name>] on|off|curve|by <level>|eventually|none | appetite level|balanced|complete | mount <level>|none | objective play|race | "
+    .. "epic on|off | priority fast|balanced|gold | ah both|buy|none | mailin <gold> | "
     .. "prefer | avoid | unprefer | unavoid [here | <zone>] | bankalt <name> | me | clear")
 end

@@ -14,9 +14,10 @@ do
   local K = { WATCH_EVERY = 10, LOOKAHEAD = 15, FEW_SPAWNS = 10, ALERT_AGAIN = 300, NAME_GUARD = 60,
     FOUND_SEC = 300, MARKER_SEC = 900, CHECK_SEC = 900, CHECK_YD = 40, LEAVE_YD = 40, ARRIVE_YD = 20,
     MOVE_YD = 30, VIG_EVERY = 2, SKULL = 8, SOUND = 8959, -- 8959: SOUNDKIT.RAID_WARNING
-    COMMON_PCT = 2 } -- #129: a common dropper below this QuestieDB rate (%) is no reason to skip the rare's search (ESTIMATE)
+    COMMON_PCT = 2, -- #129: a common dropper below this QuestieDB rate (%) is no reason to skip the rare's search (ESTIMATE)
+    TRIP_SEC = 120, SKULL_GAP = 10, DEATH_SEC = 130 } -- #810: the sighting's price (Radar:Pays)
   local Radar = { K = K, watch = {}, byName = {}, info = {}, alerted = {}, lastSeen = {}, nameSeen = {},
-    checked = {}, nAlerts = 0 }
+    checked = {}, nAlerts = 0, died = {} }
   Live.Radar = Radar
   local lower = string.lower
   local ELITE_CLS = { elite = true, rareelite = true, worldboss = true }
@@ -219,6 +220,87 @@ do
     return false, "no open objective of " .. qn .. " needs it"
   end
 
+  -- #810: the route's fight holds of a log quest (DR.HeldOf): the sighting waits with the route
+  local FIGHT_HOLD = { deaths = true, level = true, camp = true, guard = true, risk = true, hard = true, elite = true }
+  -- the route's own visit to quest q ahead: its level (nil: none given) and seconds (the step's minutes); nil when none
+  local function routeVisit(q)
+    local r, i0 = Live.route, Live.stepIndex
+    local steps = type(r) == "table" and type(r.steps) == "table" and r.steps or {}
+    for i = i0 or 1, #steps do
+      local s = steps[i]
+      if type(s) == "table" and s.type == "COMPLETE" and s.q == q then
+        local m = tonumber(s.minutes)
+        return true, tonumber(s.lvl), m and m * 60 or nil
+      end
+    end
+    return false
+  end
+  -- One fight with a level ml mob at your level, as the route prices a kill (COST.MobsPD, #587): seconds, p(death) (Model x
+  -- your spec's risk, in your party of n) and its death price (x your death factor and a death's seconds at p: COST.RiskSec)
+  local function fight(level, ml, elite, cls, p, n)
+    local M, COST = DR.Model, DR.Replan and DR.Replan.COST
+    local sec, pd = M.Raw(level, ml, elite, cls)
+    sec, pd = M.Party(sec, pd * DR.SpecTraits.MyRiskMul(), 0, M.PartyOf(n))
+    if COST and COST.RiskSec then return sec, pd, COST.RiskSec(pd, p, level) end
+    return sec, pd, pd * K.DEATH_SEC
+  end
+
+  -- #810: does sighting f pay NOW? Not while the route holds its quest (DR.DoAt, DR.HeldOf) or after a death to it at this gap;
+  -- else when its fight, death price and the trip a death loses cost less extra than the route's own visit (its step, else
+  -- TRIP_SEC at the mob's level) saves. planRisk off: the level gate COST.G2. -> pays, because
+  function Radar:Pays(f)
+    local q, level = f.q, playerLevel()
+    if f.why == "added" or not q or not (level and level > 0) then return true end
+    local qn = questName(q) or ("quest " .. tostring(q))
+    local doAt = DR.DoAt and DR.DoAt(q)
+    if doAt and doAt > level then return false, format("the route holds %s for level %d", qn, doAt) end
+    local held = DR.HeldOf and DR.HeldOf(q)
+    if held and FIGHT_HOLD[held] then return false, format("the route holds %s (%s)", qn, held) end
+    local ml = tonumber(f.level)
+    if ml and ml < 0 then ml = level + K.SKULL_GAP end
+    if not (ml and ml > 0) then return true end
+    local gap = ml - level
+    local died = f.name and self.died[lower(f.name)]
+    if died and gap >= died then
+      return false, format("you died to it %d levels above you: not again until the gap closes", died)
+    end
+    local sit = DR.Situation and DR.Situation() or {}
+    local n = tonumber(sit.size) or 1
+    local PS, COST = DR.PlanSearch, DR.Replan and DR.Replan.COST
+    if PS and PS.K and not PS.K.planRisk then
+      if gap > ((COST and COST.G2) or 2) + (n > 1 and 1 or 0) then return false, format("%d levels above you", gap) end
+      return true
+    end
+    local on, lvR, trip = routeVisit(q)
+    lvR = max(level, (on and (lvR or level)) or ml)
+    trip = trip or K.TRIP_SEC
+    local _, cls = UnitClass("player")
+    cls = DR.Plain(cls)
+    local p = f.map and { map = f.map, x = f.x, y = f.y } or nil
+    local s1, pd1, d1 = fight(level, ml, f.elite, cls, p, n)
+    local s2, _, d2 = fight(lvR, ml, f.elite, cls, p, n)
+    local extra = (s1 - s2) + (d1 - d2) + pd1 * trip
+    if extra > trip then
+      return false, format("~%d%% to die: its fight costs ~%d s more now than at level %d, the route's visit ~%d s",
+        floor(pd1 * 100 + 0.5), floor(extra + 0.5), lvR, floor(trip + 0.5))
+    end
+    return true
+  end
+
+  -- #810: a death to a watched mob (a = DR.lastAttacker): its gap is kept, and its sighting dropped
+  function Radar:Died(a)
+    local RK = DR.Recorder and DR.Recorder.K
+    if not (type(a) == "table" and not a.player and type(a.name) == "string")
+      or GetTime() - (tonumber(a.t) or 0) > ((RK and RK.ATTACKER_RECENT) or 60) then return end
+    local lname, f = lower(a.name), self.found
+    local mine = f and f.name and lower(f.name) == lname
+    if not (self.byName[lname] or mine) then return end
+    local lv, me = tonumber(a.level), playerLevel()
+    if not (lv and me and me > 0) then return end
+    self.died[lname] = lv > 0 and lv - me or K.SKULL_GAP
+    if mine then self:Skip(f.key) end
+  end
+
   -- /dr why: the last alert and whether it took NOW
   function Radar:WhyLine()
     local d = self.decision
@@ -271,6 +353,10 @@ do
     self.nAlerts = self.nAlerts + 1
     self.last = f
     local needed, because = self:Needed(f.q, f.npc, name, f.why)
+    if needed then -- #810
+      local pays, why = self:Pays(f)
+      if not pays then needed, because = false, why end
+    end
     self.decision = { name = name, needed = needed, because = because, t = now }
     if not needed then -- #36: no NOW takeover, no marker; a plain rare keeps its sound and line, a done quest's mob a line only
       local plainRare = f.why == "rare"
@@ -423,6 +509,7 @@ do
     local f = self:On() and self.found
     if not (f and f.map == map) then return nil end
     if not self:Needed(f.q, f.npc, f.name, f.why) then return nil end -- #36: its objective got done since
+    if not self:Pays(f) then return nil end -- #810: a hold, a death or a level since
     now = now or GetTime()
     return { map = f.map, x = f.x, y = f.y, prio = 61, kind = "hunt", key = "radar:" .. f.key, q = f.q,
       title = "Seen: " .. f.name, head = "Seen: " .. f.name,
@@ -512,6 +599,7 @@ do
   DR:On("PLAYER_TARGET_CHANGED", seeUnit("target"))
   DR:On("UPDATE_MOUSEOVER_UNIT", seeUnit("mouseover"))
   DR:On("PLAYER_FOCUS_CHANGED", seeUnit("focus"))
+  DR:On("PLAYER_DEAD", function() Radar:Died(DR.lastAttacker) end) -- #810
   DR:On("VIGNETTE_MINIMAP_UPDATED", function() Radar.vigT = nil end)
   DR:On("VIGNETTES_UPDATED", function() Radar.vigT = nil end)
 

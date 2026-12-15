@@ -264,6 +264,8 @@ function Stream.Line()
   if p and tonumber(p.cur) and p.stays[p.cur] then
     put("y", p.cur .. "/" .. #p.stays .. ":" .. (int(p.stays[p.cur].map) or 0))
   end
+  local Dg = DR.Dungeon
+  if Dg and Dg.LiveFields then Dg.LiveFields(put, clean) end -- #783: u, ua, ub, un, uo
   put("h", pct(UnitHealth("player"), UnitHealthMax("player")))
   put("w", pct(UnitPower("player"), UnitPowerMax("player")))
   put("d", int(DR.Nav and DR.Nav.DriftNow and DR.Nav.DriftNow()))
@@ -316,12 +318,23 @@ function Stream.Forced()
   return nil
 end
 
+-- #786: true while the client locks addon chat down (a boss fight) or a send of ours was just blocked.
+function Stream.Locked()
+  local f = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+  if type(f) == "function" then
+    local ok, v = pcall(f)
+    if ok and DR.Plain(v) then return true end
+  end
+  return Stream.enc == true or Stream.hold == true
+end
+
 -- Sends the line when one is due; true when it went out.
 function Stream.Tick()
   if not Stream.On() then return false end
   local now = GetTime()
   if Stream.nextAt and now < Stream.nextAt then return false end
   Stream.nextAt = now + K.EVERY
+  if Stream.Locked() then return false end -- #786: the events stay queued for the next line
   local _, hard = Stream.Forced()
   if Stream.path ~= "whisper" then
     Stream.path = "channel"
@@ -369,6 +382,10 @@ function Stream.Blocked(addon, func)
   addon, func = DR.Plain(addon), DR.Plain(func)
   if addon ~= "DingRush" then return false end
   local soon = Stream.chanAt and GetTime() - Stream.chanAt <= K.BLOCK_SEC
+  if not soon and Stream.whisperAt and GetTime() - Stream.whisperAt <= K.BLOCK_SEC then
+    Stream.hold = true -- #786: Go live's own whisper, blocked by a chat lockdown: pause, whispers still work outside it
+    return true
+  end
   if not soon and not (type(func) == "string" and func:find("SendChatMessage", 1, true)) then return false end
   local id = Stream.Store()
   if id then id.works = { channel = false, whisper = true } end
@@ -426,6 +443,9 @@ DR:On("PLAYER_LEVEL_UP", safe(function(_, level)
   level = tonumber(DR.Plain(level))
   if level then Stream.Event("L" .. level) end
 end))
+DR:On("ENCOUNTER_START", function() Stream.enc = true end)
+DR:On("ENCOUNTER_END", function() Stream.enc, Stream.hold = nil, nil end)
+DR:On("PLAYER_REGEN_ENABLED", function() Stream.hold = nil end)
 DR:On("PLAYER_DEAD", safe(function() Stream.Event("D") end))
 DR:On("PLAYER_LOGIN", function()
   if Stream.On() and C_Timer and C_Timer.After then C_Timer.After(K.LOGIN_SEC, safe(function() if Stream.On() then Stream.Start() end end)) end

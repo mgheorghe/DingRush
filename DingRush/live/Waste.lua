@@ -122,6 +122,7 @@ local function questNpcs(q)
   end
   return out
 end
+Waste.QuestNpcs = questNpcs -- (#799: the ad-hoc rule's shared mobs)
 
 local function npcLevel(npcs)
   local NDB = _G.NpcDB

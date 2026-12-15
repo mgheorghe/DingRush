@@ -350,7 +350,7 @@ local function offspec(L)
   for r in pairs(okR and type(rs) == "table" and rs or {}) do role, n = r, (n or 0) + 1 end
   if n ~= 1 then return nil end
   local allowed = R.CLASS[cls or ""] and R.CLASS[cls][role]
-  local base = L.RoleWeights and L.RoleWeights(role)
+  local base = L.RoleWeights and L.RoleWeights(role, cls)
   if not (allowed and base) then return nil end
   local G = gs()
   local model = G and G.Adjust(base, role) or base

@@ -1,9 +1,9 @@
--- Recorder, gear: what gear dropped, was offered as a quest reward, was bought, and what is worn (records gi, qk, gb, gs:
--- docs/RECORDS.md, tools/ingest.py RECORD_FIELDS).
+-- Recorder, gear: what gear dropped, was offered as a quest reward, was bought, what is worn, and where gear is seen
+-- (records gi, qk, gb, gs, gx: docs/RECORDS.md, tools/ingest.py RECORD_FIELDS).
 local _, DR = ...
 local Recorder = DR.Recorder
 local Rec, Pos = Recorder._.Rec, Recorder._.Pos
-local tonumber, tostring, floor, GetTime = tonumber, tostring, math.floor, GetTime
+local tonumber, tostring, floor, max, GetTime = tonumber, tostring, math.floor, math.max, GetTime
 local K = Recorder.K
 K.GEAR_RECENT = 3 -- s after a quest reward or a purchase that a received item belongs to it
 
@@ -125,3 +125,107 @@ function DR:GearSnapshot(why, level)
   if #parts > 0 then Rec("gs", level or UnitLevel("player"), why, table.concat(parts, ";")) end
 end
 DR:On("PLAYER_LEVEL_UP", function(_, level) DR:GearSnapshot("level", tonumber(level)) end)
+
+---------------------------------------------------------------------------
+-- Where gear is seen (#710): record gx, once per (how, item, source) per character
+---------------------------------------------------------------------------
+K.GEARSRC_MAX = 3000 -- (how, item, source) keys kept in DingRushLog.gx; past it the oldest quarter goes
+local gxMem = {}     -- the keys when DingRushLog is missing
+
+local function gxSeen()
+  if type(DingRushLog) ~= "table" then return gxMem end
+  if type(DingRushLog.gx) ~= "table" then DingRushLog.gx = {} end
+  return DingRushLog.gx
+end
+
+-- The oldest keys go once the set passes the cap, down to three quarters of it (so a trim is rare).
+local function gxTrim(seen)
+  local list = {}
+  for k, v in pairs(seen) do list[#list + 1] = { k, tonumber(v) or 0 } end
+  if #list <= K.GEARSRC_MAX then return end
+  table.sort(list, function(a, b) return a[2] > b[2] end)
+  for i = floor(K.GEARSRC_MAX * 3 / 4) + 1, #list do seen[list[i][1]] = nil end
+end
+
+-- The slot of gear, also for an item not cached yet (GetItemInfoInstant needs no server answer).
+local function gearLoc(id)
+  local _, _, _, loc = gearInfo(id)
+  if loc then return loc end
+  local f = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+  if not f then return nil end
+  local ok, _, _, _, l = pcall(f, id)
+  if ok and type(l) == "string" and l ~= "" and not NOT_GEAR[l] then return l end
+  return nil
+end
+
+-- how: drop (src = npc or object), reward or choice (src = quest), vendor (src = npc; copper = the price of one).
+local nGx = 0
+local function gx(how, id, src, srcKind, copper)
+  if not (id and src and gearLoc(id)) then return false end
+  local seen, key = gxSeen(), how .. ":" .. id .. ":" .. src
+  local now = type(time) == "function" and time() or GetTime()
+  local known = seen[key] ~= nil
+  seen[key] = now
+  if known then return false end
+  Rec("gx", how, id, src, srcKind, copper, Pos())
+  nGx = nGx + 1
+  if nGx % 100 == 0 then gxTrim(seen) end
+  return true
+end
+Recorder._.gx, Recorder._.gxTrim = gx, gxTrim
+
+local function guidSrc(g)
+  g = DR.Plain(g)
+  if type(g) ~= "string" then return nil end
+  local kind, _, _, _, _, id = strsplit("-", g)
+  if kind == "Creature" or kind == "Vehicle" then return tonumber(id), "npc" end
+  if kind == "GameObject" then return tonumber(id), "obj" end
+  return nil
+end
+
+-- Every gear slot of the loot window, by its own corpse or object (an old client: the window's one source).
+local function onLoot()
+  for slot = 1, DR.Num(GetNumLootItems) or 0 do
+    local id = idOf(GetLootSlotLink and DR.Plain(GetLootSlotLink(slot)))
+    if id then
+      local src, kind
+      if GetLootSourceInfo then
+        local ok, g = pcall(GetLootSourceInfo, slot)
+        if ok then src, kind = guidSrc(g) end
+      elseif DR.LootSource then
+        src, kind = DR:LootSource(id)
+      end
+      if kind == "npc" or kind == "obj" then gx("drop", id, src, kind) end
+    end
+  end
+end
+DR:On("LOOT_READY", DR.Safe("gear gx loot", onLoot))
+DR:On("LOOT_OPENED", DR.Safe("gear gx loot", onLoot))
+
+-- A quest's rewards and choices, on its detail and completion pages.
+local function onQuest()
+  local q = GetQuestID and tonumber(GetQuestID())
+  if not q or q == 0 or not GetQuestItemLink then return end
+  for _, p in ipairs({ { "reward", GetNumQuestRewards }, { "choice", GetNumQuestChoices } }) do
+    for i = 1, p[2] and tonumber(p[2]()) or 0 do
+      gx(p[1], idOf(GetQuestItemLink(p[1], i)), q, "quest")
+    end
+  end
+end
+DR:On("QUEST_DETAIL", DR.Safe("gear gx quest", onQuest))
+DR:On("QUEST_COMPLETE", DR.Safe("gear gx quest", onQuest))
+
+-- The merchant's gear, with the price of one (re-read on MERCHANT_UPDATE: links of uncached items come late).
+local function onMerchant()
+  local npc = DR.NpcID and DR.NpcID("npc")
+  if not (npc and GetMerchantNumItems and GetMerchantItemLink) then return end
+  for i = 1, tonumber(GetMerchantNumItems()) or 0 do
+    local id = idOf(GetMerchantItemLink(i))
+    if id then
+      local _, price, stack = DR.U.merchantItem(i)
+      gx("vendor", id, npc, "npc", price and floor(price / max(tonumber(stack) or 1, 1)) or nil)
+    end
+  end
+end
+DR:On("MERCHANT_SHOW", DR.Safe("gear gx merchant", onMerchant))
+DR:On("MERCHANT_UPDATE", DR.Safe("gear gx merchant", onMerchant))

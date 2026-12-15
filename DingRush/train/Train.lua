@@ -648,6 +648,16 @@ function Train:Cost(level)
   return nil
 end
 
+-- #779: copper of the wanted spells (before the gold) taught above level `from` up to `to`; nil when no source says.
+function Train:Owed(from, to)
+  local p = self:Plan(num(to), true)
+  if not (p and p.want) then return nil end
+  local c = 0
+  from = num(from) or 0
+  for _, e in ipairs(p.want) do if (e.level or 0) > from then c = c + (e.cost or 0) end end
+  return c
+end
+
 local function money(c)
   local B = DR.Budget
   if B and B.Money then return B.Money(c) end

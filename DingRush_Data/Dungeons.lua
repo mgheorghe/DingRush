@@ -4,7 +4,7 @@
 -- Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "dungeons", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "dungeons", made = 1797347912, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   bosses = {
     RagefireChasm = {
       { npc = 11517, name = "Oggleflint", loot = { { 3311, 5 } } },
@@ -1427,5 +1427,24 @@ DR.Data:Register({ kind = "dungeons", made = 1797218736, source = "cMaNGOS class
     ScarletMonasteryCathedral = { 721, 3976, 3977, 4294, 4300, 4301, 4302, 4303, 4542 },
     ScarletMonasteryGraveyard = { 3981, 3983, 4075, 4283, 4293, 4306, 4308, 4543, 6426, 6427, 6488, 6489, 6490, 6547 },
     ScarletMonasteryLibrary = { 3974, 4287, 4288, 4291, 4296, 4304, 6487 },
+  },
+  rewards = {
+  },
+  dquests = {
+    Deadmines = { 373, 1654, 95036 },
+    DireMaul = { 5526 },
+    Gnomeregan = { 174, 2609 },
+    HallOfThanes = { 98423 },
+    LowerBlackrockSpire = { 5065 },
+    RazorfenKraul = { 1701, 1838, 6522, 79360, 96264 },
+    ScarletMonasteryArmory = { 1951, 79946, 79963, 79970 },
+    ScarletMonasteryCathedral = { 1951, 79946, 79963, 79970 },
+    ScarletMonasteryGraveyard = { 1951, 79946, 79963, 79970 },
+    ScarletMonasteryLibrary = { 1951, 79946, 79963, 79970 },
+    ShadowfangKeep = { 1740 },
+    Uldaman = { 1956 },
+    UpperBlackrockSpire = { 5065 },
+  },
+  dqboss = {
   },
 })

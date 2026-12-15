@@ -1,17 +1,13 @@
--- UI, "this is wrong" (#646): a small button on the NOW card's top border; it records the step (DR:WrongClick).
+-- UI, "this is wrong" (#646): an icon in the hover-only control row on the NOW card's top border; it records the step
+-- (DR:WrongClick). #782: no text label, it was drawn over the step arrows.
 local _, DR = ...
 local UI = DR.UI
-local W, H = 44, 12 -- the button's size
-UI.WRONG_W = W
 
--- A plain button (no protected call): works in combat.
-function UI:CreateWrongButton(f)
+-- A plain button (no protected call): works in combat. Placed left of `right` (the back arrow), one of UI.controls.
+function UI:CreateWrongButton(f, right)
   local b = CreateFrame("Button", nil, f)
-  b:SetSize(W, H)
-  local t = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  t:SetAllPoints(b)
-  t:SetText("|cffff6050wrong?|r")
-  if b.SetFontString then b:SetFontString(t) end
+  b:SetSize(16, 16)
+  UI.ApplyIcon(b, UI.ICONS.wrong)
   b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
   b:SetScript("OnClick", DR.Safe("wrong click", function() DR:WrongClick() end))
   b:SetScript("OnEnter", DR.Safe("wrong tip", function(self)
@@ -22,17 +18,13 @@ function UI:CreateWrongButton(f)
       GameTooltip:Show()
     end
   end))
-  b:SetScript("OnLeave", DR.Safe("wrong tip", function() if GameTooltip then GameTooltip:Hide() end end))
+  b:SetScript("OnLeave", DR.Safe("wrong tip", function()
+    if GameTooltip then GameTooltip:Hide() end
+    UI:UpdateControls()
+  end))
+  b:SetPoint("RIGHT", right, "LEFT", -2, 0)
   b:Hide()
+  self.controls[#self.controls + 1] = b
   self.wrongButton = b
-end
-
--- On the NOW card's top border, right end; the card's size does not change.
-function UI:PlaceWrong(L)
-  local b, c = self.wrongButton, L and L.cards and L.cards.now
-  if not b then return end
-  b:SetShown(c ~= nil)
-  if not c then return end
-  b:ClearAllPoints()
-  b:SetPoint("TOPRIGHT", self.frame, "TOPRIGHT", -14, c.top + 6)
+  return b
 end

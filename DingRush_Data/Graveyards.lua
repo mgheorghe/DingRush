@@ -8,7 +8,7 @@
 -- rec = Forever additions: spirit-healer resurrections at no known graveyard {uiMap, x, y, times}
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "graveyards", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "graveyards", made = 1797347912, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   gy = {
     [3] = {0, 1431, 74.93, 58.76, "A", 6491},
     [4] = {0, 1436, 51.98, 49.15, "", 6491},

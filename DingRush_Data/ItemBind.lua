@@ -7,7 +7,7 @@
 --   code & 8 = the quest-item flag (item class Quest, or bind type 4): it can't be collected ahead or banked
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "binds", made = 1797218736, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "binds", made = 1797347912, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   [60] = 1,
   [61] = 1,
   [79] = 1,

@@ -30,6 +30,7 @@ local K = {
   ADHOC_STALE = 120,
   ADHOC_VALUE_MIN = 0.5,  -- share of the route's XP per second
   ADHOC_SEC_PER_KILL = 30,  -- finding and killing one mob, for the estimate
+  ADHOC_GAP_MARGIN = 2,  -- #799: progress windows at least this x the expected seconds to the next credit
   GROUND_HOLD_SEC = 180,
   TURNIN_HOLD = 60,
   TURNIN_NEAR = 450, ON_THE_WAY = 1.3, -- 450 yd

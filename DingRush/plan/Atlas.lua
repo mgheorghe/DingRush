@@ -1,4 +1,4 @@
--- Plan, part 3/5 (#153): the hold, the Atlas plan's re-time and tail (new #83), the stays' entry places, /dr v6 perf.
+-- Plan, part 3/5 (#153): the hold, the Atlas plan's re-time and tail (new #83), the stays' entry places, /dr plan perf.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Plan = DR.Plan
@@ -534,6 +534,13 @@ function Plan.DriftLadder(p)
   if type(e) ~= "table" then return nil end
   return K.behindDrift and tonumber(e.held) or tonumber(e.drift)
 end
+-- #811: the one drift the ladder's rungs and the repair read: the window's (DriftLadder, the held hand-ins counted)
+-- brought to the seconds played now
+function Plan.DriftOf(p, level)
+  local d, e = Plan.DriftSec(p, level), type(p) == "table" and p.eta
+  if K.behindDrift and type(e) == "table" and tonumber(e.held) and tonumber(e.drift) then d = d + e.held - e.drift end
+  return d
+end
 -- The drift the window shows (#365): this schedule's plus plan.driftC, carried across rebuilds and repair adoptions.
 function Plan.DriftShown(p)
   local d = Plan.DriftLadder(p)
@@ -622,11 +629,11 @@ function Plan.StayAt(p, i)
   return s.at
 end
 
--- /dr v6 perf: the Atlas's costs in this client on a plan of your race and class made aside: the plugin's load, a
+-- /dr plan perf: the Atlas's costs in this client on a plan of your race and class made aside: the plugin's load, a
 -- plan's copy and build, a re-time cold and warm, one stay's tail and the whole table. -> the lines
 function Plan.Perf()
   local out = {}
-  if not clockMs() then return { "v6 perf: no debugprofilestop in this client" } end
+  if not clockMs() then return { "plan perf: no debugprofilestop in this client" } end
   local race, cls, faction = charInfo()
   local key = tostring(race) .. ":" .. cls
   local saved = {}
@@ -642,12 +649,12 @@ function Plan.Perf()
   local ap, build = Plan.AtlasPlan(faction, key)
   local t1 = clockMs()
   local L = rt.atlasLoad
-  out[#out + 1] = format("v6 perf: the Atlas's load %s ms, %s KB, %s addons (your pair's and your bracket's options; "
+  out[#out + 1] = format("plan perf: the Atlas's load %s ms, %s KB, %s addons (your pair's and your bracket's options; "
     .. "when it loaded this session)", L and L.ms and format("%.0f", L.ms) or "?", L and L.kb and format("%.0f", L.kb) or "?",
     L and L.n or "?")
   if not ap then
     restore()
-    out[#out + 1] = "v6 perf: no Atlas plan for " .. key
+    out[#out + 1] = "plan perf: no Atlas plan for " .. key
     return out
   end
   local p = Plan.BuildAtlas(ap, build, cls, faction, key)
@@ -687,16 +694,16 @@ function Plan.Perf()
     ms.tail, ms.tailWorst = clockMs() - a, worst
   end
   local m1 = collectgarbage and collectgarbage("count") or 0
-  out[#out + 1] = format("v6 perf: plan copy %.1f ms, build with its own run %.1f ms (%d stays, %s)", t1 - t0, t2 - t1,
+  out[#out + 1] = format("plan perf: plan copy %.1f ms, build with its own run %.1f ms (%d stays, %s)", t1 - t0, t2 - t1,
     #p.stays, p.atlas.arith and "re-timed by arithmetic" or "an Atlas without its numbers: C1's prices")
   if ms.cold then
-    out[#out + 1] = format("v6 perf: re-time from level %.2f: %.2f ms cold, %.3f ms warm (median of 9); 60 in %s",
+    out[#out + 1] = format("plan perf: re-time from level %.2f: %.2f ms cold, %.3f ms warm (median of 9); 60 in %s",
       lv, ms.cold, ms.warm, Plan.FmtH(p.eta and p.eta.sec))
-    out[#out + 1] = format("v6 perf: tail of one stay %.2f ms; the whole table %.0f ms (%d of the stays, five points "
+    out[#out + 1] = format("plan perf: tail of one stay %.2f ms; the whole table %.0f ms (%d of the stays, five points "
       .. "a stay, a point a slice; the slowest stay %.2f ms)", ms.tail1, ms.tail, #p.stays - (p.cur or 1) + 1,
       ms.tailWorst)
   end
-  out[#out + 1] = format("v6 perf: memory %+.0f KB for the plan made aside (before a collection)", m1 - m0)
+  out[#out + 1] = format("plan perf: memory %+.0f KB for the plan made aside (before a collection)", m1 - m0)
   restore()
   return out
 end

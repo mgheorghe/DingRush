@@ -28,12 +28,12 @@ do
   local STOP_TYPES = { ACCEPT = true, TURNIN = true, BIND = true, GETFP = true, FLY = true, TRAIN = true, BUY = true,
     AH = true }
   local FIGHT = { COMPLETE = true, GRIND = true, DUNGEON = true }
-  -- DR.Tunables "TownRules": the town errands' rules (urgent: 1 slot left, until 3 are free; PLAN_FRAC a quarter of the slots; a vendor on the
-  -- leg at most onWaySec; a bag errand latched latchSec / latchYd; idle idleSec near an errand within idleNearYd: take it now, #66;
-  -- repairFarDur: a far repair vendor only below this, #366; holdYd: an errand once NOW stays NOW while its NPC is within this, #364)
+  -- DR.Tunables "TownRules" (docs/TUNABLES.md): urgent 1 slot left, until 3 free; a bag errand latched latchSec / latchYd;
+  -- idle idleSec near an errand within idleNearYd: now (#66); holdYd: once NOW stays NOW within it (#364);
+  -- laterSaveSec: a soft errand waits for a later leg of the line that saves more than this (#809)
   local TR = { urgentFree = 1, urgentLeave = 3, planFrac = 0.25, onWaySec = 90, latchSec = 90, latchYd = 600,
     softNowSec = 40, talkSec = 15, deferSec = 1200, stopNpcYd = 80, idleSec = 60, idleNearYd = 150,
-    repairFarDur = 0.3, holdYd = 600 }
+    repairFarDur = 0.3, holdYd = 600, laterSaveSec = 10 }
   Live.TOWN_RULES, TR.nearYd = TR, Live.TownK.TOWN_NEAR_YD
 
   local function pt(map, x, y) return { map = map, x = x, y = y } end
@@ -122,6 +122,32 @@ do
     local c = target and yd(here, target)
     local extra = (b and c) and (a + b - c) or 2 * a
     return runSec(max(0, extra)) + TR.talkSec, a
+  end
+
+  -- #809: an errand at NPC n done on a later leg of the line (after the current step, reached within deferSec): the
+  -- cheapest such leg's seconds (its extra walk and the talk), nil without one. DetourSec prices doing it now.
+  function Live:LaterSec(here, n, map)
+    local N = DR.Nav
+    if not (N and N.Current and N.steps and N.HasPos and N.Satisfied) then return nil end
+    local s0, i0 = N:Current()
+    if not (s0 and i0 and N.HasPos(s0)) then return nil end
+    local v, prev = pt(map, n.x, n.y), pt(s0.map, s0.x, s0.y)
+    local t = runSec(yd(here, prev) or 0) + (FIGHT[s0.type] and (tonumber(s0.minutes) or 5) * 30 or 5)
+    local best
+    for j = i0 + 1, min(#N.steps, i0 + K.STOP_LOOK) do
+      if t > TR.deferSec then break end
+      local s = N.steps[j]
+      if s.type == "HEARTH" or s.type == "FLY" then break end
+      if N.HasPos(s) and not ((N.Dead and N:Dead(s, j)) or N:Satisfied(s, false, j)) then
+        local p = pt(s.map, s.x, s.y)
+        local leg, a, b = yd(prev, p), yd(prev, v), yd(v, p)
+        if not leg then break end
+        if a and b and (not best or a + b - leg < best) then best = max(0, a + b - leg) end
+        t = t + runSec(leg) + (FIGHT[s.type] and (tonumber(s.minutes) or 5) * 60 or 5)
+        prev = p
+      end
+    end
+    return best and runSec(best) + TR.talkSec or nil
   end
 
   -- Route stops ahead and when the plan gets there (s from now: runs plus the steps' planned minutes, half of the

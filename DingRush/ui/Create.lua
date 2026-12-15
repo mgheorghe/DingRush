@@ -403,7 +403,6 @@ function UI:Create()
   end))
   tx:Hide()
   self.tipXButton = tx
-  self:CreateWrongButton(f) -- #646
 
   -- #143: the xp card's level bar and pace gauge (UI:CreateXPBar), then the label row left of the gauge
   self:CreateXPBar(f)
@@ -473,7 +472,8 @@ function UI:Create()
   back:SetPoint("RIGHT", skip, "LEFT", -2, 0)
   local prof = iconButton(UI.ICONS.prof, "Professions panel (/dr prof)",
     function() UI:ToggleProf() end)
-  prof:SetPoint("RIGHT", back, "LEFT", -2, 0)
+  local wrong = self:CreateWrongButton(f, back) -- #646, #782: an icon between back and prof
+  prof:SetPoint("RIGHT", wrong, "LEFT", -2, 0)
   -- #86: clean up the quest log; the badge is the count of quests worth dropping
   local clean = iconButton(UI.ICONS.clean, "Clean up quest log (/dr cleanup)",
     function() if DR.Waste then DR.Waste.CleanupOpen(DR.Nav) end end)

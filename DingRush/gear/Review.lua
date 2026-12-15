@@ -12,6 +12,20 @@ local activeGroup, applyMemory, offspec = GR._.activeGroup, GR._.applyMemory, GR
 local kindOf, bestStats, sellPrice = GR._.kindOf, GR._.bestStats, GR._.sellPrice
 local scanSurplus, copyKey = GR._.scanSurplus, GR._.copyKey
 
+-- #777: the hands as one loadout at the set's weights (gear/Rank.lua Rank.Hands); a lone off hand counts here
+local function handsLoadout(cands, dual) return DR.GearRank.Hands(cands, dual) end
+GR._.handsLoadout = handsLoadout
+
+-- The loadout's line, "your best holy loadout: A + B (score 24) beats C (score 18)"
+local function loadoutLine(lo, label)
+  local function nm(c) return (ginfo(c.str)) or ("item " .. tostring(c.id)) end
+  local pairName = (lo.main and lo.off) and (nm(lo.main) .. " + " .. nm(lo.off)) or nm(lo.main or lo.off)
+  local a = format("%s (score %d)", pairName, floor(lo.pair + 0.5))
+  local b = format("%s (score %d)", nm(lo.two), floor(lo.two.score + 0.5))
+  if lo.twoWins then a, b = b, a end
+  return format("your best %s loadout: %s beats %s", label or "", a, b)
+end
+
 -- The other spec's keeps (dual spec): a piece with that spec's stats (Dungeon's roll kinds), among the best you own for
 -- its slot at its weights (top 1; top 2 for rings, trinkets, dual one-handers) and beating what you wear by the margin.
 -- off: offspec(L) or the damage set (GR.ExtraInfo); a piece any set keeps is kept. Rule 1 of the Gear page can turn it off.
@@ -48,7 +62,7 @@ local function scanSet(L, off, pieces, eval, res, level, second)
     add({ where = "bag", order = 3 + (p.bag * 100 + p.slot) / 10000, str = str, id = p.id, loc = p.equipLoc, piece = p,
       usable = ge and not ge.unusable and not ge.novelty and true or false })
   end
-  for g, list in pairs(byGroup) do
+  for _, list in pairs(byGroup) do
     local ranked, wornScores = {}, {}
     for _, c in ipairs(list) do
       if c.where == "worn" then wornScores[#wornScores + 1] = c.score end
@@ -70,9 +84,26 @@ local function scanSet(L, off, pieces, eval, res, level, second)
         local one = c.cap == 1 and word or (word:gsub("s$", ""))
         local rank = idx == 1 and format("your best %s %s", label, one)
           or format("one of your %s best %s %s", cap == 2 and "two" or tostring(cap), label, word)
-        c.why = format("%s%s%s (%s)", say, say ~= "" and ", " or "", rank, off.tag or "dual spec")
+        c.say, c.why = say, format("%s%s%s (%s)", say, say ~= "" and ", " or "", rank, off.tag or "dual spec")
       end
     end
+  end
+  -- #777: the winning hands loadout keeps its pieces for this set; the other loadout's lose the keep
+  local hands = {}
+  for _, g in ipairs({ "weapon", "2h", "offhand" }) do
+    for _, c in ipairs(byGroup[g] or {}) do if c.gate and c.usable then hands[#hands + 1] = c end end
+  end
+  local lo = handsLoadout(hands, select(2, groupOf("INVTYPE_WEAPON", off.cls)) == 2)
+  if lo then
+    local line = loadoutLine(lo, off.label)
+    local win = lo.twoWins and { [lo.two] = true } or { [lo.main or false] = true, [lo.off or false] = true }
+    for _, c in ipairs(hands) do
+      if not win[c] then c.why, c.lost = nil, line
+      elseif c.why then c.why = format("%s%s%s (%s)", c.say, c.say ~= "" and ", " or "", line, off.tag or "dual spec") end
+    end
+  end
+  for _, list in pairs(byGroup) do
+    local cap, word, label = list[1].cap, list[1].word, off.label
     for _, c in ipairs(list) do
       if c.where == "bag" then
         local r = res[c.piece.key] or {}
@@ -86,15 +117,17 @@ local function scanSet(L, off, pieces, eval, res, level, second)
           if not ruleOn then no = "rule 1 (keep each kept spec's best) is off in the Gear settings"
           elseif not c.gate then no = format("no %s stats", off.role == "healer" and "healing" or off.role)
           elseif not c.usable then no = "can't wear it yet"
+          elseif c.lost then no = c.lost
           elseif not c.idx or c.idx > cap then no = format("you hold better %s for %s", word, label)
           else no = format("no better than what you'd wear for %s", label) end
           r.offNo = r.offNo or no
+          if r.offNo == c.lost then r.offLost = c.lost end
         end
       elseif c.where == "bank" and c.why then
         GR.bankOff[c.str] = GR.bankOff[c.str] or c.why
       elseif c.where == "worn" then
         GR.wornOff = GR.wornOff or {}
-        GR.wornOff[c.slot] = GR.wornOff[c.slot] or (c.idx and c.idx <= cap or false)
+        GR.wornOff[c.slot] = GR.wornOff[c.slot] or (c.idx and c.idx <= cap and not c.lost or false)
       end
     end
   end
@@ -187,8 +220,8 @@ function GR.BankMark(link)
   local offRole = GR.off and GR.off.role
   if offWhy and offRole and offRole ~= GR.mainRole then roles[#roles + 1] = offRole end
   if #roles > 0 then return { kind = "keep", roles = roles, why = offWhy or (c and c.text) or "your best for its slot" } end
-  if c and c.best == false and c.vs then
-    local o = { vs = c.vs.name, where = c.vs.where, below = c.below, unit = c.unit }
+  if c and c.best == false and (c.vs or c.lost) then
+    local o = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below, unit = c.unit, line = c.lost }
     return { kind = "vendor", why = DR.GearRank.BelowText(o, DR.GearRank.SlotOf(c.loc)) }
   end
   return nil
@@ -219,7 +252,7 @@ function GR.Scan(L, pieces, eq, eval, level)
   applyMemory(pieces, res) -- #385: worn for a kept spec, whatever the score said
   for _, p in ipairs(pieces) do
     local ge, r = eval[p.key], res[p.key]
-    if ge and r and not ge.upgrade then ge.off, ge.offNo = r.off, r.offNo end
+    if ge and r and not ge.upgrade then ge.off, ge.offNo, ge.offLost = r.off, r.offNo, not r.off and r.offLost or nil end
   end
   for _, p in ipairs(pieces) do
     if res[p.key] then res[p.key].id = p.id end -- (the slot's item: a mark is for it only)
@@ -474,6 +507,7 @@ local VERDICT = { wear = "WEAR", keep_off = "KEEP for the other spec", bank = "B
 local function noMarkWhy(L, p, ge)
   local q = tonumber(p.quality)
   if not ge then return "no gear data yet" end
+  if ge.mountSwap then return "kept: " .. ge.mountSwap end
   if ge.unsure then return "no mark: item data isn't loaded yet" end
   if not q or q < 1 or q > 3 then return "no mark: only white, green and blue gear is judged" end
   if ge.novelty then return "no mark: a stat-less novelty" end

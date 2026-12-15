@@ -122,10 +122,16 @@ local stateOf
 local function quickState(q)
   if questDone(q) then return "done" end
   if questInLog(q) then
-    local N = DR.Nav
+    local N, RP = DR.Nav, DR.Replan
+    if RP and RP.EnderIsPlace and RP.EnderIsPlace(q) then return "turnin" end -- #789: its only work is the ender
     return (N and N.ObjectivesDone and N.ObjectivesDone(q)) and "turnin" or "do"
   end
   return nil
+end
+-- #789: where a quest's objectives are: "inside", or "outside" when its work and ender are all outdoors
+local function workAt(q)
+  local RP = DR.Replan
+  return RP and RP.QuestOutside and RP.QuestOutside(q) and "outside" or "inside"
 end
 
 local function openChain(q, f, out, seen, depth)
@@ -357,11 +363,13 @@ function D.QuestCard(e)
       local level = (f and f.level) or (DR.UI and DR.UI.QuestLevel and DR.UI.QuestLevel(N, q)) or nil
       local it = { q = q, name = name, level = level, req = f and f.req, state = st, why = why, band = bandOf(st, level, gx) }
       if st == "turnin" then it.who, it.at = f and f.taker, f and f.takerAt
-      elseif st == "do" then it.obj, it.at = D.QuestObjective(q), "inside"
+      elseif st == "do" then it.obj, it.at = D.QuestObjective(q), workAt(q)
       elseif st ~= "done" then it.who, it.at = f and f.giver, f and f.giverAt end
       if st == "chain" and f then
         it.chain = openChain(q, f, {}, { [q] = true }, 0)
-        if it.chain[1] then it.why = "after " .. it.chain[1].name end
+        local gated -- #787: QuestTile's words: an open chain with no level gate is done before you go in
+        for _, c in ipairs(it.chain) do if c.state == "later" then gated = true break end end
+        if it.chain[1] then it.why = (gated and "" or "before you go in: ") .. "after " .. it.chain[1].name end
       end
       if st ~= "done" then it.rewards = rewardsOf(q, name) end
       local okR, rank = pcall(D.QuestRank, e, q)
@@ -410,7 +418,7 @@ function D.GotoQuest(q)
   if st == "turnin" then who, at = f and f.taker, f and f.takerAt
   elseif st ~= "do" and st ~= "done" then who, at = f and f.giver, f and f.giverAt end
   if st == "done" then DR.Print(name .. ": done")
-  elseif st == "do" then DR.Print(name .. ": its objectives are inside the dungeon")
+  elseif st == "do" then DR.Print(name .. ": its objectives are " .. workAt(q) .. " the dungeon")
   else
     DR.Print(format("%s: %s %s%s", name, st == "turnin" and "hand it in to" or "pick it up from", tostring(who or "its giver"),
       at and (", " .. at) or ""))

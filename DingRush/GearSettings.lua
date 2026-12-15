@@ -42,6 +42,8 @@ GS.DEFS = {
     tip = "Below it a new piece is no upgrade: a tie or a sidegrade takes a bag slot and adds nothing." },
   { key = "itemTip", kind = "check", default = true, cmd = "itemtip", label = "Item tooltips: item level and a score per spec",
     tip = "Weapons and armor show their item level and what they score for each spec of your class (the same scores the sell advice uses)." },
+  { key = "mountSwap", kind = "check", default = true, cmd = "mountswap", label = "Swap in a mount-speed trinket while riding",
+    tip = "Mounted and out of combat, a mount-speed trinket (Carrot on a Stick) takes the weaker trinket's slot; on dismount that trinket goes back (after the fight, if you are in one)." },
 }
 GS.byKey = {}
 for _, d in ipairs(GS.DEFS) do GS.byKey[d.key] = d end

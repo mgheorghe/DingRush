@@ -149,7 +149,7 @@ function Plan.PartDone(part, isDone, faction)
 end
 -- The Atlas of a faction -> {meta, plans} or nil. One addon a race and class ("DingRush_Atlas_<Race>_<CLASS>", kind
 -- "atlas", its pair in X-DingRush-Keys) and one a faction and bracket for the options (kind "atlasopts"); only the key's
--- pair and your bracket's options load, once a key (rt.atlasLoad, for /dr v6 perf). An older layout loads whole; rt.atlasTried = true stops any load.
+-- pair and your bracket's options load, once a key (rt.atlasLoad, for /dr plan perf). An older layout loads whole; rt.atlasTried = true stops any load.
 local function atlasOf(faction, key)
   local a = Plan.atlas[faction]
   local D = DR.Data
@@ -504,9 +504,10 @@ Plan.EarnedIn = earnedIn
 local function leave(p, i, why, t)
   local s = p.stays[i]
   s.done, s.why = true, why
+  if why ~= "away" then s.backTop = nil end -- (#800: only a walk away keeps it)
   local M = DR.Model
-  if (why == "hand-ins" or why == "level") and (s.played or 0) >= K.paceMinSec and (s.sec or 0) > 0 and M and M.Learn
-    and earnedIn(s) then
+  if (why == "hand-ins" or why == "level") and not s.backAt and (s.played or 0) >= K.paceMinSec and (s.sec or 0) > 0
+    and M and M.Learn and earnedIn(s) then
     p.learn = type(p.learn) == "table" and p.learn or { n = 0, m = 0 }
     M.Learn(p.learn, s.played / Plan.Prior(p), s.sec)
   end
@@ -617,7 +618,15 @@ function Plan.Sync(p, isDone, level, quiet)
       local nh = #(s.handins or {})
       local dk = s.dungeon and Plan.DungeonKey(s.dungeon)
       if dk and p.ran and (tonumber(p.ran[dk]) or 0) > 0 then leave(p, i, "dungeon", not quiet and i == old)
-      elseif judge >= (tonumber(s.leave) or 60) then leave(p, i, "level", not quiet and i == old)
+      elseif s.backAt then -- #800: taken up again (Plan.BackHere)
+        local m = DR.Pos and (DR.PlanPos or DR.Pos)()
+        if judge > (tonumber(s.backTop) or 0) then leave(p, i, "level", not quiet and i == old)
+        elseif nh > 0 and got >= nh then leave(p, i, "hand-ins", not quiet and i == old)
+        elseif m and m ~= s.map then leave(p, i, "away", not quiet and i == old)
+        elseif Plan.BackLeft(s, judge, isDone) == 0 then leave(p, i, "exhausted", not quiet and i == old) end
+      elseif judge >= (tonumber(s.leave) or 60) then
+        leave(p, i, "level", not quiet and i == old)
+        if K.backStay and got < nh then s.backTop = Plan.BackTop(p, i, s) end
       elseif nh > 0 and got >= nh then leave(p, i, "hand-ins", not quiet and i == old) end
     end
   end
@@ -627,6 +636,16 @@ function Plan.Sync(p, isDone, level, quiet)
   end
   local c
   for i, s in ipairs(p.stays) do if not s.done then c = i break end end
+  local b, bxp, bsec
+  if not lead then b, bxp, bsec = Plan.BackHere(p, c, judge, isDone) end
+  if b then
+    local s = p.stays[b]
+    s.done, s.why, s.backAt, c = nil, nil, level, b
+    if not quiet then
+      Plan.Log("stay", format("stay %d (%s) taken up again at %.2f: %d XP at the bid pays its %d s", b,
+        DR.ZoneName(s.map), level, floor(bxp + 0.5), floor(bsec + 0.5)), p)
+    end
+  end
   while c and Plan.Exhausted(p.stays[c], judge, isDone, p, c) do
     local s = p.stays[c]
     leave(p, c, "exhausted", false)

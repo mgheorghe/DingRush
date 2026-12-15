@@ -151,7 +151,7 @@ end
 
 -- new #116: the level stay i's row ends at (Plan.StayEnd: the next stay's enter level; the stay's own slack leave level
 -- only when it is the last or you are past it), your level for the current stay. -> a level or nil
--- (the current stay is PP.Cur's: plan.cur, else the first stay not done; /dr v6 and V6.Record read plan.cur itself)
+-- (the current stay is PP.Cur's: plan.cur, else the first stay not done; /dr plan and V6.Record read plan.cur itself)
 function PP.StayEnd(p, i)
   local Pl = DR.Plan
   local s = type(p) == "table" and type(p.stays) == "table" and p.stays[i]

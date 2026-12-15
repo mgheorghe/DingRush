@@ -287,13 +287,16 @@ function UI.BuildRows(Nav)
   rows.head = format("DingRush  |cff999999Level %s %s %s|r%s", tostring(UnitLevel("player") or r.fromLevel or "?"),
     "to", tostring(r.toLevel or "?"), (n.hold == n.step) and "  |cffffff00held|r" or "")
   -- #89: the live re-planner is working on a new order (GPS style)
-  if DR.Replan and DR.Replan.Busy and DR.Replan:Busy() then rows.head = rows.head .. "  |cff80c0ffRecalculating...|r" end
+  -- #795: the plan itself being repaired or made again (the shown route may change): "Planning..."
+  local Pl = DR.Plan
+  if Pl and Pl.Busy and Pl.Busy() then rows.head = rows.head .. "  |cff80c0ffPlanning...|r"
+  elseif DR.Replan and DR.Replan.Busy and DR.Replan:Busy() then rows.head = rows.head .. "  |cff80c0ffRecalculating...|r" end
   -- #97: route age: always in the header's hover; on the header itself once it is an hour old
   local ageLines, ageText = UI.RouteAgeTip(r)
   if ageLines then
     rows.tips.head = ageLines
     local age = UI.RouteAge(r)
-    if age and age >= 3600 and not rows.head:find("Recalculating", 1, true) then
+    if age and age >= 3600 and not rows.head:find("|cff80c0ff", 1, true) then
       rows.head = rows.head .. format("  |cff%sroute %s|r", age >= 7200 and "ff9040" or "999999", ageText)
     end
   end

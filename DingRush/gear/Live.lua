@@ -91,6 +91,12 @@ function M.ReadItem(link, stats, lines, slot)
         proc.vs = { mechanical = 2 }
       end
     end
+    local on = low:find("every time you block", 1, true) and "block" or (low:find("when struck", 1, true) and "struck")
+    local dlo, dhi, dsch = left:match("(%d+)%s+to%s+(%d+)%s+(%a+)%s+[Dd]amage")
+    if on and dlo then -- #775: priced by blocks or hits taken a second
+      proc = { name = "Proc", min = tonumber(dlo), max = tonumber(dhi), school = dsch:lower(), src = "game", on = on,
+        chance = tonumber(low:match("(%d+%.?%d*)%%%s+chance")) }
+    end
   end
   if hands == "2h" or (skill and TWO_HAND[skill]) then item.hands = "2h" end
   dps = dps or item._dps
@@ -265,18 +271,21 @@ local function liveSheet()
   local live = { stats = stats }
   for stat, i in pairs(map) do
     local _, v = UnitStat("player", i)
+    v = DR.Plain(v)
     if type(v) == "number" then stats[stat] = v end
   end
   if type(UnitAttackPower) == "function" then
     local base, pos, neg = UnitAttackPower("player")
+    base, pos, neg = DR.Plain(base), DR.Plain(pos), DR.Plain(neg)
     if type(base) == "number" then live.ap = base + (tonumber(pos) or 0) + (tonumber(neg) or 0) end
   end
   if type(UnitHealthMax) == "function" then
-    local h = UnitHealthMax("player")
+    local h = DR.Plain(UnitHealthMax("player"))
     if type(h) == "number" then live.health = h end
   end
   if type(UnitArmor) == "function" then
     local base, eff = UnitArmor("player")
+    base, eff = DR.Plain(base), DR.Plain(eff)
     local n = type(eff) == "number" and eff or base
     if type(n) == "number" then live.armor = n end
   end
@@ -472,6 +481,10 @@ function GM:Compare(spec, item, wornItem)
   if type(item) ~= "table" then return nil end
   local char = liveChar(spec)
   if not char then return nil end
+  local E = M.Effects
+  if not (E.Rides(item) and E.Rides(wornItem)) then -- mount speed is ride-only: no combat worth (#775)
+    item, wornItem = E.Unmounted(item), wornItem and E.Unmounted(wornItem)
+  end
   return verdict(char, wearOr(char, item), wearOr(char, wornItem), item, wornItem)
 end
 

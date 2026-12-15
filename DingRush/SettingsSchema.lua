@@ -106,6 +106,8 @@ Schema.HIDDEN = {
   { key = "bigItemOff", label = "Big quest item button off", kind = "check", default = false, group = "display",
     cmd = "/dr useitem on | off" },
   { key = "profHidden", label = "Professions tile hidden", kind = "check", default = false, group = "display" },
+  { key = "dungeonMapAuto", label = "Dungeon map opens on entering a dungeon", kind = "check", default = true,
+    group = "display", cmd = "/dr dungeon map" },
   { key = "dungeonSetNeed", label = "Roll NEED on every piece of a set you collect", kind = "check", default = false,
     group = "advice" },
   { key = "copperPerMin", label = "Your time's worth in copper a minute (-1: from your level)", kind = "number",
@@ -421,6 +423,20 @@ local function build()
     default = 0, store = PREF .. "objectives", objKinds = { "mount" }, cmd = "/dr settings mount <level> | none",
     costId = "mount", get = function() return DR.MountBy() or 0 end,
     set = function(v) return DR.SetObjective("mount", nil, v ~= 0 and { by = v } or nil) end }))
+  -- #779: the goals at 60 and what is available; priced by the budget (Model.GoalReserve), never a route switch
+  add(prefEntry({ key = "epicMount", label = "Epic mount at 60", group = "goals", kind = "check", pref = "epicMount",
+    cmd = "/dr settings epic on | off",
+    tip = "Its gold (the class quest, else epic riding) is held from the auction house's buys and prices gold." }))
+  add(prefEntry({ key = "goldPriority", label = "Priority", group = "goals", kind = "choice", pref = "goldPriority",
+    options = opts(S.PRIORITY_ORDER, function(v) return S.PRIORITY_LABEL[v] end),
+    cmd = "/dr settings priority fast | balanced | gold",
+    tip = "Fastest to 60: the goal may slip, nothing is held. Balanced and Gold at 60: its shortfall is held, an hour "
+      .. "farming its gold at 60 costs 1 or 2 hours of leveling." }))
+  add(prefEntry({ key = "ah", label = "Auction house", group = "goals", kind = "choice", pref = "ah",
+    options = opts(S.AH_ORDER, function(v) return S.AH_LABEL[v] end), cmd = "/dr settings ah both | buy | none" }))
+  add(prefEntry({ key = "mailIn", label = "Gold from outside before 60", group = "goals", kind = "number", lo = 0,
+    hi = 1000000, pref = "mailIn", options = opts(S.MAIL_IN, function(v) return format("%dg", v) end),
+    cmd = "/dr settings mailin <gold>" }))
   add({ key = "deathwarp", label = "Die on purpose to reach a graveyard (deathwarp)", group = "play", kind = "check",
     default = true, scope = "character", replans = true, site = false, page = false, pref = "deathwarp",
     store = PREF .. "deathwarp", note = "No page or command sets it (DR.SetPref refuses it); off makes the warp cost more.",

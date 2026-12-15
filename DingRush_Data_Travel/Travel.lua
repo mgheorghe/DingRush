@@ -8,7 +8,7 @@
 local DR = _G.DingRush
 if type(DR) ~= "table" then return end
 DR.TRAVEL_PLUGIN = {
-  version = 1, made = 1797218736, source = "cmangos",
+  version = 1, made = 1797347912, source = "cmangos",
   borders = {
     { 1412, 64.8, 42.01, 1413, 40.77, 45.43, 0, "Mulgore - The Barrens (cmangos-spawns)", "cmangos-spawns", 0.31 },
     { 1412, 31.6, 34.61, 1443, 82.28, 53.54, 0, "Mulgore - Desolace (cmangos-spawns)", "cmangos-spawns", 0.36 },

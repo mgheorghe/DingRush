@@ -384,6 +384,8 @@ local function buildMarks(f)
   y = y - 8
   check(f, "itemTip", X0, y)
   y = y - 26
+  check(f, "mountSwap", X0, y)
+  y = y - 26
   f:SetHeight(-y + 16)
 end
 
@@ -592,7 +594,7 @@ function GP.Command(rest)
     end
   end
   say("/dr settings gear - open Specs; weights|selling|marks; show | reset | spec2 on|off | extra on|off | tank 0-100 | healer 0-100 | "
-    .. "weights1|weights2 model|own | own1|own2 Stat=weight, ... | keepspecs|keepother|auction|vendor on|off | margin 0-50 | itemtip on|off")
+    .. "weights1|weights2 model|own | own1|own2 Stat=weight, ... | keepspecs|keepother|auction|vendor on|off | margin 0-50 | itemtip|mountswap on|off")
 end
 
 local settings = DR.commands and DR.commands.settings

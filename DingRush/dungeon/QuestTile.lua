@@ -12,10 +12,10 @@ D.QUEST_TILE = K
 local EMPTY = {}
 local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:12:12|t"
 -- the step colours: done grey, active bright blue, ready green, pickup gold, later violet, blocked dim
-local COLOR = { done = "808080", active = "40d0ff", ready = "40ff40", pickup = "ffd040", later = "c090ff", blocked = "606060",
+local COLOR = { done = "808080", active = "40d0ff", ready = "40ff40", pickup = "ffd040", before = "ffb040", later = "c090ff", blocked = "606060",
   other = "c0c0c0" } -- other: another class's list (#767), no state of yours
-local MARK = { done = TICK, active = ">", ready = "?", pickup = "!", later = "-", blocked = "x", other = "-" }
-local RANK = { ready = 1, active = 2, pickup = 3, later = 4, blocked = 5, done = 6, other = 7 }
+local MARK = { done = TICK, active = ">", ready = "?", pickup = "!", before = "!", later = "-", blocked = "x", other = "-" }
+local RANK = { ready = 1, active = 2, pickup = 3, before = 4, later = 5, blocked = 6, done = 7, other = 8 }
 D.QUEST_TILE_COLOR = COLOR
 
 local function qget(q, field)
@@ -72,7 +72,7 @@ local function graph(dq)
       if add(x, depth + 1) then edges[#edges + 1] = { x, q } end
     end
     local nx = tonumber(qget(q, "nextQuestInChain"))
-    if nx and nx ~= q and add(nx, depth + 1) then edges[#edges + 1] = { q, nx } end
+    if nx and nx > 0 and nx ~= q and add(nx, depth + 1) then edges[#edges + 1] = { q, nx } end -- (0: none)
     return q
   end
   for _, q in ipairs(dq) do add(q, 0) end
@@ -111,6 +111,32 @@ local function chainsOf(nodes, order, edges)
   return out
 end
 
+-- #780 step 7: the chains of the world's derived chain table (chainOf(q) = {chain_id, step}), each in step order; a
+-- quest in none is a chain of its own
+local function chainsFrom(order, chainOf)
+  local groups, gorder, step = {}, {}, {}
+  for _, q in ipairs(order) do
+    local c = chainOf(q)
+    local id = type(c) == "table" and tonumber(c[1]) or -q
+    step[q] = type(c) == "table" and tonumber(c[2]) or 0
+    if not groups[id] then groups[id] = {}; gorder[#gorder + 1] = id end
+    groups[id][#groups[id] + 1] = q
+  end
+  local out = {}
+  for _, id in ipairs(gorder) do
+    local g = groups[id]
+    tsort(g, function(a, b) if step[a] ~= step[b] then return step[a] < step[b] end return a < b end)
+    out[#out + 1] = g
+  end
+  return out
+end
+-- chainOf for chainsFrom: DingRush_Quests' `chain`, nil when it is not loaded whole (the public build's is partial)
+function D.WorldChains()
+  local deps = DR.Data and DR.Data.world and DR.Data.world.questdeps
+  if type(deps) ~= "table" or deps.partial then return nil end
+  return function(q) local d = deps[q] return type(d) == "table" and d.chain or nil end
+end
+
 -- {key, name, total, done, inlog, ready, chains = {{steps = {{q, name, level, state, why, obj, who, at, reward}}, state,
 -- done, first}}} or nil without the dungeon. No quests: chains is empty. One step per quest, ordered best state first.
 function D.QuestChains(key)
@@ -124,24 +150,36 @@ function D.QuestChains(key)
     local p = type(it.rewards) == "table" and it.rewards.pick
     if p and p.suits then rw[it.q] = p.name end
   end
-  return D.ChainModel(e.key, tostring(e.name or key), dq, rw)
+  return D.ChainModel(e.key, tostring(e.name or key), dq, rw, { dungeon = true })
 end
 
--- #767: the model of any quest list (class mode too); opts.other: no state of yours, opts.byLevel: chains by level
+-- #767: the model of any quest list (class mode too); opts.other: no state of yours, opts.byLevel: chains by level,
+-- opts.chain (#780): chains from the world's chain table (D.WorldChains) instead of the graph's connected parts
 function D.ChainModel(key, name, dq, rw, opts)
   opts = opts or EMPTY
   local m = { key = key, name = name, total = 0, done = 0, inlog = 0, ready = 0, chains = {} }
   if #dq == 0 then return m end
   local nodes, order, edges = graph(dq)
   local N = DR.Nav
-  for _, seq in ipairs(chainsOf(nodes, order, edges)) do
+  local inDq = {}
+  for _, q in ipairs(dq) do inDq[tonumber(q) or q] = true end
+  for _, seq in ipairs(opts.chain and chainsFrom(order, opts.chain) or chainsOf(nodes, order, edges)) do
     local c = { steps = {}, state = "done", done = 0 }
-    local before, open
+    local before, open, gate, run
     for _, q in ipairs(seq) do
       local f = nodes[q].f
       local name = (f and f.name) or (N and N.QuestName and N.QuestName(q)) or ("quest " .. q)
       local st, why
       if opts.other then st = "other" else st, why = stepState(q, f, before, open) end
+      -- #787: in a dungeon, a step whose chain is open to you now is done before you go in; "later" only behind a gate
+      if opts.dungeon and st == "later" then
+        if gate then why = tostring(why) .. ": " .. gate
+        elseif run then why = "after this run: " .. run .. " is done inside"
+        else st, why = "before", "before you go in: " .. tostring(why) end
+      end
+      if st == "blocked" then gate = gate or why end
+      -- #787: an open step done inside (a two-entry chain): what follows it waits for a later run
+      if opts.dungeon and inDq[q] and (st == "pickup" or st == "before" or st == "active") then run = run or name end
       local s = { q = q, name = name, level = f and f.level, req = f and f.req, state = st, why = why,
         reward = st ~= "done" and rw[q] or nil }
       if st == "active" then s.obj = D.QuestObjective(q)
@@ -157,6 +195,7 @@ function D.ChainModel(key, name, dq, rw, opts)
       if st == "ready" then m.ready = m.ready + 1 end
       m.total = m.total + 1
       before, open = name, st ~= "done"
+      if opts.dungeon and st == "pickup" and not (f and f.giverAt and f.giverAt == m.name) then s.before = true end
     end
     c.first = c.steps[1] and (c.steps[1].level or 0) or 0
     m.chains[#m.chains + 1] = c
@@ -178,8 +217,10 @@ local function detail(s)
   if s.need then return "needs the " .. tostring(s.need.name) end
   if s.state == "active" then return s.obj or "in your log"
   elseif s.state == "ready" then local p = place(s) return "hand in" .. (p and (": " .. p) or "")
-  elseif s.state == "pickup" then local p = place(s) return p and ("from " .. p) or "pick up"
-  elseif s.state == "later" or s.state == "blocked" then return s.why
+  elseif s.state == "pickup" then
+    local p = place(s)
+    return (s.before and "before you go in: " or "") .. (p and ("from " .. p) or "pick up")
+  elseif s.state == "later" or s.state == "blocked" or s.state == "before" then return s.why
   elseif s.state == "other" then local p = place(s) return p and ("from " .. p) or nil end
   return nil
 end

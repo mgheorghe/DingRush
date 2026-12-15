@@ -35,6 +35,11 @@ S.PACE_WORDS = { curve = "on the curve", eventually = "some day" } -- "by": "max
 S.TARGETS = { 75, 150, 225, 300 }
 S.BY_LEVELS = { 20, 25, 30, 35, 40, 45, 50, 55, 60 }
 S.MOUNT_LEVELS = { 0, 40, 45, 50, 55, 60 } -- 0: no goal
+S.PRIORITY_ORDER = { "fast", "balanced", "gold" } -- #779: Model.GOAL's W_*
+S.PRIORITY_LABEL = { fast = "Fastest to 60", balanced = "Balanced", gold = "Gold at 60" }
+S.AH_ORDER = { "both", "buy", "none" }
+S.AH_LABEL = { both = "Buy and sell", buy = "Buy only", none = "None" }
+S.MAIL_IN = { 0, 50, 100, 250, 500, 1000 } -- gold from outside before 60
 S.DUNGEON_MODES = { "pay", "once", "off" }
 S.DUNGEON_MODE_LABEL = { pay = "When they pay", once = "Every one once", off = "Off" }
 
@@ -298,6 +303,11 @@ function S.Summary()
   if #az > 0 then out[#out + 1] = "avoid " .. tconcat(az, ", ") end
   local mount = DR.MountBy and DR.MountBy()
   if mount then out[#out + 1] = format("mount at level %d", mount) end
+  if DR.Pref("epicMount") == true then -- #779
+    out[#out + 1] = format("epic mount at 60 (%s)", (S.PRIORITY_LABEL[DR.Pref("goldPriority")] or "?"):lower())
+  end
+  if DR.Pref("ah") ~= "both" then out[#out + 1] = "auction house: " .. (S.AH_LABEL[DR.Pref("ah")] or "?"):lower() end
+  if (tonumber(DR.Pref("mailIn")) or 0) > 0 then out[#out + 1] = format("%dg from outside before 60", DR.Pref("mailIn")) end
   if DR.Appetite then
     out[#out + 1] = format("appetite %s, side work up to %d%% of play", (S.APPETITE_LABEL[DR.Appetite()] or "?"):lower(),
       floor(DR.SideBudget() * 100 + 0.5))

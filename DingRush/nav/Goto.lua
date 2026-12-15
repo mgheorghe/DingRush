@@ -196,11 +196,12 @@ end
 -- Quests: names, the chain before one, its steps
 -- Your race may take q (QuestieDB's requiredRaces bit mask; an unknown race takes all)
 local function raceOk(q)
-  local m = tonumber(qdb(q, "requiredRaces")) or 0
+  local RO = DR.Data and DR.Data.World and DR.Data.World("races") -- #788: overrides.json "races" win
+  local m = tonumber(RO and RO[q] or qdb(q, "requiredRaces")) or 0
   if m <= 0 then return true end
   local id = UnitRace and tonumber(plain(select(3, UnitRace("player"))))
-  if not id or id < 1 or id > 24 then return true end
-  return floor(m / 2 ^ (id - 1)) % 2 == 1
+  local b = id and DR.RaceMask(id) or 0
+  return b <= 0 or DR.MaskOverlaps(m, b)
 end
 
 local function questRank(q)

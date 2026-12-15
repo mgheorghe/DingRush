@@ -99,7 +99,7 @@ local function readItem(link)
 end
 
 -- Scores by spec for a link, cached until a setting, a talent or the gear weights change.
-function T.Scores(link)
+function T.Scores(link, lines)
   local gen = (DR.GearSettings and DR.GearSettings.gen or 0) * 1000 + T.specGen
   if T.memoGen ~= gen then T.memo, T.size, T.memoGen = {}, 0, gen end
   local got = T.memo[link]
@@ -114,9 +114,11 @@ function T.Scores(link)
   local specs = T.Specs()
   if not (specs and L and L.ScoreAt) then return { id = id, ilvl = ilvl } end
   local cells = {}
+  local E = DR.GearMath and DR.GearMath.Effects
   for i, s in ipairs(specs) do
+    local st = E and E.Fold and E.Fold(stats, lines, s.role) or stats -- procs and on-use stats (#775)
     cells[i] = { tree = s.tree, word = s.word, main = s.main, kept = s.kept,
-      score = floor(L.ScoreAt(stats, nil, s.weights, s.role, s.cls) + 0.5) }
+      score = floor(L.ScoreAt(st, nil, s.weights, s.role, s.cls) + 0.5) }
   end
   got = { id = id, ilvl = ilvl, cells = cells }
   T.built = T.built + 1
@@ -143,7 +145,7 @@ end
 
 -- The two lines: "Item level 47" and "Tank* 60 [#3] · Heal 22 · Ret 35" (* = a kept spec; the main spec first, in gold)
 function T.Lines(link, lines)
-  local s = T.Scores(link)
+  local s = T.Scores(link, lines)
   if not s then return nil end
   local out = { s.ilvl and format("Item level %d", s.ilvl) or nil }
   if s.cells then

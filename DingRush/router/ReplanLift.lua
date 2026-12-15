@@ -213,7 +213,7 @@ function V6.Lift(v6b, a, v6s, items, todo, h)
       rest[#rest + 1] = c
     end
   end
-  L.v6liftChain = v6s.liftChain -- (the follow-ups this plan folded in, for /dr v6 and the tests)
+  L.v6liftChain = v6s.liftChain -- (the follow-ups this plan folded in, for /dr plan and the tests)
   return rest
 end
 

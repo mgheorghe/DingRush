@@ -264,6 +264,11 @@ do
           end
         end
       end
+      -- #809: a soft errand a later leg of the line passes for less waits for it (a step 30 yd off goes first)
+      if pick and pickSec and not g.urgent and not g.bagsy and g.kind ~= "bag" then
+        local ls = self:LaterSec(here, pick, map)
+        if ls and ls + TR.laterSaveSec < pickSec then g.held, g.latched, pick = true, nil, nil; latches[g.kind] = nil end
+      end
       -- #128: inside the area of the kill or collect step the mobs are right here: a bag errand takes NOW only when
       -- the bags are full (1 slot) and the vendor is close or on the way; else a tip (and the make-room line below)
       if pick and g.bagsy and objective then
@@ -293,9 +298,12 @@ do
     end
 
     -- the rest waits for a stop on the route; one stop for as many of them as it can serve
-    local deferred = {}
+    local deferred, trainAt = {}, {}
     if #later > 0 then
       local stops = self:UpcomingStops(here, now)
+      for _, e in ipairs(stops) do
+        if e.t <= TR.deferSec and e.s.type == "TRAIN" and e.s.npc then trainAt[e.s.npc] = true end
+      end
       local open, kept = {}, {}
       for _, g in ipairs(later) do
         local plan, st = plans[g.kind], nil
@@ -435,14 +443,17 @@ do
     local byStop, order = {}, {}
     for _, g in ipairs(deferred) do
       if g.prof then self.trainShown[g.prof] = true end
-      local key = tostring(g.st.s) .. format(":%s:%.1f:%.1f", tostring(g.st.map), g.st.x, g.st.y)
-      if not byStop[key] then byStop[key] = { st = g.st, npc = g.plan.npc, whats = {}, urgent = false }; order[#order + 1] = key end
-      local e = byStop[key]
-      if g.whatFor then g.what = g.whatFor(g.plan.npc) end -- #124: what that stop's vendor sells
-      e.whats[#e.whats + 1] = #e.whats == 0 and g.what or lowerFirst(g.what)
-      e.onWay = e.onWay or g.plan.onWay
-      e.why = e.why or g.why
-      e.urgent = e.urgent or g.urgent
+      -- #809: a TRAIN step of the line at that NPC does the errand: no tip besides it
+      if not trainAt[g.plan.npc.id] then
+        local key = tostring(g.st.s) .. format(":%s:%.1f:%.1f", tostring(g.st.map), g.st.x, g.st.y)
+        if not byStop[key] then byStop[key] = { st = g.st, npc = g.plan.npc, whats = {}, urgent = false }; order[#order + 1] = key end
+        local e = byStop[key]
+        if g.whatFor then g.what = g.whatFor(g.plan.npc) end -- #124: what that stop's vendor sells
+        e.whats[#e.whats + 1] = #e.whats == 0 and g.what or lowerFirst(g.what)
+        e.onWay = e.onWay or g.plan.onWay
+        e.why = e.why or g.why
+        e.urgent = e.urgent or g.urgent
+      end
     end
     for _, key in ipairs(order) do
       local e = byStop[key]

@@ -358,9 +358,9 @@ Model.WORLDS = {
   home = { name = "home", loop = 1, grind = 1, fixed = 1, stage = 1, pace = 1,
     travel = { foot = 1, mount = 1, flight = 1, boat = 1 } },
   -- pessimist: calib.json's biases, played over priced seconds by kind, pooled, 1 to F_HI (`tools/model.py worlds`;
-  -- tests/test_i75_model.py checks them): loop 31 segments, 9290 / 9122 s = 1.018 (WALK in the prices, new #97);
-  -- grind 13, 5321 / 7177 = 0.741, so 1; travel and fixed as calib.json has them.
-  pessimist = { name = "pessimist", loop = 1.018, grind = 1, fixed = 1, stage = 1, pace = 1,
+  -- tests/test_i75_model.py checks them): grind 13, 5321 / 7177 = 0.741, so 1; travel and fixed as calib.json has them.
+  -- #797: loop is the owner's 1.3 (held out 1.397, 1.267, 1.312; calib's 1.018), tools/model.py OWNER.
+  pessimist = { name = "pessimist", loop = 1.3, grind = 1, fixed = 1, stage = 1, pace = 1,
     travel = { foot = 1.388, mount = 1.388, flight = 1.388, boat = 1.388 } },
 }
 
@@ -609,7 +609,7 @@ Model.DUNGEON.MEASURED = {
   Deadmines = { clear = 57.6, kills = 161, n = 1, ml_off = -2.8, elite = 0.64 }, -- #231
 }
 local DK = Model.DUNGEON
--- the number tunables' defaults (`/dr v6 set dungeon.<NAME> default` puts one back)
+-- the number tunables' defaults (`/dr plan set dungeon.<NAME> default` puts one back)
 Model.DUNGEON_DEFAULT = {}
 for k, v in pairs(DK) do if type(v) == "number" then Model.DUNGEON_DEFAULT[k] = v end end
 -- a run's learned factors (not in FACTOR_ORDER): the clear by dungeon and the wait, kept by Dungeon

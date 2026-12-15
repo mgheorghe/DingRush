@@ -19,6 +19,7 @@ local K = {
   ROLL_SEC = 180,  -- CANCEL_LOOT_ROLL ends it sooner
   OFFER_OFF_SEC = 1800,  -- the offer stays away this long after a right-click
   OFFER_GAIN = 1.1,  -- #120: a dungeon is offered when it beats the route's XP/h by this factor
+  BIND_SAME_YD = 100,  -- #789: a guide BIND this near your bind is done; a HEARTH lands at the bind this near
 }
 D.K = K
 local DOT = " \194\183 "

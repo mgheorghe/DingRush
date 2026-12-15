@@ -9,7 +9,7 @@ local tostring, tonumber, type, ipairs, pcall = tostring, tonumber, type, ipairs
 do
   local M = {}
   DR.Minimap = M
-  local ICON = "Interface\\Icons\\INV_Misc_Map_01"
+  local ICON = "Interface\\AddOns\\DingRush\\media\\Minimap"
   local cos, sin, atan2, rad, deg = math.cos, math.sin, math.atan2 or function(y, x) return math.atan(y, x) end, math.rad, math.deg
 
   local function db()

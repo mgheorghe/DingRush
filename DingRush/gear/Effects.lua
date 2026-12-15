@@ -9,6 +9,13 @@ local max, min = math.max, math.min
 local AURA_STAT = { [85] = "mp5", [99] = "ap", [124] = "rap", [13] = "sp", [34] = "health" }
 local EQUIP_FOLDED = { [85] = true, [99] = true, [124] = true, [13] = true } -- the item's stats already have them
 local MODS = { health = true, shield_ps = true, run_speed = true, mount_speed = true }
+local FIVE = { strength = "str", agility = "agi", stamina = "sta", intellect = "int", spirit = "spi" }
+-- a priced stat as GetItemStats names it, for the stat-table scores (#775)
+local KEY = { str = "ITEM_MOD_STRENGTH_SHORT", agi = "ITEM_MOD_AGILITY_SHORT", sta = "ITEM_MOD_STAMINA_SHORT",
+  int = "ITEM_MOD_INTELLECT_SHORT", spi = "ITEM_MOD_SPIRIT_SHORT", ap = "ITEM_MOD_ATTACK_POWER_SHORT",
+  rap = "ITEM_MOD_RANGED_ATTACK_POWER_SHORT", sp = "ITEM_MOD_SPELL_POWER_SHORT", mp5 = "ITEM_MOD_MANA_REGENERATION_SHORT",
+  armor = "RESISTANCE0_NAME", dps = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" }
+local PURPOSE = { tank = "tank", healer = "heal", dps = "leveling" }
 
 local function avg(lo, hi)
   lo = tonumber(lo) or 0
@@ -38,10 +45,35 @@ end
 -- One "Use:" or "Equip:" line as a spell record of the catalog's shape (gear_forever.py), or nil.
 function E.ReadLine(text)
   local trig, body = tostring(text or ""):match("^%s*(%a+):%s*(.*)$")
+  local on, chance
+  if not trig then -- "Chance on hit: ..." (#775)
+    body = tostring(text or ""):match("^%s*[Cc]hance on hit:%s*(.*)$")
+    trig, on = body and "equip", body and "hit"
+  end
   trig = trig and trig:lower()
   if trig ~= "use" and trig ~= "equip" then return nil end
   local low = body:lower()
   local extra = {}
+  if trig == "equip" then -- procs (#775): when struck, on hit, on block
+    chance = tonumber(low:match("(%d+%.?%d*)%%%s+chance"))
+    if low:find("when struck", 1, true) then on = "struck"
+    elseif low:find("chance on %a*%s*hit") then on = "hit"
+    elseif low:find("every time you block", 1, true) then on = "block" end
+  end
+  local all = low:match("all%s+stats%s+by%s+(%d+)")
+  if all then
+    local n = tonumber(all)
+    extra[#extra + 1] = { kind = "stats", stats = { str = n, agi = n, sta = n, int = n, spi = n } }
+  else
+    for word, s in pairs(FIVE) do
+      local n = low:match(word .. "%s+by%s+(%d+)")
+      if n then extra[#extra + 1] = { kind = "stats", stats = { [s] = tonumber(n) } } end
+    end
+  end
+  if on == "block" then
+    local dlo, dhi = low:match("(%d+)%s+to%s+(%d+)%s+%a*%s*damage")
+    if dlo then extra[#extra + 1] = { kind = "damage", min = tonumber(dlo), max = tonumber(dhi) } end
+  end
   local lo, hi = low:match("absorbs?%s+(%d+)%s+to%s+(%d+)%s+damage")
   if not lo then lo = low:match("absorbs?%s+(%d+)%s+damage") end
   if lo then extra[#extra + 1] = aura(69, lo, hi) end
@@ -50,7 +82,7 @@ function E.ReadLine(text)
   if lo and trig == "use" then extra[#extra + 1] = { kind = "heal", min = tonumber(lo), max = tonumber(hi) } end
   lo, hi = low:match("restores%s+(%d+)%s+to%s+(%d+)%s+mana")
   if lo and trig == "use" then extra[#extra + 1] = { kind = "mana", min = tonumber(lo), max = tonumber(hi) } end
-  local pct = low:match("mounted%s+%a*%s*speed%s+by%s+(%d+)%%")
+  local pct = low:match("mount%a*%s+%a*%s*speed%s+by%s+(%d+)%%") -- "mounted speed", "mount speed" (#775)
   if pct then extra[#extra + 1] = aura(130, pct)
   else
     pct = low:match("run%s+speed%s+by%s+(%d+)%%") or low:match("movement%s+speed%s+by%s+(%d+)%%")
@@ -74,7 +106,7 @@ function E.ReadLine(text)
   if #extra == 0 then return nil end
   local dur = duration(low)
   if not dur and trig == "equip" then dur = -1 end
-  return { trigger = trig, extra = extra, cooldown = cooldown(low), duration = dur, text = text }
+  return { trigger = trig, extra = extra, cooldown = cooldown(low), duration = dur, text = text, on = on, chance = chance }
 end
 
 -- The item's effect spells from its tooltip rows ({left=...} or strings).
@@ -101,8 +133,48 @@ local function uptime(when, cd, dur)
   return dur ~= 0 and min(1, dur / cd) or 0
 end
 
+-- Mob swings a second at the character, by purpose: Cast's defense mob (a tank holds PACK_SIZE), off the tank
+-- in a group STRUCK_OFF_TANK of one mob's (#775).
+function E.StruckPerS(purpose, k)
+  local per = 1 / k.MOB_SWING_S
+  if purpose == "tank" then return per * k.PACK_SIZE end
+  if purpose == "heal" or purpose == "group" then return per * k.STRUCK_OFF_TANK end
+  return per
+end
+
+-- A proc's rate a second (gear_effects.per_second): a "Chance on hit:" line is the default weapon proc.
+local function rate(rec, k, opt)
+  local chance = tonumber(rec.chance)
+  if rec.on == "struck" then return chance and chance / 100 * E.StruckPerS(opt.purpose, k) or 0 end
+  if rec.on == "block" then return E.StruckPerS(opt.purpose, k) * k.BLOCK_SHARE end
+  if chance then return opt.speed and chance / 100 / opt.speed or 0 end
+  return k.PROC_CHANCE_PER_SPEED
+end
+
+-- A proc's stats by its uptime, dur / (dur + the mean wait); its damage only for the stat table (opt.dps).
+local function priceProc(rec, k, out, opt)
+  local r, dur = rate(rec, k, opt), tonumber(rec.duration) or 0
+  local stats, stun = {}, false
+  for _, ex in ipairs(rec.extra or {}) do
+    local a = ex.kind == "aura" and ex.aura or nil
+    if ex.kind == "stats" then
+      for s, n in pairs(ex.stats) do stats[s] = (stats[s] or 0) + n end
+    elseif ex.kind == "damage" and opt.dps then
+      out[#out + 1] = { stats = { dps = avg(ex.min, ex.max) * r }, uptime = 1 }
+    elseif AURA_STAT[a] or (a == 22 and ex.misc == 1) then
+      local s = AURA_STAT[a] or "armor"
+      stats[s] = (stats[s] or 0) + avg(ex.min, ex.max)
+    elseif a == 12 then stun = true end
+  end
+  if r <= 0 or dur <= 0 then return end
+  local up = min(1, dur / (dur + 1 / r))
+  if next(stats) then out[#out + 1] = { stats = stats, uptime = up } end
+  if stun then out[#out + 1] = { stun = up } end
+end
+
 -- The payloads of one spell record (gear_effects._item_auras) as resolved effects: {stats, uptime} or {stun}.
-local function price(rec, k, out)
+local function price(rec, k, out, opt)
+  if rec.on then return priceProc(rec, k, out, opt or {}) end
   local when = rec.trigger == "use" and "use" or "equip"
   local equip = when == "equip"
   local cd, dur = tonumber(rec.cooldown) or 0, rec.duration
@@ -129,6 +201,9 @@ local function price(rec, k, out)
       local up = uptime(when, cd, dur)
       local folded = equip and rec.stats and rec.stats[AURA_STAT[a]]
       if up and not folded then out[#out + 1] = { stats = { [AURA_STAT[a]] = amt }, uptime = up * sit } end
+    elseif ex.kind == "stats" and not equip then
+      local up = uptime(when, cd, dur)
+      if up then out[#out + 1] = { stats = ex.stats, uptime = up * sit } end
     elseif a == 22 and ex.misc == 1 and not equip then
       local up = uptime(when, cd, dur)
       if up then out[#out + 1] = { stats = { armor = amt }, uptime = up * sit } end
@@ -142,7 +217,8 @@ local function plain(rec)
 end
 
 -- Every priced effect of one item: its catalog `use`/`equip` records, else the ones its tooltip gave (`effects`).
-function E.Of(item, k)
+-- opt: {purpose, speed} for the procs (#775).
+function E.Of(item, k, opt)
   local out = {}
   local any = false
   for _, key in ipairs({ "use", "equip" }) do
@@ -152,7 +228,7 @@ function E.Of(item, k)
     end
   end
   if not any then
-    for _, rec in ipairs(item.effects or {}) do price(rec, k, out) end
+    for _, rec in ipairs(item.effects or {}) do price(rec, k, out, opt) end
   end
   return out
 end
@@ -165,6 +241,54 @@ function E.Apply(g, mods, eff)
     if MODS[stat] then mods[stat] = mods[stat] + amt * up
     elseif g[stat] ~= nil then g[stat] = g[stat] + amt * up end
   end
+end
+
+-- A stat table (GetItemStats keys) plus the tooltip lines' effects as average stats, for a role (#775: the bag
+-- scan's and the tooltip's scores). Mount and run speed are no stats; a block proc's damage is weapon DPS.
+function E.Fold(stats, lines, role, k)
+  local recs = E.Read(lines)
+  if not recs then return stats end
+  local out = {}
+  for key, v in pairs(stats or {}) do out[key] = v end
+  local got = {}
+  for _, rec in ipairs(recs) do price(rec, k or M.K, got, { purpose = PURPOSE[role] or "leveling", dps = true }) end
+  for _, eff in ipairs(got) do
+    for s, n in pairs(eff.stats or {}) do
+      if KEY[s] then out[KEY[s]] = (out[KEY[s]] or 0) + n * (tonumber(eff.uptime) or 0) end
+    end
+  end
+  return out
+end
+
+-- An item with a mount speed effect (#775: ride-only, swapped on to ride).
+function E.Rides(item)
+  for _, key in ipairs({ "use", "equip", "effects" }) do
+    for _, rec in ipairs(type(item) == "table" and type(item[key]) == "table" and item[key] or {}) do
+      for _, ex in ipairs(rec.extra or {}) do if ex.aura == 130 then return true end end
+    end
+  end
+  return false
+end
+
+-- The item without its mount speed: a combat comparison against a ride-only trinket (#775).
+function E.Unmounted(item)
+  if not E.Rides(item) then return item end
+  local out = {}
+  for key, v in pairs(item) do out[key] = v end
+  for _, key in ipairs({ "use", "equip", "effects" }) do
+    if type(item[key]) == "table" then
+      local recs = {}
+      for _, rec in ipairs(item[key]) do
+        local r, extra = {}, {}
+        for f, v in pairs(rec) do r[f] = v end
+        for _, ex in ipairs(rec.extra or {}) do if ex.aura ~= 130 then extra[#extra + 1] = ex end end
+        r.extra = extra
+        recs[#recs + 1] = r
+      end
+      out[key] = recs
+    end
+  end
+  return out
 end
 
 function E.Mods()

@@ -334,6 +334,46 @@ do
       return idx.repOnce[q] == true
     end
 
+    -- #780: DingRush_Quests' gates, {{type, ref, value}, ...} per group, a group met by any row: true when all are
+    -- met, false when one is not, "unknown" when one depends on what the game can't tell (an object or NPC used, a
+    -- learned block); value 0 = not held / known / on
+    local GATE = {
+      item = function(r, v) local n = GetItemCount and GetItemCount(r) or 0 if v == 0 then return n == 0 end return n >= (v or 1) end,
+      spell = function(r, v)
+        local k = (IsPlayerSpell and IsPlayerSpell(r)) or (IsSpellKnown and IsSpellKnown(r)) or false
+        if v == 0 then return not k end return k
+      end,
+      aura = function(r, v)
+        local get = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+        if not get then return nil end
+        local on = get(r) ~= nil
+        if v == 0 then return not on end return on
+      end,
+      quest_done = function(r) return DR.Nav.TurnedIn(r) end,
+      quest_not_done = function(r) return not (DR.Nav.TurnedIn(r) or DR.Nav.InLog(r)) end,
+      level_min = function(_, v, level) return level >= (v or 0) end,
+      level_max = function(_, v, level) return level <= (v or 99) end,
+    }
+    local function gateState(groups, level)
+      local state = true
+      for _, g in ipairs(groups) do
+        local met, unknown = false, false
+        for _, row in ipairs(type(g) == "table" and g or NO_LIST) do
+          local fn = type(row) == "table" and GATE[row[1]]
+          local ok, v = false, nil
+          if fn then ok, v = pcall(fn, row[2], row[3], level) end
+          if ok and v == true then met = true break end
+          if not (ok and v == false) then unknown = true end
+        end
+        if not met then
+          if not unknown then return false end
+          state = "unknown"
+        end
+      end
+      return state
+    end
+    Replan._.gateState = gateState
+
     -- Can quest q (not in the log) be taken? "now"; "later" plus {all, any} (the quests to turn in first); or nil and why.
     local NONE = {} -- #635: the empty list read in place of a nil one (no table a call)
     local function status(q, f, level, lift) -- lift (#580): as if the plan did not put it off (the zone pickups)
@@ -385,10 +425,12 @@ do
         end
       end
       if needs then return "later", needs, hard end
+      local gate = f.gates and gateState(f.gates, level)
+      if gate == false then return nil, "gate" end
       if L.doable then
         local ok, v = pcall(L.doable, q)
         if ok and v == false then return nil, "questie" end
-      elseif f.gated or EVENT_SORT[f.sort] then
+      elseif f.gated or gate == "unknown" or EVENT_SORT[f.sort] then
         return nil, "gated"
       end
       return "now", nil, hard
