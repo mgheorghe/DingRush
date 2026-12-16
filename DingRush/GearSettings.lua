@@ -21,6 +21,12 @@ GS.DEFS = {
   { key = "healer", kind = "number", default = 50, lo = 0, hi = 100, steps = { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 },
     label = "Healer: healing per second, in % (the rest is lasting)", cmd = "healer",
     tip = "100: only healing and spell power count. 0: only what makes the mana last (Intellect, Spirit)." },
+  { key = "priority", kind = "choice", default = "questing", cmd = "priority", label = "Score gear for",
+    options = { { value = "questing", label = "Questing" }, { value = "dungeon", label = "Dungeons" }, { value = "raid", label = "Raids" } },
+    tip = "What every upgrade verdict is scored for (#824). Dungeons and raids score your spec's role: tank, healer or damage." },
+  { key = "questMix", kind = "number", default = 0, lo = 0, hi = 100, steps = { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 },
+    label = "Questing in the mix, in % (the rest is dungeons or raids)", cmd = "questmix",
+    tip = "With Dungeons or Raids: 70 scores 70% questing and 30% the group content. 0: the group content only." },
   { key = "weights1", kind = "choice", default = "model", cmd = "weights1", label = "Weights of the main spec",
     options = { { value = "model", label = "Worked out" }, { value = "own", label = "My own numbers" } } },
   { key = "weights2", kind = "choice", default = "model", cmd = "weights2", label = "Weights of the second spec",
@@ -182,6 +188,27 @@ function GS.Adjust(base, role)
   end
   cache[base] = { gen = GS.gen, role = role, out = out }
   return out
+end
+
+-- #824: what the verdicts are scored for, {{priority, w}} with the shares adding to 1, and its words.
+function GS.Mix()
+  local p = GS.Get("priority")
+  local q = (tonumber(GS.Get("questMix")) or 0) / 100
+  if (p ~= "dungeon" and p ~= "raid") or q >= 1 then return { { priority = "questing", w = 1 } } end
+  if q <= 0 then return { { priority = p, w = 1 } } end
+  return { { priority = "questing", w = q }, { priority = p, w = 1 - q } }
+end
+-- A preset button: that priority alone (the mix slider back to 0)
+function GS.Preset(priority)
+  GS.Set("questMix", nil)
+  return GS.Set("priority", priority)
+end
+function GS.MixLabel(mix)
+  mix = mix or GS.Mix()
+  if #mix == 1 then return mix[1].priority end
+  local parts = {}
+  for i, m in ipairs(mix) do parts[i] = format("%d%% %s", floor(m.w * 100 + 0.5), m.priority) end
+  return tconcat(parts, " / ")
 end
 
 -- The character's own numbers of kept spec n (1 or 2) as a weights table, or nil (worked out, none typed, unreadable).

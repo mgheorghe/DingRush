@@ -289,10 +289,33 @@ function Text.ExportPayload(opts)
   return Text.DataPayload(log, Text.GameInfo(),
     { all = opts.all, marks = marks, names = Text.OwnNames(), maxRecords = opts.maxRecords })
 end
+-- The payload's play for the copy window (#828): hours (as DataPage's preview), quests turned in, levels lo..hi.
+function Text.PlayStats(p)
+  local secs, turned, lo, hi = 0, 0, nil, nil
+  local function lv(n)
+    n = tonumber(n)
+    if n then lo, hi = min(lo or n, n), math.max(hi or n, n) end
+  end
+  for _, s in ipairs(p.sessions or {}) do
+    lv(type(s.meta) == "table" and s.meta.level)
+    local first, last
+    for line in gmatch(s.recs or "", "[^\n]+") do
+      local kind, t, rest = line:match("^([^,]*),([%d%.%-]+)(.*)")
+      t = tonumber(t)
+      if t then first, last = first or t, t end
+      if kind == "qt" then turned = turned + 1 elseif kind == "lv" then lv(rest:match("^,(%d+)")) end
+    end
+    if last then secs = secs + math.max(0, last - ((tonumber(s.from) or 1) > 1 and first or 0)) end
+  end
+  return { hours = secs / 3600, turnedIn = turned, levelLo = lo, levelHi = hi }
+end
+
 function Text.ExportSummary(parts, p, newMarks, nrec, left, jsonLen)
   local chars = 0
   for _, s in ipairs(parts) do chars = chars + #s end
-  return { sessions = #p.sessions, records = nrec, left = left, chars = chars, json = jsonLen, marks = newMarks }
+  local st = Text.PlayStats(p)
+  return { sessions = #p.sessions, records = nrec, left = left, chars = chars, json = jsonLen, marks = newMarks,
+    hours = st.hours, turnedIn = st.turnedIn, levelLo = st.levelLo, levelHi = st.levelHi }
 end
 
 -- Remember an export as done (the summary's marks): the next "new" export starts after it.

@@ -282,6 +282,7 @@ end
 function Nav:FocusTick()
   if not self.route or inCombat() or onTaxi() then return end
   if settings().autoReroute == false then return end -- focus is re-sequencing too
+  if DR.Only and DR.Only.Active() then return end -- #839: /dr only keeps its order
   local n = state()
   if n and n.hold == n.step then return end -- /dr back or goto: the player chose this step
   local E = DR.Live and DR.Live.Escort -- #136: a running escort's step stays (its NPC walks on without you)

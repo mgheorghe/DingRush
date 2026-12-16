@@ -110,11 +110,19 @@ local function pdist(a, b)
   return ok and tonumber(d) or nil
 end
 
--- The yards from p to the nearest mouth of reviewed cave c, and that mouth.
-local function nearestEnt(c, p)
+-- yards between two spots (map, x, y in percent) with no table made: the caves tick runs every second (#818)
+local function ydist(m1, x1, y1, m2, x2, y2)
+  local G = DR.Geo
+  if not (G and G.Dist) then return nil end
+  local ok, d = pcall(G.Dist, m1, x1, y1, m2, x2, y2)
+  return ok and tonumber(d) or nil
+end
+
+-- The yards from map, x, y to the nearest mouth of reviewed cave c, and that mouth.
+local function nearestEnt(c, map, x, y)
   local best, bestD
   for _, e in ipairs(c.mouth) do
-    local d = pdist(entPt(c, e), p)
+    local d = ydist(c.map, e[1], e[2], map, x, y)
     if d and (not bestD or d < bestD) then best, bestD = e, d end
   end
   return bestD, best
@@ -123,7 +131,7 @@ end
 -- Can the spot p (map, x, y) be inside reviewed cave c: on its map, within its reach of a mouth?
 local function nearSeed(c, p)
   if not (type(p) == "table" and p.map == c.map and p.x and p.y) then return false end
-  local d = nearestEnt(c, p)
+  local d = nearestEnt(c, p.map, p.x, p.y)
   return d ~= nil and d <= (tonumber(c.mr) or 200) + K.SEED_REACH
 end
 
@@ -336,31 +344,31 @@ end
 -- Grizzled Den's covers the valley in front of it). Where you leave the mouth's circle (ENTER_YD) says it: on the
 -- side of the cave's middle (c) you are in. IsIndoors() within its reach says in; outdoors, once seen indoors, out.
 Caves.track = Caves.track or {}
-function Caves:Track(key)
-  local pm, px, py = DR.Pos()
+function Caves:Track(key, pm, px, py) -- pm, px, py: the tick's position read; no table is made (#818)
+  if not pm then pm, px, py = DR.Pos() end
   local c = Caves.Get(key, pm)
   if not (c and px and py) then return nil end
   local st = self.track[key]
   if not st then st = {}; self.track[key] = st end
-  local me = { map = pm, x = px, y = py }
-  local dEnt, e = nearestEnt(c, me)
+  local dEnt, e = nearestEnt(c, pm, px, py)
   if not dEnt then return st.inside or false end
   local ind = indoors()
-  local mid = type(c.c) == "table" and c.c[1] and { map = c.map, x = c.c[1], y = c.c[2] } or nil
+  local mx, my
+  if type(c.c) == "table" and c.c[1] then mx, my = c.c[1], c.c[2] end
   if ind then st.seenIndoors = true end
   if dEnt <= K.ENTER_YD then
     st.at = e
   else
-    if st.at and mid then
+    if st.at and mx then
       -- you left the mouth's circle: on the cave's side (nearer its middle than the mouth is) you are in
-      local dm, em = pdist(me, mid), pdist(entPt(c, st.at), mid)
+      local dm, em = ydist(pm, px, py, c.map, mx, my), ydist(c.map, st.at[1], st.at[2], c.map, mx, my)
       if dm and em then st.inside = dm < em end
     end
     st.at = nil
     local reach = tonumber(c.mr) or 200
     if ind == true and dEnt <= reach then
-      local dm = mid and pdist(me, mid)
-      if not mid or (dm and dm < dEnt) then st.inside = true end
+      local dm = mx and ydist(pm, px, py, c.map, mx, my)
+      if not mx or (dm and dm < dEnt) then st.inside = true end
     elseif ind == false and st.seenIndoors then
       st.inside = false
     end
@@ -630,15 +638,16 @@ function Caves:MapStops(prev, inCave, s)
   return out, key
 end
 
--- Once a second: in or out of the reviewed caves on your map.
+-- Once a second: in or out of the reviewed caves on your map (one position read, no table: #818).
 local function tick()
-  local pm = DR.Pos()
+  local pm, px, py = DR.Pos()
   local d = data()
-  if not (pm and d and type(d.caves) == "table") then return end
+  if not (pm and px and py and d and type(d.caves) == "table") then return end
   for key, c in pairs(d.caves) do
-    if type(c) == "table" and c.map == pm and Caves.Get(key) then Caves:Track(key) end
+    if type(c) == "table" and c.map == pm and Caves.Get(key) then Caves:Track(key, pm, px, py) end
   end
 end
+Caves.Tick = tick
 DR:On("PLAYER_LOGIN", DR.Safe("caves ticker", function()
   if Caves.ticker or not (C_Timer and C_Timer.NewTicker) then return end
   Caves.ticker = C_Timer.NewTicker(1, DR.Safe("caves tick", tick))

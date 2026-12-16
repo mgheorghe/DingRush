@@ -1,13 +1,13 @@
 -- DataPage, part 2/2 (#342, W13): the Data page, a child of the DingRush options beside Plan and Professions:
--- "Export my play data" (what it takes, the button, the text selected for Ctrl+C, part by part when it is long) and
--- "Import settings from the website" (the paste box, the preview, Apply, Undo); the copy window of /dr export data.
+-- "Export my play data" (what it takes, the button, the text in one single-line box for Ctrl+C) and "Import settings
+-- from the website" (the paste box, the preview, Apply, Undo); the copy window of /dr export data (#828).
 local _, DR = ...
 local DP = DR.DataPage
-local tostring, pcall, type = tostring, pcall, type
+local tostring, pcall, type, ipairs = tostring, pcall, type, ipairs
 local concat = table.concat
 
 local W, X0 = 580, 16
-DP.COPY_H, DP.PASTE_H = 80, 56   -- the boxes' heights (px)
+DP.COPY_H, DP.PASTE_H = 20, 56   -- the boxes' heights (px)
 DP.PREVIEW_LINES = 8             -- the import preview's lines before "... and N more"
 DP.PASTE_MAX = 8192              -- the paste box's letters (a settings text is at most 4,096 after its header)
 
@@ -31,7 +31,7 @@ local function button(parent, text, w, x, y)
   return b
 end
 
--- A multi-line edit box in a scroll frame with a dark background: the scroll frame and the edit box.
+-- A multi-line edit box in a scroll frame with a dark background (the settings paste box): the frame and the box.
 local function textBox(parent, name, w, h, maxLetters)
   local sf = CreateFrame("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
   sf:SetSize(w, h)
@@ -55,46 +55,52 @@ local function textBox(parent, name, w, h, maxLetters)
   return sf, eb
 end
 
----------------------------------------------------------------------------
--- The copy box: the text selected, "Part i of n" with < and > when it is long
----------------------------------------------------------------------------
-local function newCopy(parent, name, x, y, w)
-  local c = { parts = {}, i = 1 }
-  c.label = fs(parent, "GameFontHighlightSmall", x, y)
-  c.prev = button(parent, "<", 26)
-  c.next = button(parent, ">", 26)
-  c.prev:SetPoint("LEFT", c.label, "RIGHT", 8, 0)
-  c.next:SetPoint("LEFT", c.prev, "RIGHT", 2, 0)
-  c.scroll, c.edit = textBox(parent, name, w - 24, DP.COPY_H)
-  c.scroll:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 4, y - 22)
-  local eb = c.edit
-  eb:SetScript("OnTextChanged", function(self, user)   -- read only: a key typed puts the text back
-    if user and self.fixed then self:SetText(self.fixed); self:HighlightText() end
+-- The site's page that takes a pasted text (#828: shown in the copy window to copy).
+function DP.URL()
+  local k = DR.About and DR.About.K
+  return (k and k.WEBSITE or "https://dingrush.artistrywonder.com") .. "/load"
+end
+
+-- A read-only single-line box (#828): it draws only what shows, so a string of megabytes costs nothing, and Ctrl+C
+-- copies all of it. A key typed puts the text back; a click or focus selects it.
+local function lineBox(parent, w)
+  local eb = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+  eb:SetSize(w, DP.COPY_H)
+  eb:SetAutoFocus(false)
+  eb:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+  if eb.SetMaxLetters then eb:SetMaxLetters(0) end
+  if eb.SetMaxBytes then eb:SetMaxBytes(0) end
+  eb.fixed = ""
+  eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  eb:SetScript("OnTextChanged", function(self, user)
+    if user then self:SetText(self.fixed); self:HighlightText() end
   end)
   eb:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
   eb:SetScript("OnMouseUp", function(self) self:HighlightText() end)
-  local function show(i, quiet)
-    local n = #c.parts
-    c.i = math.max(1, math.min(i, n))
-    local text = c.parts[c.i] or ""
-    eb.fixed = text
-    eb:SetText(text)
-    if n == 0 then c.label:SetText("")
-    elseif n == 1 then c.label:SetText("Ctrl+C to copy, then paste it on the website.")
-    else c.label:SetText(("Part %d of %d: Ctrl+C to copy, paste it on the website, then the next part."):format(c.i, n)) end
-    if n > 1 then c.prev:Show(); c.next:Show() else c.prev:Hide(); c.next:Hide() end
-    enable(c.prev, c.i > 1)
-    enable(c.next, c.i < n)
-    if n > 0 and not quiet and eb:IsVisible() then eb:SetFocus(); eb:HighlightText() end
+  function eb.Fix(text)
+    eb.fixed = text or ""
+    eb:SetText(eb.fixed)
+    if eb.SetCursorPosition then eb:SetCursorPosition(0) end
   end
-  c.prev:SetScript("OnClick", function() show(c.i - 1) end)
-  c.next:SetScript("OnClick", function() show(c.i + 1) end)
+  return eb
+end
+DP.LineBox = lineBox
+
+---------------------------------------------------------------------------
+-- The copy box: one string in one single-line box (parts, from a test's partMax, go in it joined by spaces)
+---------------------------------------------------------------------------
+local function newCopy(parent, x, y, w)
+  local c = { parts = {} }
+  c.label = fs(parent, "GameFontHighlightSmall", x, y, w - x)
+  c.edit = lineBox(parent, w - 24)
+  c.edit:SetPoint("TOPLEFT", parent, "TOPLEFT", x + 6, y - 18)
   function c.SetParts(parts, quiet)   -- quiet: no focus (the page's OnShow)
     c.parts = parts or {}
-    show(1, quiet)
+    c.edit.Fix(concat(c.parts, " "))
+    c.label:SetText(#c.parts == 0 and "" or ("Click the box, Ctrl+C, then paste it on " .. DP.URL()
+      .. ". One long line: the box shows its start."))
+    if #c.parts > 0 and not quiet and c.edit:IsVisible() then c.edit:SetFocus(); c.edit:HighlightText() end
   end
-  c.Show = show
-  c.prev:Hide(); c.next:Hide()
   return c
 end
 DP.NewCopy = newCopy
@@ -195,8 +201,8 @@ local function build(f)
   V.againBtn = button(f, "Make the last text again", 190, X0 + 322, y - 92)
   V.againBtn:SetScript("OnClick", function() exportClick(false, true) end)
   V.status = fs(f, "GameFontHighlightSmall", X0, y - 120, W - X0)
-  V.copy = newCopy(f, "DingRushDataCopyBox", X0, y - 150, W)
-  y = y - 150 - 22 - DP.COPY_H - 18
+  V.copy = newCopy(f, X0, y - 150, W)
+  y = y - 150 - 18 - DP.COPY_H - 18
   fs(f, "GameFontNormal", X0, y):SetText("Import settings from the website")
   fs(f, "GameFontHighlightSmall", X0, y - 18, W - X0):SetText("Paste the settings text from the website here (Ctrl+V); "
     .. "the lines below say what it changes.")
@@ -282,33 +288,69 @@ function DP.Open()
 end
 
 ---------------------------------------------------------------------------
--- The copy window of /dr export data
+-- The copy window of /dr export data (#828, as QuestieTrace's): the site's address, the text, the stats
 ---------------------------------------------------------------------------
-function DP.ShowCopy(parts)
-  local w = DP.copyWin
-  if not w then
-    w = CreateFrame("Frame", "DingRushDataCopyFrame", UIParent)
-    w:SetSize(W + 20, DP.COPY_H + 80)
-    w:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
-    w:SetFrameStrata("DIALOG")
-    w:SetMovable(true)
-    w:EnableMouse(true)
-    w:RegisterForDrag("LeftButton")
-    w:SetScript("OnDragStart", w.StartMoving)
-    w:SetScript("OnDragStop", w.StopMovingOrSizing)
-    local bg = w:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(w)
-    if bg.SetColorTexture then bg:SetColorTexture(0.04, 0.04, 0.05, 0.95)
-    else bg:SetTexture("Interface\\Buttons\\WHITE8X8"); bg:SetVertexColor(0.04, 0.04, 0.05, 0.95) end
-    fs(w, "GameFontNormal", 12, -10):SetText("DingRush: play data for the website")
-    local close = CreateFrame("Button", nil, w, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", w, "TOPRIGHT", 0, 0)
-    w.copy = newCopy(w, "DingRushDataCopyWinBox", 12, -34, W)
-    if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DingRushDataCopyFrame") end
-    DP.copyWin = w
-  end
+local function statRow(parent, col, row)
+  local icon = parent:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(16, 16)
+  icon:SetPoint("TOPLEFT", parent, "TOPLEFT", 16 + col * 280, -150 - row * 22)
+  local t = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  t:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+  t:SetJustifyH("LEFT")
+  return { icon = icon, text = t }
+end
+
+local function buildWin()
+  local w = CreateFrame("Frame", "DingRushDataCopyFrame", UIParent)
+  w:SetSize(W + 20, 260)
+  w:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+  w:SetFrameStrata("DIALOG")
+  w:SetMovable(true)
+  w:EnableMouse(true)
+  w:RegisterForDrag("LeftButton")
+  w:SetScript("OnDragStart", w.StartMoving)
+  w:SetScript("OnDragStop", w.StopMovingOrSizing)
+  local bg = w:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints(w)
+  if bg.SetColorTexture then bg:SetColorTexture(0.04, 0.04, 0.05, 0.95)
+  else bg:SetTexture("Interface\\Buttons\\WHITE8X8"); bg:SetVertexColor(0.04, 0.04, 0.05, 0.95) end
+  fs(w, "GameFontNormal", 12, -10):SetText("DingRush: play data for the website")
+  local close = CreateFrame("Button", nil, w, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", w, "TOPRIGHT", 0, 0)
+  fs(w, "GameFontHighlightSmall", 16, -40):SetText("1. Open:")
+  w.url = lineBox(w, W - 90)
+  w.url:SetPoint("TOPLEFT", w, "TOPLEFT", 86, -36)
+  w.url.Fix(DP.URL())
+  fs(w, "GameFontHighlightSmall", 16, -72, W - 20):SetText("2. Click the box below, Ctrl+C, and paste it on that page. "
+    .. "It is one long line: the box shows its start, Ctrl+C copies all of it.")
+  w.edit = lineBox(w, W - 20)
+  w.edit:SetPoint("TOPLEFT", w, "TOPLEFT", 22, -108)
+  w.status = fs(w, "GameFontHighlightSmall", 16, -132, W - 20)
+  w.stats = {}
+  for i = 1, 6 do w.stats[i] = statRow(w, (i - 1) % 2, math.floor((i - 1) / 2)) end
+  local done = button(w, "Close", 100)
+  done:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -16, 12)
+  done:SetScript("OnClick", function() w:Hide() end)
+  if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DingRushDataCopyFrame") end
+  return w
+end
+
+-- Show the window: the text (parts joined by spaces) and its summary's stats; or, without parts, a line (busy, error).
+function DP.ShowCopy(parts, sum, line)
+  local w = DP.copyWin or buildWin()
+  DP.copyWin = w
   w:Show()
-  w.copy.SetParts(parts)
+  w.parts = parts or {}
+  w.edit.Fix(concat(w.parts, " "))
+  local rows = sum and DP.StatRows(sum) or {}
+  for i, r in ipairs(w.stats) do
+    local s = rows[i]
+    r.text:SetText(s and s.text or "")
+    r.icon:SetTexture(s and s.icon or nil)
+    if s then r.icon:Show() else r.icon:Hide() end
+  end
+  w.status:SetText(line or (sum and "Marked as exported: the next export starts after it." or ""))
+  if #w.parts > 0 and w.edit:IsVisible() then w.edit:SetFocus(); w.edit:HighlightText() end
   return w
 end
 

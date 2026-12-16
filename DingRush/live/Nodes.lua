@@ -345,6 +345,7 @@ function Live:Gathered(gmType)
   if bestKey then
     local lg = saved()
     if lg then lg.mined[bestKey] = (lg.mined[bestKey] or 0) + 1 end
+    if DR.ProfMode and DR.ProfMode.Card then DR.ProfMode.Card.Gathered(gmType) end -- #827: the mode's session count
   end
   -- side time: the cast, and the detour when it was the node the arrow offered
   local o = self.target and self.target.offer
@@ -384,7 +385,10 @@ end
 Live.SKIN_SPELL = { [8613] = true, [8617] = true, [8618] = true, [10768] = true } -- a skin is side time
 DR:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   if unit ~= "player" or not okv(spellID) then return end
-  if Live.SKIN_SPELL[spellID] then DR.Value.SideNote(DR.Value.OFFER.WORK.Skinning) return end
+  if Live.SKIN_SPELL[spellID] then
+    if DR.ProfMode and DR.ProfMode.Card then DR.ProfMode.Card.Gathered("Skinning") end -- #827: a skin, not a beast reached
+    DR.Value.SideNote(DR.Value.OFFER.WORK.Skinning) return
+  end
   local hit = GATHER_SPELL[spellID]
   if not hit then
     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)

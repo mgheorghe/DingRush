@@ -80,9 +80,9 @@ licenses shall be comply when used.
 --[[
 	Curseforge auto-packaging replacements:
 
-	Project Date: 2026-12-15T15:49:31Z
-	Project Hash: 3ef31a0952ec740927d77dfe258df4627f371d2a
-	Project Version: v0.7.24.22-alpha3
+	Project Date: @project-date-iso@
+	Project Hash: @project-hash@
+	Project Version: @project-version@
 --]]
 
 local LibDeflate

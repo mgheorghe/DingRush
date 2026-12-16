@@ -227,6 +227,9 @@ DR.COMMAND_HELP = {
   ["goto"] = "<n> | <place or NPC> [x y] | here | quest <q> | objective <q> | turnin <q> | clear - jump to step n, or "
     .. "make a place (here: the world map's cursor or your map pin) or a quest's giver (with the quests before it), "
     .. "objectives or hand-in NOW", route = "- the route in chat",
+  only = "[<id>,+<id>,... | clear] - work only on these quests (up to 30; +id: pick it up only): no live plan, errand "
+    .. "or offer until they're done; alone: the list and each quest's state; clear: back to the planned route (also "
+    .. "/dr plan <id>,<id>,...)",
   sync = "- re-read your quest log",
   reroute = "- put the closer steps first", ask = "<question> - save a snapshot for Claude and reload",
   pace = "- XP/h against the plan", auto = "- toggle auto accept and hand-in (Shift bypasses)",
@@ -242,6 +245,7 @@ DR.COMMAND_HELP = {
   prof = "[on | off | smart | all] - the professions tile", here = "[on | off] - the Here tile", lock = "[on | off] - lock the window",
   live = "[on | off] - live hints and their status", stream = "[on | off | test | combat on|off | path auto|channel|whisper] - Go live: status lines through the chat log for the uploader; test: which lines reach the log",
   gather = "[where | soft|nudge|sound|track on | off] - where to gather here, gathering helpers and status",
+  profession = "mining|herbalism [<node>] | skinning [<leather>] | off - profession mode: node to node (or beast to beast) for the most skill (or that node/leather and up)",
   radar = "[on | off | add <name> | remove <name>] - the named-mob radar", skin = "[on | off] - skinning marks",
   bank = "[show | <name> | me] - the bank alt of this realm", market = "- the AH: what sells, the set pieces to buy, the mail that waits", account = "[send | take | helper] - your other characters as last seen, the helper's list", map = "[on | off] - the route on the world map",
   setup = "[back] - what a fresh character still needs", overrides = "[clear] - what you told the router",
@@ -251,14 +255,15 @@ DR.COMMAND_HELP = {
   splits = "[levels | stays] - each level and stay: plan, took, best of your account",
   ledger = "[zone | n] - each stay's quests by verdict (in plan, reserve, skip, locked, unverified, done) and its verified share",
   pin = "[next | never | smaller | larger | clear] [zone | n] - your wish for a zone: the plan is solved under it at its next build (never for good, the others once)",
-  advice = "[reset] - the offers you blocked with the x (not offered again); reset forgets them and the skips", export = "[min max] [mine] | clear - save QuestieDB quests for the planner; data [all] - your play data as text for the website",
+  advice = "[reset] - the offers you blocked with the x (not offered again); reset forgets them and the skips", export = "[min max] [mine] | clear - save QuestieDB quests for the planner; data [all | check] - your play data as text for the website (check: the deflate self-test)",
   data = "[quests] - which quest data is loaded, and the Data page (play data to the website, settings from it); quests: no page",
   import = "<settings text> | undo - apply settings from the website (a long text: the Data page)", gear = "[review | weights] - gear upgrades; review: what to wear, bank or sell; weights: both specs", mark = "<text> - put a note in the log here",
   selftest = "[marks] - which optional game APIs this client has", perf = "[all | reset | chat] - the slowest ticks (debug mode); chat says new slow ticks in chat",
   debug = "- toggle debug messages", router = "- what the live router is working with",
 }
 -- A command's first words, checked before it runs (a word not in the list prints what it takes): words = the allowed
--- first words, num = a number too, second = the allowed second words (after those in `with`, when it is given).
+-- first words, num = a number too, list = a list of numbers ("4128,+4126"), second = the allowed second words (after
+-- those in `with`, when it is given).
 DR.COMMAND_ARGS = {
   map = { words = { "on", "off" }, usage = "on | off" }, skin = { words = { "on", "off" }, usage = "on | off" },
   live = { words = { "on", "off", "test" }, usage = "on | off | test" }, perf = { words = { "all", "reset", "chat" }, usage = "all | reset | chat" },
@@ -267,7 +272,9 @@ DR.COMMAND_ARGS = {
   audit = { words = { "last", "stays" }, usage = "last | stays" },
   splits = { words = { "levels", "stays" }, usage = "levels | stays" }, advice = { words = { "reset" }, usage = "reset" }, selftest = { words = { "marks", "mark" }, usage = "marks" },
   replan = { words = { "clear", "blocks" }, usage = "clear | blocks" },
-  export = { words = { "clear", "mine", "data" }, num = true, usage = "[min max] [mine] | clear | data [all]" },
+  only = { words = { "clear", "off" }, list = true, usage = "<id>,+<id>,... | clear" },
+  export = { words = { "clear", "mine", "data" }, num = true, usage = "[min max] [mine] | clear | data [all | check]",
+    second = { "all", "check" }, with = { data = true } },
   data = { words = { "quests" }, usage = "quests" },
   radar = { words = { "on", "off", "add", "remove", "sound", "skull", "rares" }, with = { sound = true, skull = true, rares = true },
     second = { "on", "off" }, usage = "on | off | add <name> | remove <name> | sound | skull | rares, then on | off" },
@@ -326,7 +333,7 @@ function DR.CheckCommandArgs(name, rest)
   rest = tostring(rest or ""):lower()
   local first, second = rest:match("^%s*(%S+)%s*(%S*)")
   if not (spec and first) then return true end
-  local ok = spec.num and first:match("^%d+$") ~= nil
+  local ok = (spec.num and first:match("^%d+$") ~= nil) or (spec.list and first:match("^[%d,+]+$") ~= nil) -- #839
   for _, w in ipairs(spec.words) do if first == w then ok = true end end
   if not ok then
     DR.Print(format("/dr %s: '%s' is not something it takes. Use: /dr %s %s", name, first, name, spec.usage))

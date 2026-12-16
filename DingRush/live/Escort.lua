@@ -5,7 +5,7 @@ local Live = DR.Live
 local floor, max = math.floor, math.max
 local format, tonumber, type, pairs, ipairs, next = string.format, tonumber, type, pairs, ipairs, next
 local lower = string.lower
-local npcIDFromGUID, dist01, qdb = Live._.npcIDFromGUID, Live._.dist01, Live._.qdb
+local npcIDFromGUID, dist01, qdb, areaUi = Live._.npcIDFromGUID, Live._.dist01, Live._.qdb, Live._.areaUi
 
 local E = {
   -- AT_YD: at the giver's spot; LOOK_SEC there without a sighting: another player has it (ESTIMATE); LEAVE_YD: walked
@@ -42,14 +42,15 @@ function E.Of(q)
   return e
 end
 
--- The escort running now: accepted this session within RUN_MAX, in the log, not complete, not failed. nil otherwise.
+-- The escort running now: accepted this session within RUN_MAX or its time limit (#816), in the log, not done or failed.
 function E.RunningQ(now)
   if next(E.running) == nil then return nil end
   now = now or GetTime()
-  local N = DR.Nav
+  local N, W = DR.Nav, DR.Waits
   for q, t in pairs(E.running) do
     local failed = N and type(N.questFailed) == "table" and N.questFailed[q]
-    if now - t > E.K.RUN_MAX or failed or not (N and N.InLog and N.InLog(q)) or (N.ObjectivesDone and N.ObjectivesDone(q)) then
+    local runMax = max(E.K.RUN_MAX, W and W.TimeLimit and W.TimeLimit(q) or 0)
+    if now - t > runMax or failed or not (N and N.InLog and N.InLog(q)) or (N.ObjectivesDone and N.ObjectivesDone(q)) then
       E.running[q] = nil
     else
       return q
@@ -109,21 +110,42 @@ function E.Seen(w)
   return false
 end
 
--- The running escort's waypoint: its COMPLETE step's place (its end, from the route), else where you took it.
-local function runWp(q, now)
+-- q's route step of type t with a place, or nil.
+local function placedStep(q, t)
+  for _, s in ipairs(type(Live.route) == "table" and type(Live.route.steps) == "table" and Live.route.steps or {}) do
+    if type(s) == "table" and s.q == q and s.type == t and s.map and s.x and s.y then return s end
+  end
+  return nil
+end
+
+-- #816: q's event spot (QuestieDB triggerEnd) nearest ref: {map, x, y} or nil.
+local function eventSpot(q, ref)
+  local te = qdb("QuestDB", q, "triggerEnd")
+  local N, best, bestD = DR.Nav, nil, nil
+  for area, pts in pairs(type(te) == "table" and type(te[2]) == "table" and te[2] or {}) do
+    local ui = type(pts) == "table" and areaUi(area)
+    for _, p in ipairs(ui and pts or {}) do
+      local c = { map = ui, x = type(p) == "table" and tonumber(p[1]), y = type(p) == "table" and tonumber(p[2]) }
+      local d = c.x and c.y and (ref and N and N.PointDistance and N.PointDistance(ref, c) or math.huge)
+      if d and (not bestD or d < bestD) then best, bestD = c, d end
+    end
+  end
+  return best
+end
+
+-- The running escort's end (#816, never its accept spot): its event spot, COMPLETE step, TURNIN step or ender's spawn.
+local function runWp(q, map, px, py)
   local e = E.Of(q)
   local name = e and e.name or "its NPC"
   local r = E.run
   if not (r and r.q == q and r.route == Live.route) then
     r = { q = q, route = Live.route }
-    for _, s in ipairs(type(Live.route) == "table" and type(Live.route.steps) == "table" and Live.route.steps or {}) do
-      if type(s) == "table" and s.q == q and s.type == "COMPLETE" and s.map and s.x and s.y then
-        r.map, r.x, r.y = s.map, s.x, s.y
-        break
-      end
-    end
-    if not r.map then local at = E.at and E.at[q]; if at then r.map, r.x, r.y = at[1], at[2], at[3] end end
-    if not r.map then return nil end
+    local ref = map and px and py and { map = map, x = px, y = py } or nil
+    local G, fb = DR.Goto, qdb("QuestDB", q, "finishedBy")
+    local p = eventSpot(q, ref) or placedStep(q, "COMPLETE") or placedStep(q, "TURNIN")
+      or (G and G.NearestSpawn and type(fb) == "table" and G.NearestSpawn(DR.Data.DB("NpcDB"), fb[1], ref))
+    if not p then return nil end
+    r.map, r.x, r.y = p.map, p.x, p.y
     r.wp = { map = r.map, x = r.x, y = r.y, prio = E.K.PRIO, kind = "escort", key = "escort:" .. q, q = q, run = true,
       title = "Escort: " .. name, head = "Escort: " .. name, act = "Follow and protect " .. name }
     E.run = r
@@ -186,7 +208,7 @@ function E:Tick(map, px, py, now)
     return nil
   end
   if plain(IsInInstance) then return nil end -- a dungeon's escort: the dungeon card leads
-  if q then return runWp(q, now) end
+  if q then return runWp(q, map, px, py) end
   return acceptWp(s, self.stepE, map, px, py, now)
 end
 
@@ -194,7 +216,5 @@ DR:On("QUEST_ACCEPTED", function(_, a, b)
   local q = tonumber(DR.Plain(b or a))
   if not (q and E.Of(q)) then return end
   E.running[q], E.watch = GetTime(), nil
-  local map, x, y = DR.Pos()
-  if map and x and y then E.at = E.at or {}; E.at[q] = { map, x, y } end
   C_Timer.After(1, DR.Safe("live escort focus", function() E.Focus(q) end))
 end)

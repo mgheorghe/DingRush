@@ -78,6 +78,7 @@ DR.GearMath.K = {
   CRUSH_PER = 2,
   CRUSH_BASE = 15,
   CRUSH_MULT = 1.5,
+  RAID_FROM = 1,
 }
 
 -- Running dry of mana cuts only what costs it: swings, pets, taunts and item procs go on (#558).

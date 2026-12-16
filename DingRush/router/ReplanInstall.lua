@@ -23,6 +23,7 @@ do
     -- Put the plan in as the route: DingRushRoutes, a copy for the next /reload, a fresh nav state.
     function Replan:LiveInstall(route, req)
       local N = DR.Nav
+      if DR.Only and DR.Only.Active() then return false end -- #839: /dr only: no plan over the list
       local old, n0 = N.route, nav()
       if Replan.V6 and Replan.V6.Checkpoints then Replan.V6.Checkpoints(route) end -- #463: the steps' expected XP
       if old and old.source == "live" and n0 and N:Current() ~= nil and signature(N.steps, n0.step) == signature(route.steps) then
@@ -153,6 +154,7 @@ do
       local N = DR.Nav
       if not N then return end
       if type(DingRushLog) == "table" then DingRushLog.overruled = nil end -- (new #95: a save from before v6 alone)
+      if DR.Only and DR.Only.Active() then DR.Only.Install("login") return end -- #839: the list again, from here
       if N.route then
         -- v6 (new #95): a planner route or a warm start from Routes.lua never leads; the live router plans over it at
         -- the next tick (LiveTick), held to the plan's stay
@@ -410,7 +412,7 @@ do
     -- Every 2 s (Replan:Tick): is a (new) plan due?
     function Replan:LiveTick()
       local N = DR.Nav
-      if not N or L.co or L.ready then return end
+      if not N or L.co or L.ready or (DR.Only and DR.Only.Active()) then return end -- #839: no plan under /dr only
       -- #129: dead or a ghost: the plan waits (Death.lua has the window); alive again it is looked at
       local D = DR.Death
       if D and D.Active then

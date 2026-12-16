@@ -3,7 +3,7 @@
 -- Loaded on demand by the DingRush_Seeds plugin (#13); the live router scores it as a seed (#112).
 local S = _G.DingRushSeeds
 if not (type(S) == "table" and S.AddWarm) then return end
-S.AddWarm({ kind = "warm", faction = "Alliance", lo = 50, hi = 60, made = 1797347931, race = 7, keys = "7:WARRIOR,7:ROGUE,7:PRIEST,7:MAGE,7:WARLOCK" }, {
+S.AddWarm({ kind = "warm", faction = "Alliance", lo = 50, hi = 60, made = 1797424494, race = 7, keys = "7:WARRIOR,7:ROGUE,7:PRIEST,7:MAGE,7:WARLOCK" }, {
   ["7:WARRIOR"] = function() return {
     made = 1795681874, version = 2, source = "warm", ids = true, fromLevel = 49, toLevel = 60, predictedXPH = 29230,
     warm = { race = 7, class = "WARRIOR", lo = 50, hi = 60, endLevel = 59.99, hours = 49.14 },

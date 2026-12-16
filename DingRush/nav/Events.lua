@@ -228,6 +228,7 @@ function Nav:WantAccept(q)
 end
 
 function Nav:WantTurnIn(q)
+  if q ~= nil and DR.Only and DR.Only.Active() then return true end -- #839: every complete quest is handed in
   return q ~= nil and self.turninAt[q] ~= nil
 end
 
@@ -697,6 +698,10 @@ DR:On("PLAYER_LOGIN", function()
     -- The quest log is loaded by now, so "not in the log" means abandoned.
     Nav.logReady = true
     Nav:ScanProgress() -- baseline for objective-progress focus
+    if DR.Only and DR.Only.Active() then -- #839: the list's steps again, from the loaded log
+      local ok, err = pcall(DR.Only.Install, "log ready")
+      if not ok then DR:Error("only install", err) end
+    end
     if Nav.route and DR.Goto then -- #216: /dr goto's steps on a route that came new with the login
       local ok, err = pcall(DR.Goto.Ensure)
       if not ok then DR:Error("goto ensure", err) end

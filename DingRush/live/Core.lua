@@ -130,7 +130,7 @@ Live.stepXP = 0          -- XP gained since the step started (GRIND without a le
 
 local function okv(v) return v ~= nil and not (issecretvalue and issecretvalue(v)) end
 local settings = DR.U.settings
-local function enabled() return settings().live ~= false end
+local function enabled() return settings().live ~= false and not (DR.Only and DR.Only.Active()) end -- #839
 local function saved()
   if not DingRushLog then return nil end
   local l = DingRushLog.live

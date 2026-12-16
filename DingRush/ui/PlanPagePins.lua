@@ -431,6 +431,7 @@ end
 -- /dr plan options: each option on and its cost in hours to 60 (#260).
 function PP.Command(rest)
   local w, more = tostring(rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  if tostring(rest or ""):find(",", 1, true) and DR.Only then DR.Only.Command(rest) return end -- #839: /dr plan <ids>
   if w:lower() == "log" then PP.LogCommand(more) return end -- #794: the words come before the numbers
   if DR.Plan and DR.Plan.Sub and DR.Plan.Sub(rest) then return end
   local p = PP.Active()

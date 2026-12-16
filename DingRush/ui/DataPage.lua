@@ -107,8 +107,8 @@ function DP.PreviewLines(all)
   return lines, pv
 end
 
--- The export job: payload, columns (a slice a frame), deflate, one step a frame; stopped by combat (LibDeflate
--- cannot be sliced: about 0.2 s for a capped export, docs/WEBSITE.md).
+-- The export job: payload, columns (a slice a frame), deflate (#828: the client's in C where it has one, else
+-- LibDeflate in one frame, about 0.2 s capped), print encoding a chunk a frame; one step a frame, stopped by combat.
 DP.MESSAGES = {
   combat = "Not in combat: export after the fight.",
   busy = "An export is being built.",
@@ -173,10 +173,19 @@ local STEPS = {
     job.json = job.dense.text
   end,
   function(job)
-    local parts, jsonLen = DR.Text.PackJson(DR.Text.DATA_KIND, job.json, job.partMax)
-    if not parts then return jsonLen end
-    job.parts, job.sum = parts, DR.Text.ExportSummary(parts, job.p, job.marks, job.nrec, job.left, jsonLen)
-    job.p, job.json, job.dense = nil, nil, nil
+    local T = DR.Text
+    job.sumHex, job.jsonLen = T.Checksum(job.json), #job.json
+    job.raw, job.how = T.Deflate(job.json, job.sumHex)
+    job.print, job.json, job.dense = T.PrintJob(job.raw), nil, nil
+  end,
+  function(job)
+    local T = DR.Text
+    if not T.PrintStep(job.print) then return "more" end
+    -- one string unless a test asks for parts (#828: one single-line box takes it all)
+    job.parts = T.Frame(T.DATA_KIND, job.sumHex, job.print.text, job.partMax or false)
+    job.sum = T.ExportSummary(job.parts, job.p, job.marks, job.nrec, job.left, job.jsonLen)
+    job.sum.how = job.how
+    job.p, job.print, job.raw = nil, nil, nil
   end,
 }
 
@@ -381,14 +390,80 @@ function DP.ExportCommand(rest)
   local all = false
   for w in tostring(rest or ""):lower():gmatch("%S+") do
     if w == "all" then all = true end
+    if w == "check" then for _, l in ipairs(DP.DeflateCheck()) do say(l) end return end
   end
   local ok, err = DP.StartExport({ all = all }, function(last, e)
-    if not last then say(DP.MESSAGES[e] or tostring(e)) return end
+    if not last then
+      say(DP.MESSAGES[e] or tostring(e))
+      if DP.ShowCopy then DP.ShowCopy(nil, nil, DP.MESSAGES[e] or tostring(e)) end
+      return
+    end
     say(DP.MadeLine(last))
-    if DP.ShowCopy then DP.ShowCopy(last.parts) end
+    if DP.ShowCopy then DP.ShowCopy(last.parts, last.sum) end
   end)
   if not ok then say(DP.MESSAGES[err] or tostring(err)) return end
   say("building the play-data text...")
+  if DP.ShowCopy then DP.ShowCopy(nil, nil, "Building the text...") end
+end
+
+-- The copy window's stats rows (#828): {icon, text} from an export's summary.
+DP.ICONS = { records = "Interface\\Icons\\INV_Misc_Note_02", sessions = "Interface\\Icons\\INV_Misc_Book_09",
+  hours = "Interface\\Icons\\INV_Misc_PocketWatch_01", quests = "Interface\\GossipFrame\\ActiveQuestIcon",
+  levels = "Interface\\GossipFrame\\AvailableQuestIcon", chars = "Interface\\Icons\\INV_Misc_Note_01" }
+function DP.StatRows(s)
+  local function n(v, one, many) v = tonumber(v) or 0 return grouped(v) .. " " .. (v == 1 and one or many) end
+  local lo, hi = s.levelLo, s.levelHi
+  local levels = not lo and "levels: none recorded" or lo == hi and ("level " .. lo) or format("levels %d to %d", lo, hi)
+  return {
+    { icon = DP.ICONS.records, text = n(s.records, "record", "records") },
+    { icon = DP.ICONS.sessions, text = n(s.sessions, "session", "sessions") },
+    { icon = DP.ICONS.hours, text = format("%.1f hours of play", tonumber(s.hours) or 0) },
+    { icon = DP.ICONS.quests, text = n(s.turnedIn, "quest turned in", "quests turned in") },
+    { icon = DP.ICONS.levels, text = levels },
+    { icon = DP.ICONS.chars, text = n(s.chars, "character", "characters") },
+  }
+end
+
+-- /dr export data check (#828): the client's deflate and LibDeflate on a sample; both must unpack in LibDeflate.
+local function clock()
+  if type(debugprofilestop) == "function" then return debugprofilestop() end
+  return type(os) == "table" and os.clock and os.clock() * 1000 or 0
+end
+function DP.DeflateCheck()
+  local T = DR.Text
+  local L = T.Lib()
+  if not L then return { "deflate check: LibDeflate is not loaded" } end
+  local ok, text = pcall(function()
+    return T.Dense((T.ExportPayload({ all = true, maxRecords = 3000 })))
+  end)
+  if not ok or type(text) ~= "string" or #text < 1000 then
+    text = string.rep("p,1.5,1429,40.1,62.3\nqt,12.0,7,250,0,197,1429,41.2,65.0\n", 2000)
+  end
+  local sum = T.Checksum(text)
+  local fn, m, lv = T.Native()
+  if not fn then return { "deflate check: this client has no C_EncodingUtil.CompressString: LibDeflate only" } end
+  local function unpacks(raw)
+    local okI, out, rest = pcall(L.DecompressDeflate, L, raw)
+    return okI and out == text and rest == 0
+  end
+  local t0 = clock()
+  local okN, nat = pcall(fn, text, m, lv)
+  local tN = clock() - t0
+  t0 = clock()
+  local lib = L:CompressDeflate(text, { level = T.LEVEL })
+  local tL = clock() - t0
+  if not (okN and type(nat) == "string") then return { "deflate check: the native deflate failed: " .. tostring(nat) } end
+  local a, b = nat:byte(1, 2)
+  local raw, how = T.Deflate(text, sum)
+  local good = how == "native" and unpacks(raw) and unpacks(lib)
+  return {
+    format("deflate check: %s bytes of text; native %s bytes in %.1f ms, LibDeflate %s bytes in %.1f ms",
+      grouped(#text), grouped(#nat), tN, grouped(#lib), tL),
+    format("  native as it comes: %s; first bytes %02x %02x (zlib header: %s); export path: %s", unpacks(nat)
+      and "match" or "no match", a or 0, b or 0, (a == 0x78 and (a * 256 + b) % 31 == 0) and "yes" or "no", how),
+    good and "deflate check: MATCH (the export uses the native deflate)"
+      or "deflate check: NO MATCH: send these lines to the developer",
+  }
 end
 
 local function sayChanges(changes, problems)

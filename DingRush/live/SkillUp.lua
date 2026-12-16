@@ -413,8 +413,7 @@ function Live:TickHunt(map, px, py, now)
     for _, p in ipairs(pass == 1 and sub or pts) do
       local d = dist01(map, x, y, p.x / 100, p.y / 100)
       if d then
-        if d <= Live.ObjectiveK.HUNT_SEEN then self.huntSeen[p.key] = now + Live.ObjectiveK.HUNT_SEEN_SEC end
-        if not ((self.huntSeen[p.key] or 0) > now) and d > Live.ObjectiveK.HUNT_NEAR then
+        if not self:HuntSkip(p.key, map, p.x, p.y, p.npc, d, now) and d > Live.ObjectiveK.HUNT_NEAR then
           if cur and cur.key == p.key and cur.obj == ob.key then curOK = true end
           if not bestD or d < bestD then best, bestD = p, d end
         end
@@ -488,8 +487,7 @@ function Live:TickHuntArea(ob, map, px, py, now)
     local d = tx and ty and dist01(map, x, y, tx / 100, ty / 100)
     if d then
       local key = okey .. ":" .. k
-      if d <= Live.ObjectiveK.HUNT_SEEN then self.huntSeen[key] = now + Live.ObjectiveK.HUNT_SEEN_SEC end
-      if not ((self.huntSeen[key] or 0) > now) and d > Live.ObjectiveK.HUNT_NEAR then
+      if not self:HuntSkip(key, map, tx, ty, area.mobs, d, now) and d > Live.ObjectiveK.HUNT_NEAR then
         if cur and cur.obj == okey and cur.key == key then pick, pickK = { x = tx, y = ty, key = key }, k break end
         if not pick then pick, pickK = { x = tx, y = ty, key = key }, k end
       end

@@ -262,6 +262,7 @@ end
 
 -- The offer for the tip row (Dungeon's D:Candidate): the current one, priced again when stale; nil without a plan.
 function Plan.OfferNow()
+  if DR.Only and DR.Only.Active() then return nil end -- #839: no dungeon offer under /dr only
   local p = Plan.Get()
   if not p then return nil end
   return Plan.DungeonOffer(p)

@@ -91,7 +91,9 @@ do
     if not st then f:Hide() return end
     f.tex:SetDesaturated(st == "high")
     f.tex:SetAlpha(st == "high" and 0.4 or 1)
-    if st == "corpse" then f.tex:SetVertexColor(0.5, 1, 0.5) else f.tex:SetVertexColor(1, 1, 1) end
+    if st == "corpse" then f.tex:SetVertexColor(0.5, 1, 0.5)
+    elseif st == "target" then f.tex:SetVertexColor(1, 0.8, 0.2)
+    else f.tex:SetVertexColor(1, 1, 1) end
     f:Show()
   end
   function Skin:ClearAll()
@@ -140,6 +142,7 @@ do
     self.t = now
     local rank = Live.skills.Skinning.rank
     local units, seen, scans, touched, nudge = {}, {}, 0, {}, nil
+    local tid = DR.ProfModeSkin and DR.ProfModeSkin.TargetId()
     for _, p in ipairs(Live.PlatesNow()) do units[#units + 1] = p.unit end -- #182
     units[#units + 1] = "target"
     for _, u in ipairs(units) do
@@ -170,6 +173,8 @@ do
           end
         elseif plain(UnitCanAttack, "player", u) and Skin.IsBeast(u, guid and npcIDFromGUID(guid)) then
           st = Skin.Band(plain(UnitLevel, u), rank)
+          -- #822: the beast skinning mode routes to gets a gold mark
+          if st == "ok" and guid and tid and npcIDFromGUID(guid) == tid then st = "target" end
         end
         if u:find("^nameplate") then touched[u] = true; self:Set(u, st) end
       end

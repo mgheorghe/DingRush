@@ -1,7 +1,18 @@
 ## Interface: 16001
 ## Title: DingRush
 ## Notes: AI-assisted leveling route for WoW Forever. Records your play and exports QuestieDB quest data so the route can be planned outside the game. /dr
-## Version: 0.7.24.22
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-itIT: Missioni
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-ruRU: Задания
+## Category-zhCN: 任务
+## Category-zhTW: 任務
+## Version: 0.7.46.0
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -135,6 +146,8 @@ nav\Order.lua
 nav\Goto.lua
 nav\GotoMore.lua
 nav\GotoItems.lua
+nav\Only.lua
+nav\OnlyOrder.lua
 Actions.lua
 train\Train.lua
 train\TrainDue.lua
@@ -144,6 +157,7 @@ live\Nodes.lua
 live\NodesRide.lua
 live\Objective.lua
 live\SkillUp.lua
+live\HuntGone.lua
 live\Radar.lua
 live\RadarSkin.lua
 live\RadarContest.lua
@@ -165,6 +179,10 @@ live\Bank.lua
 live\BankDecide.lua
 live\BankPanel.lua
 live\MountSwap.lua
+live\ProfMode.lua
+live\ProfModeSkin.lua
+live\ProfModeZone.lua
+live\ProfModeCard.lua
 Death.lua
 Supply.lua
 supply\Town.lua

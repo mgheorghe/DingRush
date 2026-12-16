@@ -8,12 +8,13 @@
 local DR = _G.DingRush
 if type(DR) ~= "table" then return end
 DR.TRAVEL_PLUGIN = {
-  version = 1, made = 1797347912, source = "cmangos",
+  version = 1, made = 1796786315, source = "cmangos",
   borders = {
     { 1412, 64.8, 42.01, 1413, 40.77, 45.43, 0, "Mulgore - The Barrens (cmangos-spawns)", "cmangos-spawns", 0.31 },
     { 1412, 31.6, 34.61, 1443, 82.28, 53.54, 0, "Mulgore - Desolace (cmangos-spawns)", "cmangos-spawns", 0.36 },
     { 1412, 41.93, 87.26, 1444, 79.76, 20.42, 0, "Mulgore - Feralas (cmangos-spawns)", "cmangos-spawns", 0.24 },
     { 1413, 47.54, 8.37, 1440, 67.53, 94.34, 0, "The Barrens - Ashenvale (cmangos-spawns)", "cmangos-spawns", 0.21 },
+    { 1413, 46.94, 91.78, 1441, 38.64, 21.19, 0, "The Barrens - Thousand Needles (cmangos-spawns)", "cmangos-spawns", 0.24 },
     { 1413, 41.32, 22.24, 1442, 98.49, 86.2, 0, "The Barrens - Stonetalon Mountains (cmangos-spawns)", "cmangos-spawns", 0.32 },
     { 1413, 43.87, 72.19, 1445, 16.15, 35.18, 0, "The Barrens - Dustwallow Marsh (cmangos-spawns)", "cmangos-spawns", 0.45 },
     { 1416, 19.88, 44.83, 1421, 76.74, 35.84, 0, "Alterac Mountains - Silverpine Forest (cmangos-spawns+road)", "cmangos-spawns+road", 0.45 },
@@ -26,14 +27,14 @@ DR.TRAVEL_PLUGIN = {
     { 1441, 5.53, 5.89, 1444, 88.03, 38.26, 0, "Thousand Needles - Feralas (cmangos-spawns)", "cmangos-spawns", 0.23 },
   },
   links = {
-    { "ratchet-bootybay", "boat", false, true, 175, 115, 1413, 63.54, 38.61, "Ratchet", 1434, 26.08, 73.35, "Booty Bay", "cmangos-transport", 0.8, 351 },
-    { "orgrimmar-undercity", "zeppelin", "H", true, 178, 118, 1411, 46.06, 14.31, "Orgrimmar zeppelin tower", 1420, 61.6, 61.61, "Undercity zeppelin tower", "cmangos-transport", 0.8, 356 },
-    { "gromgol-orgrimmar", "zeppelin", "H", true, 152, 92, 1434, 31.43, 29.91, "Grom'gol", 1411, 46.06, 14.31, "Orgrimmar zeppelin tower", "cmangos-transport", 0.8, 303 },
-    { "menethil-theramore", "boat", "A", true, 165, 105, 1437, 8.28, 59.08, "Menethil Harbor", 1445, 67.48, 51.3, "Theramore", "cmangos-transport", 0.5, 329 },
-    { "rutheran-auberdine", "boat", "A", true, 158, 98, 1439, 32.71, 41.78, "Auberdine", 1438, 58.4, 94.02, "Rut'theran Village", "cmangos-transport", 0.5, 316 },
-    { "menethil-auberdine", "boat", "A", true, 148, 88, 1437, 8.28, 59.07, "Menethil Harbor", 1439, 32.71, 41.78, "Auberdine", "cmangos-transport", 0.8, 296 },
-    { "undercity-gromgol", "zeppelin", "H", true, 167, 107, 1420, 61.6, 61.61, "Undercity zeppelin tower", 1434, 31.43, 29.91, "Grom'gol", "cmangos-transport", 0.8, 333 },
-    { "feathermoon-forgottencoast", "boat", "A", true, 159, 99, 1444, 30.24, 43.25, "Feathermoon Stronghold", 1444, 43.4, 42.8, "Forgotten Coast", "cmangos-transport", 0.5, 317 },
+    { "ratchet-bootybay", "boat", false, true, 175, 145, 1413, 63.54, 38.61, "Ratchet", 1434, 26.08, 73.35, "Booty Bay", "cmangos-transport", 0.8, 351 },
+    { "orgrimmar-undercity", "zeppelin", "H", true, 178, 148, 1411, 46.06, 14.31, "Orgrimmar zeppelin tower", 1420, 61.6, 61.61, "Undercity zeppelin tower", "cmangos-transport", 0.8, 356 },
+    { "gromgol-orgrimmar", "zeppelin", "H", true, 152, 122, 1434, 31.43, 29.91, "Grom'gol", 1411, 46.06, 14.31, "Orgrimmar zeppelin tower", "cmangos-transport", 0.8, 303 },
+    { "menethil-theramore", "boat", "A", true, 165, 135, 1437, 8.28, 59.08, "Menethil Harbor", 1445, 67.48, 51.3, "Theramore", "cmangos-transport", 0.5, 329 },
+    { "rutheran-auberdine", "boat", "A", true, 158, 128, 1439, 32.71, 41.78, "Auberdine", 1438, 58.4, 94.02, "Rut'theran Village", "cmangos-transport", 0.5, 316 },
+    { "menethil-auberdine", "boat", "A", true, 148, 118, 1437, 8.28, 59.07, "Menethil Harbor", 1439, 32.71, 41.78, "Auberdine", "cmangos-transport", 0.8, 296 },
+    { "undercity-gromgol", "zeppelin", "H", true, 167, 137, 1420, 61.6, 61.61, "Undercity zeppelin tower", 1434, 31.43, 29.91, "Grom'gol", "cmangos-transport", 0.8, 333 },
+    { "feathermoon-forgottencoast", "boat", "A", true, 159, 129, 1444, 30.24, 43.25, "Feathermoon Stronghold", 1444, 43.4, 42.8, "Forgotten Coast", "cmangos-transport", 0.5, 317 },
     { "deeprun-tram", "tram", false, true, 71.65, 58.6, 1453, 69, 30.94, "Stormwind tram", 1455, 76.41, 51.23, "Ironforge tram", "cmangos-transport", 0.6, 0 },
   },
   joins = {

@@ -34,3 +34,33 @@ R("Radar", DR.Live.Radar.K, {
   SKULL_GAP = "levels|#810: a skull (level ??) counts this many levels above you|ESTIMATE",
   DEATH_SEC = "s|#810: a death's seconds when the router's cost model is not loaded|ESTIMATE",
 })
+
+-- Profession mode, skinning (live/ProfModeSkin.lua, #822): /dr profession skinning's beast-to-beast loop.
+R("ProfModeSkin", DR.ProfModeSkin.K, {
+  CELL = "percent|a pack is the beast spawn points on one cell of this size|",
+  SKIN_SEC = "s|the skin cast and its loot|ESTIMATE",
+  KILL_SEC = "s|a kill when the kill model (Waste.KillSec) can't say|ESTIMATE",
+  RESPAWN_SEC = "s|a spawn point you reached stays empty this long; a pack's loop is never shorter|ESTIMATE",
+  ARRIVE_YD = "yd|this close to the beast's point it counts as cleared|",
+  OVER = "levels|a beast more than this above you is no target|",
+  DANGER_SEC = "s|the price of a pack with a camp 3+ above you, per loop|ESTIMATE",
+  SWITCH = "x|the pack you are on keeps going until another one's rate beats it by this factor|",
+  HOLD_SEC = "s|the beast the arrow points at keeps it against one this much closer|",
+  LEVELS_MAX = "levels|levels of a beast's range priced (a wider range is cut from its low end)|",
+  CACHE_SEC = "s|a map's beast spawns are listed again after this|",
+})
+R("ProfModeLeather", DR.ProfModeSkin.LEATHER, {
+  light = "level|the least beast level whose skin is Light Leather (Classic skinning guides)|",
+  medium = "level|... Medium Leather|",
+  heavy = "level|... Heavy Leather|",
+  thick = "level|... Thick Leather|",
+  rugged = "level|... Rugged Leather|",
+})
+
+-- live/HuntGone.lua: hunt spawn points known empty (#825); the rest of LiveObjective is in TunablesReg2.lua
+R("LiveObjective", DR.Live.ObjectiveK, {
+  HUNT_KILL_YD = "yd|your kill of a hunted mob marks its spawn points this close to you as seen for HUNT_SEEN_SEC|",
+  HUNT_TAP_YD = "yd|a dead, tapped or hurt target or mouseover of it in interact range marks its nearest spawn point this close|",
+  HUNT_PT_YD = "yd|... and the points this close to that one (the same spawn in another list)|",
+  HUNT_GONE_MAX = "marks|such marks kept at most|",
+})

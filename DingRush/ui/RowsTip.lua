@@ -132,6 +132,12 @@ end
 -- the next row.
 local function tipText(Nav, urgent, liveRest, hearth, extra, how)
   UI.offerKey, UI.offerKind = nil, nil
+  local O = DR.Only
+  if O and O.Active() then -- #839: /dr only: no offer, advice or rotation; how to do the step, else the list
+    if Nav.answer then return "Claude: " .. tostring(Nav.answer.a or "") .. "  (click to hide)", "80ff80", true end
+    if how then return how.text, "80e0ff", "how" end
+    return O.Line() or "", "80c0ff"
+  end
   if urgent then return urgent, "ff6050" end
   -- Hearthstone advice the quest item pushed off the Use row (the hearth icon comes along).
   if hearth then return hearth.text, "c080ff", "hearth" end

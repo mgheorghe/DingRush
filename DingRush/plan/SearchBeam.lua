@@ -27,9 +27,12 @@ PS.K = {
   portfolio = 5,       -- #479: the plan's first this many dungeons, each banned in a beam (0: none; 14 Dec: 5, was 4)
   portfolioWidth = 1,  -- ... that beam's width as a share of width (#479 14 Dec: 1, was 0.5)
   portfolioLns = 1,    -- ... and each chosen banned result an LNS of this share of lnsIter (0: none)
-  portfolioTop = 1,    -- ... chosen: the best this many by raw score (0: all; 8 Dec: 1 as good as all, half the CPU)
+  portfolioTop = 2,    -- ... chosen: the best this many by raw score (0: all; #813 15 Dec: 2, was 1)
   portfolioPlanRate = false, -- ... its rest(L) priced by the plan in hand (false: the reference rates, PS.Rates)
-  portfolioKeep = false, -- ... round 2 keeps round 1's winning ban (two dungeons out at once)
+  portfolioKeep = true, -- ... round 2 keeps round 1's winning ban (two dungeons out at once; #813 15 Dec: on)
+  portfolioNear = true, -- ... no winner: round 2 from round 1's best banned plan, its ban kept (#813)
+  portfolioOwn = true, -- ... rest(L) priced from the options not banned, as a search without them (#813)
+  portfolioQ = 0.6,    -- ... rest(L) at this rateQ quantile instead (0: as above; #813: finds the Orc plan 6.5 h faster)
   restQ = 0.6,         -- #479: one more search with rest(L) at this rateQ quantile, the better plan kept (0: none)
   restQ2 = 0,          -- ... and one more at this one (0: none)
   draws = 16,          -- the switching rule's paired draws of the factors (the score takes their moments, #266)
@@ -658,7 +661,7 @@ function PS.Rates(P)
   local by = {}
   for l = 1, 59 do by[l] = {} end
   for _, o in ipairs(P.opts) do
-    for l = max(1, floor(planLo(o, P))), min(59, floor(o.hi or 59)) do
+    for l = max(1, floor(planLo(o, P))), o.ban and 0 or min(59, floor(o.hi or 59)) do -- (#813: a banned one is out)
       local w, kl, fx, X = priceOpt(P, o, l)
       by[l][#by[l] + 1] = X / max(1, w + kl + fx + PS.K.legSec)
     end

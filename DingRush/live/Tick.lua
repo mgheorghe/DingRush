@@ -291,6 +291,12 @@ do
     -- #324: a running quest timer: only its own hunt keeps the arrow (no errand, town stop, node or sighting)
     local tq = self.Timed and self.Timed.RunningQ(now)
     if tq and wp and wp.q ~= tq then wp = nil end
+    -- #821: profession mode routes node to node instead of the level route (a clicked row still wins)
+    local PMo = DR.ProfMode
+    if PMo and PMo.mode then
+      local okM, mw = pcall(PMo.Tick, PMo, self, out, map, px, py, now)
+      if not okM then DR:Error("live profession mode", mw) else mw = live(self, mw); if mw then wp = mw end end
+    end
     -- a Here row you clicked (Live:HuntFor) beats them all until it's done or clicked again
     local okP, pk = pcall(self.TickPick, self, map, px, py, now)
     if not okP then DR:Error("live pick", pk) else pk = live(self, pk); if pk then wp = pk end end
@@ -453,6 +459,7 @@ DR:On("CHAT_MSG_COMBAT_XP_GAIN", function(_, msg)
   k[#k + 1] = tonumber(kxp)
   while #k > 10 do table.remove(k, 1) end
   Live.lastKill = { name = mob, t = GetTime() }
+  Live:HuntKilled(mob) -- #825: its spawns near you are empty now
   -- drop rates: only kills of each objective's own source mobs count
   Live:CountKill(mob)
 end)

@@ -121,3 +121,61 @@ R("Plan", DR.Plan.K, {
   swapWidth = "states|the re-flow's beam|",
   swapEvals = "plans|plans one re-flow prices at most|",
 })
+
+-- The mount trinket swap (live/MountSwap.lua, #820): a pending restore's retries out of combat.
+R("MountSwap", DR.MountSwap.K, {
+  retrySec = "s|a restore not yet done tries again after this long (with no event)|",
+  retries = "tries|timer retries per restore (events, and each combat end, try again too)|",
+})
+
+-- Profession mode (live/ProfMode.lua, #821): /dr profession's node-to-node loop.
+R("ProfMode", DR.ProfMode.K, {
+  CELL = "percent|a place is the spots on one cell of this size|",
+  OCC = "share|the share of spots that hold a node when you come, before the learned empties and gathers|ESTIMATE",
+  OCC_MIN = "share|the least a spot found empty often still counts|ESTIMATE",
+  WORK_SEC = "s|the cast and the loot of one node|ESTIMATE",
+  DANGER_SEC = "s|the price of a place with a camp 3+ above you, per loop|ESTIMATE",
+  SWITCH = "x|the loop you are on keeps going until another place's rate beats it by this factor|",
+  HOLD_SEC = "s|the node the arrow points at keeps it against one this much closer|",
+  TOUR_MAX = "spots|spots of a place in its priced loop|",
+  CAP = "skill|the skill the mode ends at|",
+  PRIO = "prio|the mode's line and arrow priority (a level-route node is 60)|",
+})
+-- ... skinning's beast-to-beast loop (live/ProfModeSkin.lua, #822).
+R("ProfModeSkin", DR.ProfModeSkin.K, {
+  CELL = "percent|a pack is the spawn points on one cell of this size|",
+  SKIN_SEC = "s|the skin cast and its loot|ESTIMATE",
+  KILL_SEC = "s|a kill when the kill model (Waste.KillSec) can't say|ESTIMATE",
+  RESPAWN_SEC = "s|a reached spawn point stays empty this long; a pack's loop is never shorter|ESTIMATE",
+  ARRIVE_YD = "yd|this close to the beast's point it counts as cleared|",
+  OVER = "levels|a beast more than this above you is no target|",
+  DANGER_SEC = "s|the price of a pack with a camp 3+ above you, per loop|ESTIMATE",
+  SWITCH = "x|the pack you are on keeps going until another one's rate beats it by this factor|",
+  HOLD_SEC = "s|the beast the arrow points at keeps it against one this much closer|",
+  LEVELS_MAX = "levels|levels of a beast's range priced (a wider range is cut from its low end)|",
+  CACHE_SEC = "s|a map's beast spawns are listed again after this|",
+  MAPS_SEC = "s|the maps with spawns of learned beasts (the zone scan's list) are listed again after this|",
+})
+-- ... its other zones and the trainer at the rank cap (live/ProfModeZone.lua, #821).
+R("ProfModeZone", DR.ProfModeZone.K, {
+  HORIZON_SEC = "s|the gathering a zone switch or a trainer trip is priced over|ESTIMATE",
+  SWITCH = "x|another zone's gain over the horizon beats this map's by this factor|",
+  RESCAN_SEC = "s|the other maps' best places are scanned again after this long|",
+  RESCAN_RANK = "skill|... or after this many points|",
+  CHOOSE_SEC = "s|the zone and trainer choice is priced again after this long or a new map|",
+  MAPS_PER_TICK = "maps|other maps scanned a tick|",
+  PRICED = "maps|the best other maps by rate whose trip is priced|",
+})
+-- #824: the gear page's Raids priority (the rest of GearMath is in TunablesReg2.lua and TunablesRegB.lua).
+R("GearMath", DR.GearMath.K, {
+  RAID_FROM = "level|the Raids gear priority scores raid targets (USE_RAID) from this level (#824)|",
+})
+-- #839: /dr only (nav/Only.lua, nav/OnlyOrder.lua): the list's size and the order of its steps.
+R("Only", DR.Only.K, {
+  MAX_IDS = "quests|one /dr only list holds at most this many|",
+  PASSES = "moves|improving moves (2-opt, or-opt) per step of the list at most, after the nearest-neighbour order|",
+  FAR_SEC = "s|a leg on another map the travel net can't price|ESTIMATE",
+  NOPOS_SEC = "s|a leg to or from a step the data places nowhere|ESTIMATE",
+  RUN_YDS = "yd/s|a leg on one map the travel net can't price is walked at this|ESTIMATE",
+  SAME_YD = "yd|hand-ins this close (or at one NPC) are one stop, done together|",
+})

@@ -159,6 +159,7 @@ end
 
 -- The best food or drink this merchant sells that you can use (highest required level); else a supply.
 function Nav:BuyOffer()
+  if DR.Only and DR.Only.Active() then return nil end -- #839: no food, drink or supply errand under /dr only
   -- new #128: a bag first (one purchase at a time; the food and drink offer would starve it)
   local okB, bo = false, nil
   if not self.bagBought then -- (one bag per visit)
@@ -334,6 +335,7 @@ end
 -- new #115: items for several alts go in one run (one confirm names them all), one letter per recipient and per 12
 -- attachments. With TSM loaded its Mailing sends (DR.AltMail.OwnSend): no offer; Nav.mailTsm counts for the tip row.
 function Nav:MailOffer()
+  if DR.Only and DR.Only.Active() then return nil end -- #839: no mail errand under /dr only
   local B = DR.Bank
   self.mailTsm = nil
   if B and B.IsBankAlt and B:IsBankAlt() then return nil end -- the bank alt's panel sends its own

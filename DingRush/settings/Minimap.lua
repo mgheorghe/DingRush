@@ -52,7 +52,7 @@ do
   function M.Tooltip(tt)
     tt:AddLine("DingRush")
     tt:AddLine("|cffffffffLeft click|r: settings", 0.8, 0.8, 0.8)
-    tt:AddLine("|cffffffffRight click|r: menu (settings, window, professions, quest log cleanup)", 0.8, 0.8, 0.8)
+    tt:AddLine("|cffffffffRight click|r: menu", 0.8, 0.8, 0.8)
     tt:AddLine("|cffffffffDrag|r: move round the minimap", 0.8, 0.8, 0.8)
   end
 

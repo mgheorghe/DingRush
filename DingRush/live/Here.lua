@@ -747,9 +747,9 @@ do
         local d = dist01(map, x, y, pt[1] / 100, pt[2] / 100)
         if d then
           local key = t.kind .. ":" .. t.id .. ":" .. pt[1] .. ":" .. pt[2]
-          if d <= Live.ObjectiveK.HUNT_SEEN then self.huntSeen[key] = now + Live.ObjectiveK.HUNT_SEEN_SEC end
+          local seen = self:HuntSkip(key, map, pt[1], pt[2], t.kind == "npc" and t.id or nil, d, now)
           if not nearD or d < nearD then near, nearD = { t = t, pt = pt, key = key }, d end
-          if not ((self.huntSeen[key] or 0) > now) and d > Live.ObjectiveK.HUNT_NEAR then
+          if not seen and d > Live.ObjectiveK.HUNT_NEAR then
             if cur and cur.key == key then pick, pickD = { t = t, pt = pt, key = key }, -1
             elseif not pickD or (pickD >= 0 and d < pickD) then pick, pickD = { t = t, pt = pt, key = key }, d end
           end

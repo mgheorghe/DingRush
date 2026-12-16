@@ -7,7 +7,7 @@ local Text = DR.Text or {}
 DR.Text = Text
 
 local type, tostring, tonumber, ipairs, pcall, select = type, tostring, tonumber, ipairs, pcall, select
-local format, sub, find, gmatch = string.format, string.sub, string.find, string.gmatch
+local format, sub, find, gmatch, byte = string.format, string.sub, string.find, string.gmatch, string.byte
 local concat, ceil = table.concat, math.ceil
 
 -- The kinds this addon reads and writes, with their format version (the digit after the letters).
@@ -18,8 +18,10 @@ Text.K = {
   MAX_RECORDS = 12000,  -- records in one export: deflated in about the time 6,000 took as DRD1 (docs/WEBSITE.md)
   DENSE_SLICE = 4000,   -- DRD2 records put in columns a frame
 }
--- The longest string one edit box gets (#342 shows the parts); a format limit, not a tuning value.
+-- The default part length of Pack (settings, world texts); the play-data export is one string (#828: a single-line
+-- box takes megabytes in this client, as QuestieTrace's export shows). A format limit, not a tuning value.
 Text.PART_MAX = 100000
+Text.PRINT_CHUNK = 30000  -- bytes EncodeForPrint takes a frame: a multiple of 3, so the pieces join to one text
 Text.LEVEL = 5          -- LibDeflate level: 4 Dec session 74.9 KB in 0.12 s (Lua 5.1, this PC); 9 is 74.0 KB in 0.24 s
 -- A DRS1 is a few hundred characters: a longer body is refused before it is unpacked, a bigger JSON after (LibDeflate
 -- cannot stop part way), so a pasted text cannot make the game unpack megabytes.
@@ -49,6 +51,7 @@ local function lib()
   end
   return L
 end
+Text.Lib = lib
 
 -- Adler-32 of s as 8 lower-case hex digits.
 function Text.Checksum(s)
@@ -56,25 +59,58 @@ function Text.Checksum(s)
   return L and format("%08x", L:Adler32(s)) or nil
 end
 
--- The strings of value as kind ("DRS1", "DRD1", "DRD2"): one, or n parts of at most partMax (default PART_MAX)
--- characters. Returns the list of strings and the packed text's length; nil and an error code without LibDeflate.
+-- The strings of value as kind ("DRS1", "DRD1", "DRD2"): one, or n parts of at most partMax (default PART_MAX,
+-- false: one string) characters. Returns the list of strings and the packed text's length; nil and an error code without LibDeflate.
 function Text.Pack(kind, value, partMax)
   if not lib() then return nil, "lib" end
   assert(Text.KINDS[kind], "unknown text kind " .. tostring(kind))
   return Text.PackJson(kind, kind == "DRD2" and Text.Dense(value) or DR.Json.Encode(value), partMax)
 end
 
--- Pack's second half, from the text to deflate: the JSON, or Text.Dense's for a DRD2 (the Data page builds and
--- compresses in separate frames, #342).
-function Text.PackJson(kind, json, partMax)
-  local L = lib()
-  if not L then return nil, "lib" end
-  assert(Text.KINDS[kind], "unknown text kind " .. tostring(kind))
-  local sum = format("%08x", L:Adler32(json))
-  local body = L:EncodeForPrint(L:CompressDeflate(json, { level = Text.LEVEL }))
-  partMax = partMax or Text.PART_MAX
+-- The client's own deflate (#828: C_EncodingUtil in C): the function, method and level; nil where it is missing.
+function Text.Native()
+  local C, E = _G.C_EncodingUtil, _G.Enum
+  local m = type(E) == "table" and type(E.CompressionMethod) == "table" and E.CompressionMethod.Deflate
+  if type(C) ~= "table" or type(C.CompressString) ~= "function" or m == nil then return nil end
+  return C.CompressString, m, type(E.CompressionLevel) == "table" and E.CompressionLevel.Default or nil
+end
+
+-- Raw deflate from the native result: a zlib wrapper (header, and sum as its trailer) is cut off; nil for gzip.
+function Text.Unwrap(raw, sum)
+  local a, b = byte(raw, 1, 2)
+  if a == 0x1f and b == 0x8b then return nil end
+  if #raw < 7 or a ~= 0x78 or (a * 256 + b) % 31 ~= 0 then return raw end
+  if format("%02x%02x%02x%02x", byte(raw, -4, -1)) ~= sum then return raw end
+  return sub(raw, 3, -5)
+end
+
+-- The raw deflate of text (sum: its Adler-32 in hex) and how it was made: "native", else "lib" (LibDeflate).
+function Text.Deflate(text, sum)
+  local fn, m, lv = Text.Native()
+  if fn then
+    local ok, raw = pcall(fn, text, m, lv)
+    raw = ok and type(raw) == "string" and raw ~= "" and Text.Unwrap(raw, sum) or nil
+    if raw then return raw, "native" end
+  end
+  return lib():CompressDeflate(text, { level = Text.LEVEL }), "lib"
+end
+
+-- EncodeForPrint a chunk a call (#828): job = PrintJob(raw); PrintStep(job) is true once job.text is the whole.
+function Text.PrintJob(raw) return { raw = raw, at = 1, out = {} } end
+function Text.PrintStep(job)
+  local last = job.at + Text.PRINT_CHUNK - 1
+  job.out[#job.out + 1] = lib():EncodeForPrint(sub(job.raw, job.at, last))
+  job.at = last + 1
+  if job.at <= #job.raw then return false end
+  job.text, job.out = concat(job.out), nil
+  return true
+end
+
+-- The strings of a print-encoded body: one, or parts of at most partMax characters (false: one string always).
+function Text.Frame(kind, sum, body, partMax)
+  if partMax == nil then partMax = Text.PART_MAX end
   local head = kind .. ":" .. sum .. ":"
-  if #head + #body <= partMax then return { head .. body }, #json end
+  if not partMax or #head + #body <= partMax then return { head .. body } end
   -- the part header grows with n: size the pieces for the longest header ("i/n:" with both at n's width)
   local n = ceil(#body / (partMax - #head - 4))
   while true do
@@ -86,10 +122,21 @@ function Text.PackJson(kind, json, partMax)
       for i = 1, need do
         out[i] = head .. i .. "/" .. need .. ":" .. sub(body, (i - 1) * per + 1, i * per)
       end
-      return out, #json
+      return out
     end
     n = need
   end
+end
+
+-- Pack's second half, from the text to deflate: the JSON, or Text.Dense's for a DRD2. Returns the strings, the
+-- text's length and the deflate used ("native" or "lib").
+function Text.PackJson(kind, json, partMax)
+  local L = lib()
+  if not L then return nil, "lib" end
+  assert(Text.KINDS[kind], "unknown text kind " .. tostring(kind))
+  local sum = format("%08x", L:Adler32(json))
+  local raw, how = Text.Deflate(json, sum)
+  return Text.Frame(kind, sum, L:EncodeForPrint(raw), partMax), #json, how
 end
 
 -- Split a pasted text (one string, several separated by spaces or new lines, or a list) into its strings.

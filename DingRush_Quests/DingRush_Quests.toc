@@ -1,13 +1,11 @@
 ## Interface: 16001
 ## Title: DingRush Quests
-## Notes: DingRush's quest dependencies (#780), read before Questie
+## Notes: DingRush's quest dependencies (#780), read before Questie; never ship it
 ## Author: MirceaDan
 ## Dependencies: DingRush
 ## LoadOnDemand: 1
-## X-License: GPL-3.0
-## X-Credits: cMaNGOS classic-db and VMaNGOS contributors (GPL), DingRush play data (CC0)
 ## X-DingRush-Kind: data
 ## X-DingRush-Built: 2026-12-15T08:14:36+00:00
-## X-DingRush-Public: yes
+## X-DingRush-Public: no
 
 Quests.lua

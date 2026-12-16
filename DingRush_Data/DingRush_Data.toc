@@ -5,11 +5,13 @@
 ## Dependencies: DingRush
 ## LoadOnDemand: 1
 ## X-License: GPL-3.0
-## X-DingRush-Source: cmangos
 ## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
+## X-License-ATT: MIT
+## X-Credits-ATT: AllTheThings contributors (https://github.com/ATTWoWAddon/AllTheThings, commit ec8da4e62316, 2026-12-10)
+## X-Provenance: ATT fill, not clean-room (Wowhead accepted as its source); remove by rebuilding without --with-att
 ## X-DingRush-Kind: data
-## X-DingRush-Digest: 8796d619fb41
-## X-DingRush-Built: 2026-12-15
+## X-DingRush-Digest: d0a5603d53d9
+## X-DingRush-Built: 2026-12-16
 
 Zones.lua
 Supply.lua
@@ -18,11 +20,7 @@ Fish.lua
 Places.lua
 Dungeons.lua
 Hints.lua
-Services.lua
-Graveyards.lua
 QuestFlags.lua
-Droppers.lua
-Respawn.lua
-ItemBind.lua
+Objectives.lua
 Races.lua
 QuestWaits.lua

@@ -202,7 +202,7 @@ do
     end
 
     function Replan:LiveStart(why, opts)
-      if L.co then return false end
+      if L.co or (DR.Only and DR.Only.Active()) then return false end -- #839: /dr only: the list is the route
       local can, miss = self:LiveCan()
       if not can then
         L.status, L.miss = "nodata", miss

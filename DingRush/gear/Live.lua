@@ -456,20 +456,20 @@ local function only(item, keep)
   return out
 end
 
-local function verdict(char, left, right, item, wornItem)
-  local gb = M.GoalOn(char, right)
+local function verdict(char, left, right, item, wornItem, ctx)
+  local gb = M.GoalOn(char, right, ctx)
   local den = (gb ~= nil and gb ~= 0) and gb or 1
-  local delta = (M.GoalOn(char, left) - gb) / den
+  local delta = (M.GoalOn(char, left, ctx) - gb) / den
   local function gap(a, b)
-    local g0 = M.GoalOn(char, wearOr(char, b))
+    local g0 = M.GoalOn(char, wearOr(char, b), ctx)
     local d = (g0 ~= nil and g0 ~= 0) and g0 or 1
-    return (M.GoalOn(char, wearOr(char, a)) - g0) / d
+    return (M.GoalOn(char, wearOr(char, a), ctx) - g0) / d
   end
   local function procWorth(it)
     if not (it and it.proc) then return 0 end
     local bare = G.copy(it)
     bare.proc = nil
-    return M.GoalOn(char, M.Wear(char, it)) - M.GoalOn(char, M.Wear(char, bare))
+    return M.GoalOn(char, M.Wear(char, it), ctx) - M.GoalOn(char, M.Wear(char, bare), ctx)
   end
   return { delta_pct = delta, margin = M.K.TIE_MARGIN, parts = {
     stats = gap(only(item, "stats"), wornItem and only(wornItem, "stats") or nil),
@@ -477,7 +477,21 @@ local function verdict(char, left, right, item, wornItem)
     proc = (procWorth(item) - procWorth(wornItem)) / den } }
 end
 
-function GM:Compare(spec, item, wornItem)
+-- #824: the gear page's mix (DR.GearSettings.Mix) and its words; mix overrides it (a test, a second opinion)
+local function mixNow(mix)
+  local GS = DR.GearSettings
+  mix = mix or (GS and GS.Mix and GS.Mix()) or { { priority = "questing", w = 1 } }
+  return mix, GS and GS.MixLabel and GS.MixLabel(mix) or mix[1].priority
+end
+GM.MixNow = mixNow
+local function blended(char, mix, fn)
+  local list, label = mixNow(mix)
+  local got = M.Blend(char, list, nil, fn)
+  if got then got.label = label end
+  return got
+end
+
+function GM:Compare(spec, item, wornItem, mix)
   if type(item) ~= "table" then return nil end
   local char = liveChar(spec)
   if not char then return nil end
@@ -485,28 +499,49 @@ function GM:Compare(spec, item, wornItem)
   if not (E.Rides(item) and E.Rides(wornItem)) then -- mount speed is ride-only: no combat worth (#775)
     item, wornItem = E.Unmounted(item), wornItem and E.Unmounted(wornItem)
   end
-  return verdict(char, wearOr(char, item), wearOr(char, wornItem), item, wornItem)
+  return blended(char, mix, function(c, ctx)
+    return verdict(c, wearOr(c, item), wearOr(c, wornItem), item, wornItem, ctx)
+  end)
 end
 
 -- #684: each item's gain as /api/gear/rank scores it (percent of the goal, one sheet), and the goal now.
 -- The base sheet is computed once for all the items (#688).
-function GM:Gains(spec, items)
+-- #824: the character at one share of the mix; main: the largest share (Worth and the goal go with it)
+local function atShare(spec, m)
   local char = liveChar(spec)
   if not char then return nil end
-  local ctx = M.Ctx()
-  local s0 = type(char.live) == "table" and M.BaseSheet(char, ctx) or nil
-  local base = M.GoalOn(char, G.copy_char(char), ctx, s0)
-  local den = (base ~= nil and base ~= 0) and base or 1
-  local out = {}
-  for i, it in ipairs(items or {}) do out[i] = (M.GoalOn(char, M.Wear(char, it), ctx, s0) - base) / den * 100 end
-  return out, base
+  if not m then
+    for _, x in ipairs((mixNow())) do if not m or x.w > m.w then m = x end end
+  end
+  char.purpose = M.PriorityPurpose(m.priority, M.RoleOf(char))
+  return char, M.PriorityCtx(m.priority), m
+end
+
+-- The gains are the mix's weighted sum (#824); the goal is the main share's.
+function GM:Gains(spec, items)
+  local list = mixNow()
+  local main = list[1]
+  for _, x in ipairs(list) do if x.w > main.w then main = x end end
+  local out, goal = {}, nil
+  for _, m in ipairs(list) do
+    local char, ctx = atShare(spec, m)
+    if not char then return nil end
+    local s0 = type(char.live) == "table" and M.BaseSheet(char, ctx) or nil
+    local base = M.GoalOn(char, G.copy_char(char), ctx, s0)
+    local den = (base ~= nil and base ~= 0) and base or 1
+    for i, it in ipairs(items or {}) do
+      out[i] = (out[i] or 0) + m.w * (M.GoalOn(char, M.Wear(char, it), ctx, s0) - base) / den * 100
+    end
+    if m == main then goal = base end
+  end
+  return out, goal
 end
 
 -- #684: the model's weights on the live sheet (goal per point), for the worth of each stat change
 function GM:Worth(spec)
-  local char = liveChar(spec)
+  local char, ctx = atShare(spec)
   if not char then return nil end
-  return M.Weights(char)
+  return M.Weights(char, ctx)
 end
 
 local function dropWeapons(char)
@@ -534,10 +569,7 @@ local function offhandItem(item)
   return loc == "INVTYPE_SHIELD" or loc == "INVTYPE_WEAPONOFFHAND" or loc == "INVTYPE_HOLDABLE"
 end
 
-function GM:Loadout(spec, item, loadout)
-  if type(item) ~= "table" or type(loadout) ~= "table" then return nil end
-  local char = liveChar(spec)
-  if not char then return nil end
+local function loadoutAt(char, item, loadout, ctx)
   local bare = dropWeapons(char)
   local main, off = loadout.main, loadout.off
   local base = put(bare, main, "mainhand")
@@ -551,9 +583,9 @@ function GM:Loadout(spec, item, loadout)
     cand = put(bare, item, "mainhand")
     if off and not (main and main.hands == "2h") then cand = put(cand, off, "offhand") end
   end
-  local gb = M.GoalOn(char, base)
+  local gb = M.GoalOn(char, base, ctx)
   local den = (gb ~= nil and gb ~= 0) and gb or 1
-  local delta = (M.GoalOn(char, cand) - gb) / den
+  local delta = (M.GoalOn(char, cand, ctx) - gb) / den
   local function quiet(c)
     local n = G.copy_char(c)
     for _, it in ipairs(n.items or {}) do
@@ -567,9 +599,16 @@ function GM:Loadout(spec, item, loadout)
     for _, it in ipairs(n.items or {}) do it.proc = nil end
     return n
   end
-  local stats = (M.GoalOn(char, quiet(cand)) - M.GoalOn(char, quiet(base))) / den
-  local proc = ((M.GoalOn(char, cand) - M.GoalOn(char, noProc(cand)))
-    - (M.GoalOn(char, base) - M.GoalOn(char, noProc(base)))) / den
+  local stats = (M.GoalOn(char, quiet(cand), ctx) - M.GoalOn(char, quiet(base), ctx)) / den
+  local proc = ((M.GoalOn(char, cand, ctx) - M.GoalOn(char, noProc(cand), ctx))
+    - (M.GoalOn(char, base, ctx) - M.GoalOn(char, noProc(base), ctx))) / den
   return { delta_pct = delta, margin = M.K.TIE_MARGIN,
     parts = { stats = stats, weapon = delta - proc - stats, proc = proc } }
+end
+
+function GM:Loadout(spec, item, loadout, mix)
+  if type(item) ~= "table" or type(loadout) ~= "table" then return nil end
+  local char = liveChar(spec)
+  if not char then return nil end
+  return blended(char, mix, function(c, ctx) return loadoutAt(c, item, loadout, ctx) end)
 end

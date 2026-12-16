@@ -139,7 +139,7 @@ end
 function Nav:Reroute(force, whole)
   local n = state()
   if not n or not self.route then return false end
-  if not force and settings().autoReroute == false then return false end
+  if not force and (settings().autoReroute == false or (DR.Only and DR.Only.Active())) then return false end -- #839
   if inCombat() or onTaxi() then return false end
   local i = n.step
   local cur = self.steps[i]

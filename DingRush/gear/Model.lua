@@ -312,6 +312,48 @@ function M.Compare(char, a, b, ctx)
     tie = winner == "tie", margin = margin }
 end
 
+-- #824: the gear page's priority as the model's purpose and context (tools/gearmath.py purpose_for, priority_ctx):
+-- questing is the solo model for every spec; dungeon and raid score the spec's role, a raid at raid targets.
+local ROLE_PURPOSE = { tank = "tank", healer = "heal" }
+function M.PriorityPurpose(priority, role)
+  if priority == "dungeon" or priority == "raid" then return ROLE_PURPOSE[role] or "group" end
+  return "leveling"
+end
+function M.PriorityCtx(priority, ctx)
+  ctx = ctx or M.Ctx()
+  if priority ~= "raid" then return ctx end
+  local k = {}
+  for name, v in pairs(ctx.k or M.K) do k[name] = v end
+  k.USE_RAID, k.DUNGEON60_FROM = 1, math.min(k.DUNGEON60_FROM, k.RAID_FROM or 1)
+  return { k = k, spec = ctx.spec, talents = ctx.talents, builds = ctx.builds }
+end
+function M.RoleOf(char)
+  if char.role then return char.role end
+  local _, row = G.spec_row(M.Ensure(char.class), char.spec)
+  return row and row.role
+end
+
+-- #824: fn(char at one share's purpose, its ctx) -> {delta_pct, parts}; mix = {{priority, w}}: the weighted sum and
+-- a row per share (gearmath.py mix_compare). nil when a share has no answer.
+function M.Blend(char, mix, ctx, fn)
+  local role = M.RoleOf(char)
+  local delta, parts, rows = 0, { stats = 0, weapon = 0, proc = 0 }, {}
+  for i, m in ipairs(mix) do
+    local c = G.copy_char(char)
+    c.purpose = M.PriorityPurpose(m.priority, role)
+    local got = fn(c, M.PriorityCtx(m.priority, ctx))
+    if type(got) ~= "table" or type(got.delta_pct) ~= "number" then return nil end
+    local w = m.w or 1
+    rows[i] = { priority = m.priority, purpose = c.purpose, share = w, delta_pct = got.delta_pct }
+    delta = delta + w * got.delta_pct
+    for key in pairs(parts) do parts[key] = parts[key] + w * (tonumber((got.parts or {})[key]) or 0) end
+  end
+  return { delta_pct = delta, parts = parts, mix = rows, margin = (ctx and ctx.k or M.K).TIE_MARGIN }
+end
+function M.MixCompare(char, a, b, mix, ctx)
+  return M.Blend(char, mix, ctx, function(c, cx) return M.Compare(c, a, b, cx) end)
+end
+
 -- #614: the kill cycle's seconds (gear/Cast.lua cycle_s, the levelling goal = 3600 / cycle), and the cycle without and with an item.
 function M.KillCycle(char, ctx, alt)
   local a = G.copy_char(alt or char)

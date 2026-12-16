@@ -537,8 +537,11 @@ function UI.BuildRows(Nav)
   UI.Slice()
   T("rows: dungeon row", UI.DungeonRow, rows, Nav, n) -- #164
   T("rows: quests tile", UI.QuestTile, rows, Nav, n, errand, s) -- #175: dungeon mode: the NEXT card is the quests tile
+  local PMC = DR.ProfModeCard
+  rows.profCard = nil
+  if PMC and PMC.Apply then T("rows: profession card", PMC.Apply, rows, Nav, n) end -- #827: profession mode wins
   local DQ = DR.Dungeon
-  if DQ and DQ.QuestTileApply then T("rows: dungeon quests", DQ.QuestTileApply, rows, Nav, n) end -- #524: in its place
+  if DQ and DQ.QuestTileApply and not rows.profCard then T("rows: dungeon quests", DQ.QuestTileApply, rows, Nav, n) end -- #524: in its place
   UI.Slice()
   local dnv = not inside and UI.DungeonNowActive() -- new #115: inside a free run NOW is the dungeon (the route's own DUNGEON step has new #43's NOW)
   if dnv then

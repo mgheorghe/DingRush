@@ -87,6 +87,7 @@ end
 function Advise.RowRule(row)
   local name = row.spec and row.spec.name or "this spec"
   if row.same then return format("same as what %s wears", name) end
+  if row.mixLabel then name = format("%s (%s)", name, row.mixLabel) end -- #824: what it was scored for
   if row.tie then return format("a tie for %s, under %.1f%%, not an upgrade", name, (row.margin or 0.003) * 100) end
   if row.upgrade and row.empty then return format("upgrade for %s, %s, fills an empty slot", name, pct(row.delta)) end
   if row.upgrade then return format("upgrade for %s, %s", name, pct(row.delta)) end
@@ -101,9 +102,9 @@ function Advise.One(spec, item, worn, opts)
   local ok, got
   if opts.loadout then
     if not M.Loadout then return stubRow(spec, "a one-hand and off-hand against a two-hander needs the model (#383)") end
-    ok, got = pcall(M.Loadout, M, spec, item, opts.loadout)
+    ok, got = pcall(M.Loadout, M, spec, item, opts.loadout, opts.mix)
   elseif M.Compare then
-    ok, got = pcall(M.Compare, M, spec, item, worn)
+    ok, got = pcall(M.Compare, M, spec, item, worn, opts.mix)
   else
     return stubRow(spec, "the gear model is not loaded (#383)")
   end
@@ -119,7 +120,8 @@ function Advise.One(spec, item, worn, opts)
   end
   if same then tie, upgrade = true, false end
   local row = { upgrade = upgrade, tie = tie, same = same, delta = delta, parts = parts, stub = false,
-    spec = Advise.Spec(spec), margin = margin, empty = worn == nil and not opts.loadout }
+    spec = Advise.Spec(spec), margin = margin, empty = worn == nil and not opts.loadout,
+    mix = type(got.mix) == "table" and got.mix or nil, mixLabel = type(got.label) == "string" and got.label or nil }
   row.rule = Advise.RowRule(row)
   return row
 end
@@ -197,6 +199,20 @@ local function specLine(row, style)
   return format("%s  %s  %s  %s  %s", icon, name, Advise.Bar(row.delta), gain, parts)
 end
 
+-- #824: a blend whose shares disagree: each share's verdict, for a dimmer line ("questing +1.3%, dungeon tank -2.3%")
+function Advise.MixNote(row)
+  local mix = type(row) == "table" and row.mix
+  if type(mix) ~= "table" or #mix < 2 then return nil end
+  local up, down, parts = false, false, {}
+  for i, m in ipairs(mix) do
+    local d = tonumber(m.delta_pct) or 0
+    up, down = up or d > 0, down or d < 0
+    parts[i] = m.priority == "questing" and format("questing %s", pct(d)) or format("%s %s %s", m.priority, m.purpose, pct(d))
+  end
+  if not (up and down) then return nil end
+  return table.concat(parts, ", ")
+end
+
 -- GearQuest's rank, only while that addon is loaded: a second opinion, never the verdict (#384).
 function Advise.QuestLine(ranks)
   if not _G.GearQuest or type(ranks) ~= "table" then return nil end
@@ -210,9 +226,13 @@ function Advise.View(verdict, style, ranks)
   verdict = type(verdict) == "table" and verdict or {}
   style = style or Advise.Style()
   local lines = {}
-  for _, row in ipairs(verdict.rows or {}) do lines[#lines + 1] = specLine(row, style) end
+  local notes = {}
+  for _, row in ipairs(verdict.rows or {}) do
+    lines[#lines + 1] = specLine(row, style)
+    notes[#notes + 1] = Advise.MixNote(row)
+  end
   local rule = verdict.rule or "not an upgrade"
-  return { style = style, lines = lines, rule = rule, tip = "DingRush: " .. rule, quest = Advise.QuestLine(ranks),
+  return { style = style, lines = lines, notes = notes, rule = rule, tip = "DingRush: " .. rule, quest = Advise.QuestLine(ranks),
     upgrade = verdict.upgrade and true or false, tie = verdict.tie and true or false }
 end
 
@@ -221,6 +241,7 @@ function Advise.Paint(tt, verdict, ranks)
   local view = Advise.View(verdict, nil, ranks)
   for _, text in ipairs(view.lines) do DR.Tip.Line(tt, text) end
   DR.Tip.Line(tt, view.tip, { 0.45, 0.75, 1 })
+  for _, text in ipairs(view.notes) do DR.Tip.Line(tt, text, { 0.6, 0.6, 0.6 }) end
   if view.quest then DR.Tip.Line(tt, view.quest, { 0.7, 0.7, 0.7 }) end
   return view
 end

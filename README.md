@@ -4,7 +4,7 @@ DingRush is a leveling addon for WoW Forever. It plans your character's way to l
 any race and class, shows you what to do now and next, and adjusts the plan when you do something else. It never plays
 for you.
 
-**This is an alpha.** Things are rough. It records your play on your own computer to help improve the plans (see
+**This is a beta.** Some things are still rough. It records your play on your own computer to help improve the plans (see
 [What it records](#what-it-records)).
 
 ## Install
@@ -46,7 +46,7 @@ Questie is optional: with it installed, DingRush reads its quest data; without i
 
 ## What it records
 
-The alpha keeps a record of your play: quests, kills, loot, deaths, travel, money, skills, gear, and what you do next
+The beta keeps a record of your play: quests, kills, loot, deaths, travel, money, skills, gear, and what you do next
 to the plan's steps. It also checks the game world against DingRush's copy: NPCs, quest areas, flight paths and
 vendors. Everything stays in DingRush's SavedVariables file on your computer. The addon sends nothing anywhere: a
 WoW addon can't.
@@ -64,7 +64,7 @@ Your play data helps tune the plans for everyone. To share it:
 - Or drop your `DingRush.lua` SavedVariables file on the site's
   [Load addon data](https://dingrush.artistrywonder.com/load) page.
 
-The tester page, https://dingrush.artistrywonder.com/alpha, explains it step by step, including how to delete what
+The tester page, https://dingrush.artistrywonder.com/beta, explains it step by step, including how to delete what
 you shared. Notes you type with `/dr mark` are sent exactly as you typed them, so keep them free of anything private.
 
 ## Report a problem
