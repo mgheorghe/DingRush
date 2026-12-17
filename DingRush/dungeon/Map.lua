@@ -285,5 +285,9 @@ DR.commands.dungeon = function(rest, mode)
     DR.Print("the dungeon map is " .. (on and "open" or "closed"))
     return
   end
+  if cmd == "memo" then -- #845: what rebuilt the dungeon tiles' models
+    for _, l in ipairs(D.MemoLines and D.MemoLines() or {}) do DR.Print(l) end
+    return
+  end
   return base(rest, mode)
 end

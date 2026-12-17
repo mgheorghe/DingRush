@@ -44,7 +44,7 @@ local function scanStep()
   s.k = stop
   if stop >= n then
     s.done = true
-    if D.Dirty then D.Dirty() end
+    if D.Dirty then D.Dirty("state") end
   elseif s == scan and C_Timer and C_Timer.After then
     C_Timer.After(0, DR.Safe("dungeon quest scan", function() if s == scan then scanStep() end end))
   end
@@ -246,8 +246,9 @@ local function logChoices(q)
   return (#ids > 0 and #ids == tonumber(n)) and ids or nil -- an item not loaded yet: asked again on the next build
 end
 
--- {items = {{item, name, pick}}, pick = {name, why, suits}} or nil
-local function rewardsOf(q, name)
+-- {items = {{item, name, pick}}, pick = {name, why, suits}} or nil; second result: a choice's data is still on its way
+local function rewardsRaw(q, name)
+  local waiting = false
   local s = store()
   local ids = s and s[q]
   if not ids then
@@ -270,7 +271,7 @@ local function rewardsOf(q, name)
       local cached = C_Item and C_Item.IsItemDataCachedByID
       for _, it in ipairs(out.items) do
         local okC, v = pcall(cached or tostring, it.item)
-        if not (cached and okC and DR.Plain(v) == true) then D.ItemAsk(it.item) end
+        if not (cached and okC and DR.Plain(v) == true) and D.ItemAsk(it.item) then waiting = true end
       end
     end
   end
@@ -279,7 +280,18 @@ local function rewardsOf(q, name)
     local ok, up, item = pcall(G.RewardUpgrade, G, q, name)
     if ok and up then out.pick = { name = tostring(item), why = "a gear upgrade for you (GearQuest)", suits = true } end
   end
-  if #out.items == 0 and not out.pick then return nil end
+  if #out.items == 0 and not out.pick then return nil, waiting end
+  return out, waiting
+end
+-- #845: inside a tile build (D.Memo) a quest's pick is kept until the item advice goes (D.AdviceDirty): the pick scores
+-- every choice against the worn slots, and the quest log updates every second or two in a dungeon.
+local picks = {}
+local function rewardsOf(q, name)
+  if not (D.scope and D.PickGen) then return (rewardsRaw(q, name)) end
+  local g, p = D.PickGen(), picks[q]
+  if p and p.gen == g then return p.out end
+  local out, waiting = rewardsRaw(q, name)
+  if not waiting then picks[q] = { gen = g, out = out } end
   return out
 end
 D.QuestRewards = rewardsOf -- #767: class mode

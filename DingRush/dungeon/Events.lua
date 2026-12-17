@@ -16,7 +16,12 @@ do
   local MEMO_SEC = 10
   local gen = 0
   D.MEMO_SEC = MEMO_SEC
-  function D.Dirty() gen = gen + 1 end
+  -- D.Dirty(): everything, the kept item advice too. D.Dirty("state"): quests, kills and zones only (#845: a quest log
+  -- update every second or two inside a dungeon must not score its loot again).
+  function D.Dirty(what)
+    gen = gen + 1
+    if what ~= "state" and D.AdviceDirty then D.AdviceDirty() end
+  end
 
   local function count(t)
     local n = 0
@@ -35,6 +40,7 @@ do
     local G = DR.Gear
     local gi = G and G.index
     local okH, here = pcall(D.Here, D)
+    if D.party == nil and D.Party then pcall(D.Party) end -- #845: made here, not by the build (that was a second build)
     out[1], out[2], out[3], out[4] = gen, DingRushDungeons, log, s
     out[5], out[6], out[7], out[8] = s and s.key, s and s.runs, s and s.inside, r
     out[9], out[10], out[11] = type(r) == "table" and r.key, type(r) == "table" and count(r.killed), f
@@ -43,7 +49,9 @@ do
     out[18], out[19], out[20] = okH and here or false, D.ActiveTree() or false, gi or false
     out[21], out[22] = type(gi) == "table" and gi.done, floor(now() / MEMO_SEC)
     out[23] = s and s.mode or false -- new #42
-    return 23
+    if D.adviceChecked then D.adviceChecked = nil elseif D.AdviceCheck then D.AdviceCheck() end -- (once per GearCardNow)
+    out[24] = D.AdviceGen and D.AdviceGen() or 0 -- #845
+    return 24
   end
 
   local function pack(...) return { n = select("#", ...), ... } end
@@ -70,13 +78,16 @@ do
   function D.Memo(slot, fn, ...)
     local k0 = state(cur)
     local m = memo[slot]
+    local miss = m and m.miss or {} -- #845: what made the builds, by signature field (0: the arguments): /dr dungeon memo
     if m then
       local ok = true
-      for i = 1, k0 do if m.sig[i] ~= cur[i] then ok = false break end end
+      for i = 1, k0 do if m.sig[i] ~= cur[i] then ok = false; miss[i] = (miss[i] or 0) + 1 break end end
       if ok and sameArgs(m, ...) then
         m.hits = m.hits + 1
+        m.hitsAll = (m.hitsAll or 0) + 1
         return unpack(m.res, 1, m.res.n)
       end
+      if ok then miss[0] = (miss[0] or 0) + 1 end
     end
     local was = D.scope
     D.scope = {}
@@ -96,19 +107,107 @@ do
     end
     local sig = {}
     for i = 1, k0 do sig[i] = cur[i] end
-    memo[slot] = { sig = sig, args = args, res = res, hits = 0, builds = ((m and m.builds) or 0) + 1 }
+    memo[slot] = { sig = sig, args = args, res = res, hits = 0, builds = ((m and m.builds) or 0) + 1, miss = miss,
+      hitsAll = m and m.hitsAll or 0 }
     return unpack(res, 1, res.n)
   end
+  D.MEMO_FIELDS = { "dirty", "data", "log", "mode", "mode key", "runs", "inside", "run", "run key", "kills", "free run",
+    "free kills", "party", "steps", "route", "step", "level", "here", "talents", "gear index", "gear index done", "10 s", "mode kind", "item advice" }
+  function D.MemoLines()
+    local out = {}
+    for slot, m in pairs(memo) do
+      local why = {}
+      for i, n in pairs(m.miss or {}) do why[#why + 1] = format("%s %d", i == 0 and "arguments" or tostring(D.MEMO_FIELDS[i] or i), n) end
+      table.sort(why)
+      out[#out + 1] = format("%s: %d builds, %d hits; rebuilt for: %s", tostring(slot), m.builds or 0, m.hitsAll or 0,
+        #why > 0 and table.concat(why, ", ") or "-")
+    end
+    table.sort(out)
+    return out
+  end
 
-  function D.GearCardNow() return D.Memo("gear", D.GearCard) end
+  -- #845: the loot's advice made over frames, SLICE_MS a frame, never inside one paint. D.AdviceWarm() -> true while
+  -- items are left (the card is then built from what is kept and painted again when all is in); nil where no frame clock is.
+  local warm = {}
+  D.warm = warm
+  local function warmStep()
+    warm.timer = nil
+    local w, clock = warm.job, debugprofilestop
+    if not (w and clock) then return end
+    if w.gen ~= D.AdviceGen() then warm.job = nil return end -- (the next paint starts it again)
+    local t0, ms = clock(), tonumber(D.ADVICE.SLICE_MS) or 6
+    local was = D.scope
+    D.scope = {}
+    local ok, err = true, nil
+    while w.i <= #w.list do
+      ok, err = pcall(D.Advised, w.list[w.i])
+      w.i = w.i + 1
+      if not ok or clock() - t0 >= ms then break end
+    end
+    D.scope = was
+    if not ok then DR:Error("dungeon advice", err) end
+    if w.i > #w.list then
+      w.done = true
+      if DR.UI then DR.UI.dungeonDirty = true end
+    else
+      warm.timer = true
+      C_Timer.After(0, DR.Safe("dungeon advice", warmStep))
+    end
+  end
+  function D.AdviceWarm()
+    D.AdviceCheck()
+    D.adviceChecked = true
+    local ms = tonumber(D.ADVICE.SLICE_MS) or 0
+    if not (debugprofilestop and C_Timer and C_Timer.After) or ms <= 0 then return nil end
+    local e = D:Active() or D:Here()
+    if not (e and type(e.bosses) == "table") then return nil end
+    local w, g = warm.job, D.AdviceGen()
+    if not (w and w.gen == g and w.key == e.key) then
+      local list, seen = {}, {}
+      for _, b in ipairs(e.bosses) do
+        for _, l in ipairs(type(b.loot) == "table" and b.loot or {}) do
+          local item = tonumber(l[1])
+          local a = item and not seen[item] and D.advice[item]
+          if item and not seen[item] and not (a and a.gen == g) then list[#list + 1] = item end
+          if item then seen[item] = true end
+        end
+      end
+      w = { gen = g, key = e.key, list = list, i = 1, done = #list == 0 }
+      warm.job = w
+    end
+    if w.done then return nil end
+    if not warm.timer then
+      warm.timer = true
+      C_Timer.After(0, DR.Safe("dungeon advice", warmStep))
+    end
+    return true
+  end
+
+  function D.GearCardNow() return D.Memo("gear", D.GearCard, D.AdviceWarm()) end
   function D.QuestRowsNow(key, ordOf) return D.Memo("quests", D.QuestRows, key, type(ordOf) == "table" and ordOf or {}) end
 
-  for _, ev in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED",
-    "ROLE_CHANGED_INFORM", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "UNIT_QUEST_LOG_CHANGED",
-    "PLAYER_LEVEL_UP", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
-    "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_END", "BOSS_KILL" }) do
+  for _, ev in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED",
+    "ACTIVE_TALENT_GROUP_CHANGED" }) do
     DR:On(ev, function() D.Dirty() end)
   end
+  -- #845: these change the tiles' rows, never an item's advice
+  for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "UNIT_QUEST_LOG_CHANGED",
+    "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_END", "BOSS_KILL" }) do
+    DR:On(ev, function() D.Dirty("state") end)
+  end
+  -- #845: the roster event comes every few seconds in a dungeon: the advice goes only when the party itself changed
+  local function roster()
+    local t = {}
+    local okP, party = pcall(D.Party)
+    for i, p in ipairs(okP and type(party) == "table" and party or {}) do
+      t[i] = tostring(p.name) .. ":" .. tostring(p.class) .. ":" .. tostring(p.level) .. ":" .. tostring(p.role)
+    end
+    local sig = table.concat(t, ",")
+    local same = sig == D.partySig
+    D.partySig = sig
+    D.Dirty(same and "state" or nil)
+  end
+  for _, ev in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM" }) do DR:On(ev, roster) end
   -- #844: a loot burst (bag updates, loot windows) rebuilds the tiles once, after it and out of combat
   D.BAGS = D.BAGS or { DIRTY_SEC = 1 }
   local bagSoon
@@ -128,7 +227,7 @@ do
   DR:On("LOOT_CLOSED", bagDirty)
   DR:On("PLAYER_REGEN_ENABLED", function() if D.bagWait then D.bagWait = nil; bagDirty() end end)
   -- item data arriving: only for an item the tiles asked for (D.ItemAsk), never for another addon's (#845)
-  local function itemData(_, item) if D.ItemAnswer(item) then D.Dirty() end end
+  local function itemData(_, item) if D.ItemAnswer(item) then D.AdviceDirty(item); D.Dirty("state") end end
   DR:On("GET_ITEM_INFO_RECEIVED", itemData)
   DR:On("ITEM_DATA_LOAD_RESULT", itemData)
 end

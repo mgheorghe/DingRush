@@ -225,13 +225,23 @@ do
 end
 
 -- Per item of a boss: {item, name, chance, roll, why, up, et} (#175: et, the roll etiquette's verdict)
-function D.BossLoot(b)
+-- #845: inside a tile build (D.Memo, D.scope set) the advice is the kept one (D.Advised). lazy: only what is kept;
+-- out.pending counts the items left out, whose advice D.AdviceWarm makes over the next frames.
+function D.BossLoot(b, lazy)
   local out = {}
+  local keep = D.scope ~= nil
   for _, l in ipairs(type(b) == "table" and type(b.loot) == "table" and b.loot or {}) do
     local item, ch = tonumber(l[1]), tonumber(l[2]) or 0
     if item then
-      local roll, why, up, et = D.RollAdvice(item)
-      out[#out + 1] = { item = item, name = D.ItemName(item), chance = ch, roll = roll, why = why, up = up, et = et }
+      local a = keep and D.Advised(item, lazy) or nil
+      if a then
+        out[#out + 1] = { item = item, name = D.ItemName(item), chance = ch, roll = a.roll, why = a.why, up = a.up, et = a.et }
+      elseif keep and lazy then
+        out.pending = (out.pending or 0) + 1
+      else
+        local roll, why, up, et = D.RollAdvice(item)
+        out[#out + 1] = { item = item, name = D.ItemName(item), chance = ch, roll = roll, why = why, up = up, et = et }
+      end
     end
   end
   return out
@@ -293,7 +303,7 @@ do
     return {}
   end
 
-  function D.GearCard()
+  function D.GearCard(lazy)
     local mode, st = D:Active()
     local e = mode or D:Here()
     if not (e and type(e.bosses) == "table") then return nil end
@@ -323,7 +333,7 @@ do
     local cap = D.ROLL.ITEMS_PER_BOSS
     local bosses = {}
     for i, b in ipairs(e.bosses) do
-      local loot = D.BossLoot(b)
+      local loot = D.BossLoot(b, lazy)
       local ups, need = {}, false
       for _, l in ipairs(loot) do
         if l.et and l.et.kind ~= "none" and l.up then
@@ -366,7 +376,8 @@ do
           (state == "next" and " - next boss" or (state == "done" and " - down" or "")) }
         for _, l in ipairs(summon and DR.Goto.NeedLines(summon) or {}) do tip[#tip + 1] = l end
         for _, l in ipairs(ups) do tip[#tip + 1] = D.LootLine(l) end
-        if #loot == 0 then tip[#tip + 1] = "No loot listed"
+        if loot.pending then tip[#tip + 1] = "Checking the loot..."
+        elseif #loot == 0 then tip[#tip + 1] = "No loot listed"
         elseif #ups == 0 then tip[#tip + 1] = "Nothing here is an upgrade for you" end
         tip[#tip + 1] = "Advice only: DingRush never rolls for you."
         bosses[#bosses + 1] = { name = name, mark = mark, state = state, tip = tip, boss = b, items = items, more = more }
@@ -613,7 +624,7 @@ do
     if mode then return key end
     local f = D.free
     if type(f) == "table" and f.key == key then
-      if f.guess then f.guess = nil; D.Dirty() end
+      if f.guess then f.guess = nil; D.Dirty("state") end
       return key
     end
     if type(f) == "table" and f.key ~= key and not f.left then

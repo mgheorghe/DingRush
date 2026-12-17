@@ -338,7 +338,12 @@ function D.QuestTileApply(rows, Nav, n)
     if k ~= "next" or rows.nextStep then rows[k], rows.ord[k], rows.short[k], rows.tips[k] = "", nil, nil, nil end
   end
   for _, k in ipairs({ "dungeon", "then" }) do rows[k], rows.ord[k], rows.short[k], rows.tips[k] = "", nil, nil, nil end
-  local list = D.QuestTileRows(m)
+  local list
+  if m.class then list = D.QuestTileRows(m)
+  else -- #845: the rows of the same model (a D.Memo hit) are the ones built for it
+    if D.tileRowsOf ~= m then D.tileRowsOf, D.tileRows = m, D.QuestTileRows(m) end
+    list = D.tileRows
+  end
   local hint = {}
   for _, r in ipairs(m.class and list or EMPTY) do -- #767: say what a click does, once per chain's hover
     if r.q and type(r.tip) == "table" and not hint[r.tip] then

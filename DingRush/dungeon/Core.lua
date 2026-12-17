@@ -635,6 +635,40 @@ function D.RollAdvice(item, canNeed)
   return et.roll, why, et.up, et
 end
 
+-- #845: an item's roll advice kept between tile builds. One verdict reads the item's tooltip and scores it against the worn
+-- slots; all of Dire Maul's loot on every build was ~1 s a paint. D.AdviceDirty() ends them all, D.AdviceDirty(item) one.
+D.ADVICE = D.ADVICE or { SLICE_MS = 6 }
+local advice, adviceGen, pickGen = {}, 0, 0
+D.advice = advice
+function D.AdviceDirty(item)
+  if item then advice[tonumber(item) or 0], pickGen = nil, pickGen + 1 else adviceGen = adviceGen + 1 end
+end
+function D.AdviceGen() return adviceGen end
+-- worn gear or the level changed with no event seen: the kept advice goes (18 cheap reads, nothing allocated)
+local worn = {}
+function D.AdviceCheck()
+  local changed = false
+  for inv = 1, 18 do
+    local id = GetInventoryItemID and num(GetInventoryItemID("player", inv)) or 0
+    if worn[inv] ~= id then worn[inv], changed = id, true end
+  end
+  local lv = myLevel()
+  if worn.level ~= lv then worn.level, changed = lv, true end
+  if changed then adviceGen = adviceGen + 1 end
+end
+function D.PickGen() return adviceGen * 1048576 + pickGen end -- the quest reward picks': one item's data ends them too
+-- item's kept advice {gen, roll, why, up, et}, made now when stale. lazy: the kept one of any age, nil when none.
+function D.Advised(item, lazy)
+  local a = advice[item]
+  if a and (lazy or a.gen == adviceGen) then return a end
+  if lazy then return nil end
+  local gen = adviceGen
+  local roll, why, up, et = D.RollAdvice(item)
+  a = { gen = gen, roll = roll, why = why, up = up, et = et }
+  advice[item] = a
+  return a
+end
+
 -- #153: the locals the later parts use (each re-localizes them from D._)
 D._ = {}
 D._.DOT, D._.WORDS = DOT, WORDS

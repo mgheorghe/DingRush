@@ -413,6 +413,9 @@ R("Duo", DR.Duo.K, {
 R("DungeonBags", DR.Dungeon.BAGS, {
   DIRTY_SEC = "s|a loot burst rebuilds the dungeon tiles once, this long after its first bag update (#844)|",
 })
+R("DungeonAdvice", DR.Dungeon.ADVICE, {
+  SLICE_MS = "ms|the loot's roll advice is made this long a frame, spread over frames (0: inside the paint) (#845)|",
+})
 R("DungeonItems", DR.Dungeon.ITEMS, {
   TRIES = "answers|an item still without data after this many answers from the client is asked no more this session (#845)|",
 })
