@@ -21,6 +21,7 @@ local function round(v) return v and floor(v * 100 + 0.5) / 100 or "" end
 local function buffed()
   if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return 0 end
   for i = 1, 40 do
+    if DR.U.aurasSecret(i, "HELPFUL") then break end
     local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
     if not ok or not a then break end
     if a.spellId and (tonumber(a.duration) or 0) > 0 then return 1 end

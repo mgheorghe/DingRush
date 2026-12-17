@@ -4,8 +4,8 @@
 local _, DR = ...
 local D = DR.Dungeon
 
-local format, lower, tostring, tonumber, type, ipairs, pairs, pcall, min = string.format, string.lower, tostring,
-  tonumber, type, ipairs, pairs, pcall, math.min
+local format, lower, tostring, tonumber, type, ipairs, pairs, pcall, min, max, floor = string.format, string.lower,
+  tostring, tonumber, type, ipairs, pairs, pcall, math.min, math.max, math.floor
 
 -- The sub-zone text ("" outside any): GetSubZoneText, else GetMinimapZoneText (both work inside instances).
 function D.SubZone()
@@ -114,6 +114,8 @@ function D.LiveFields(put, clean)
   if st.next and st.next.npc then put("un", tonumber(st.next.npc)) end
   local o = st.obj
   if o then put("uo", o.have and format("%d:%d/%d", o.q, o.have, o.need) or tostring(o.q)) end
+  local wx, wy, r = D.MapPos()
+  if wx and not st.outer then put("ux", floor(wx + 0.5)); put("uy", floor(wy + 0.5)); put("ur", floor(r + 0.5)) end
 end
 
 ---------------------------------------------------------------------------------------------------- the window
@@ -151,6 +153,8 @@ local function build()
   f.dot = f.map:CreateTexture(nil, "OVERLAY")
   f.dot:SetSize(8, 8)
   f.dot:SetColorTexture(0.2, 1, 0.3, 1)
+  f.ring = f.map:CreateTexture(nil, "ARTWORK")
+  f.ring:SetColorTexture(0.2, 1, 0.3, 0.18)
   f.info = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.info:SetPoint("TOPLEFT", f.map, "BOTTOMLEFT", 0, -6)
   f.info:SetWidth(W - 20)
@@ -162,6 +166,7 @@ local function build()
     self.wait = 0.5
     D.MapDraw()
   end)
+  if D.MapGrip then D.MapGrip(f) end
   f:Hide()
   frame = f
   D.mapFrame = f
@@ -199,6 +204,35 @@ local function bossesIn(st, a)
   return table.concat(t, "\n")
 end
 
+-- The estimate (dungeon/Pos.lua) in map pixels: px, py, radius px. D.MapToPx (#846) when it exists; else the box of
+-- the instance's spawns scaled to the map (north up, west left).
+local bounds = {}
+function D.MapPosPx(st, mw, mh)
+  local wx, wy, r = D.MapPos()
+  if not wx then return nil end
+  local v = D.artView -- #846: on the floor art, at its pan and zoom (D.ArtLayout keeps the marks there)
+  if v and v.key == st.key then
+    local px, py = D.MapToPx(wx, wy)
+    v.pos = px and { wx, wy, r } or nil
+    if px then return px, py, r * v.s end
+  end
+  local map = st.e and tonumber(st.e.instance)
+  local sp = map and DR.DungeonSpawns and DR.DungeonSpawns[map]
+  if not sp then return nil end
+  local b = bounds[map]
+  if not b then
+    b = { 1e9, 1e9, -1e9, -1e9 }
+    for _, pts in pairs(sp) do
+      for i = 1, #pts - 1, 2 do
+        b[1], b[2], b[3], b[4] = min(b[1], pts[i]), min(b[2], pts[i + 1]), max(b[3], pts[i]), max(b[4], pts[i + 1])
+      end
+    end
+    bounds[map] = b
+  end
+  local s = min(mw / max(1, b[4] - b[2]), mh / max(1, b[3] - b[1]))
+  return (b[4] - wy) * s, (b[3] - wx) * s, r * s
+end
+
 function D.MapDraw()
   local f = build()
   if not f then return nil end
@@ -206,7 +240,11 @@ function D.MapDraw()
   if not st then f.title:SetText("Dungeon map: not in a dungeon"); f.info:SetText(""); return nil end
   f.title:SetText(format("%s%s", tostring(st.name), st.zone ~= "" and (" - " .. st.zone) or ""))
   local mw, mh = W - 20, MAPH
-  local areas = areasOf(st)
+  if D.MapSize then mw, mh = D.MapSize(f, st) end -- #846: saved from the corner grip, larger with art
+  if D.RoutePlan then D.RoutePlan(st) end -- #849: the walk to the next boss and on
+  local art = D.ArtDraw and D.ArtDraw(f, st, mw, mh) -- #846: the floor art replaces the boxes
+  if D.MapOpaque then D.MapOpaque(f, art) end -- #849: nothing of the world shows through the art
+  local areas = art and {} or areasOf(st)
   for i, a in ipairs(areas) do
     local b = box(f, i)
     local lit = (i == st.area)
@@ -239,9 +277,23 @@ function D.MapDraw()
   else
     f.dot:Hide()
   end
+  local ppx, ppy, pr
+  if D.artView then D.artView.pos = nil end
+  if not st.outer then ppx, ppy, pr = D.MapPosPx(st, mw, mh) end
+  f.ring:Hide()
+  if art then
+    if ppx then f.dot:Hide(); f.dotAt = { ppx, ppy, pr } end
+    D.ArtLayout(f)
+  elseif ppx then
+    f.dot:ClearAllPoints(); f.dot:SetPoint("CENTER", f.map, "TOPLEFT", ppx, -ppy); f.dot:Show()
+    f.ring:ClearAllPoints(); f.ring:SetPoint("CENTER", f.map, "TOPLEFT", ppx, -ppy)
+    f.ring:SetSize(max(8, 2 * pr), max(8, 2 * pr)); f.ring:Show()
+    f.dotAt = { ppx, ppy, pr }
+  end
   local lines = { format("Bosses %d/%d", st.down, st.total) .. (st.next and (", next: |cffffd100" ..
-    tostring(st.next.name) .. "|r") or (st.total > 0 and st.down >= st.total and ", all down" or "")) }
-  if not st.m then
+    tostring(st.next.name) .. "|r" .. (st.route and st.route.nextYd and format(", %d yd walk", floor(st.route.nextYd + 0.5))
+    or "")) or (st.total > 0 and st.down >= st.total and ", all down" or "")) }
+  if not st.m and not art then
     local t = {}
     for _, b in ipairs(st.bosses) do t[#t + 1] = bossText(b) end
     if #t > 0 then lines[#lines + 1] = table.concat(t, ", ") end
@@ -250,7 +302,13 @@ function D.MapDraw()
     lines[#lines + 1] = "Next: " .. tostring(st.obj.name) ..
       (st.obj.have and format(" %d/%d", st.obj.have, st.obj.need) or "")
   end
-  if not st.outer then lines[#lines + 1] = "|cff808080No position inside an instance: the area is the sub-zone.|r" end
+  local _, _, pyd, src = D.MapPos()
+  if art then lines[#lines + 1] = "|cff808080Drag to pan, wheel to zoom, right-click to fit.|r" end
+  if not st.outer then
+    lines[#lines + 1] = src == "game" and "|cff808080Position from the game.|r"
+      or pyd and format("|cff808080Position estimated (%s), within %d yd.|r", tostring(src), floor(pyd + 0.5))
+      or ("|cff808080No position: " .. tostring(D.MapPosWhy and D.MapPosWhy() or "waiting for a first fix") .. ".|r")
+  end
   f.info:SetText(table.concat(lines, "\n"))
   return st
 end

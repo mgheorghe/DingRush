@@ -399,7 +399,7 @@ end
 
 -- true / false, or nil when auras can't be read (in combat on Forever, API missing).
 function Live:HasWellFed()
-  if inCombat() or not C_UnitAuras then return nil end
+  if inCombat() or not C_UnitAuras or DR.U.aurasSecret() then return nil end
   local name = self:WellFedName()
   if C_UnitAuras.GetAuraDataBySpellName then
     local ok, a = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", name, "HELPFUL")
@@ -407,6 +407,7 @@ function Live:HasWellFed()
   end
   if not C_UnitAuras.GetAuraDataByIndex then return nil end
   for i = 1, 40 do
+    if DR.U.aurasSecret(i, "HELPFUL") then return nil end
     local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
     if not ok then return nil end
     if type(a) ~= "table" then break end

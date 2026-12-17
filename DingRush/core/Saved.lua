@@ -76,6 +76,9 @@ local function initSaved()
   DingRushLog.version = DR.LOG_VERSION
   DingRushLog.sessions = DingRushLog.sessions or {}
   DingRushLog.errors = DingRushLog.errors or {}
+  local early = DR.earlyErrors -- #852
+  DR.earlyErrors = nil
+  for _, e in ipairs(early or {}) do DR:Error(e[1], e[2], e[3]) end
   DR.ATLAS_BUILD = DR.AtlasBuildMeta() -- -- #83
   DR.CheckPlanSave(DingRushLog)
 end

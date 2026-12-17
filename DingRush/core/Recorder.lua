@@ -844,15 +844,17 @@ end
 -- Buffs: what's up and for how long (food, XP buffs, Well-Rested...). Read only out of combat: Forever can hide aura data in combat.
 local auraState
 local function scanAuras()
-  if InCombatLockdown() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
+  if InCombatLockdown() or DR.U.aurasSecret() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
   local now = {}
   for i = 1, 40 do
+    if DR.U.aurasSecret(i, "HELPFUL") then return end -- #851: a secret moment keeps the known state
     local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
     if not a then break end
     if a.spellId then now[a.spellId] = a.name or "" end
   end
     -- Boosted Rest (the campfire quest's reward) is in the HARMFUL list: read by name so the log carries its b1/b0 (#131)
   for i = 1, 40 do
+    if DR.U.aurasSecret(i, "HARMFUL") then return end
     local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HARMFUL")
     if not a then break end
     local nm = a.spellId and DR.Plain and DR.Plain(a.name) or a.name
@@ -875,7 +877,7 @@ local function queueAuras()
   C_Timer.After(1, DR.Safe("aura scan", function()
     auraPending = false
     local ok, err = pcall(scanAuras)
-    if not ok then DR:Debug("auras: " .. tostring(err)) end
+    if not ok and not DR.U.secretErr(err) then DR:Debug("auras: " .. tostring(err)) end
   end))
 end
 DR:On("UNIT_AURA", function(_, unit) if unit == "player" then queueAuras() end end)

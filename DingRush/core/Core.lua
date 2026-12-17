@@ -45,6 +45,8 @@ end
 DR.UnitEvents = { UNIT_AURA = true, UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_CHANNEL_START = true,
   UNIT_QUEST_LOG_CHANGED = true }
 function DR.RegisterOn(fr, event)
+  -- #852: Forever keeps the combat log from addons; registering it is forbidden (a login popup) even inside pcall
+  if event == "COMBAT_LOG_EVENT_UNFILTERED" and type(_G.CombatLogGetCurrentEventInfo) ~= "function" then return false end
   if DR.UnitEvents[event] and type(fr.RegisterUnitEvent) == "function" then
     return pcall(fr.RegisterUnitEvent, fr, event, "player")
   end
@@ -94,6 +96,11 @@ function DR:Error(where, err, quiet) -- quiet (new #133): saved and counted, not
   local msg = tostring(err)
   local key = where .. ": " .. msg:gsub("^.-DingRush\\", "")
   local log = DingRushLog and DingRushLog.errors
+  if not log then -- #852: raised while the files load; Saved.lua writes it once DingRushLog exists
+    DR.earlyErrors = DR.earlyErrors or {}
+    if #DR.earlyErrors < 20 then DR.earlyErrors[#DR.earlyErrors + 1] = { where, err, quiet } end
+    return
+  end
   if log then
     local e = log[key]
     if not e then

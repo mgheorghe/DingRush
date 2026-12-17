@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.52.0
+## Version: 0.7.62.0
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -26,6 +26,7 @@ Version.lua
 core\Core.lua
 core\Saved.lua
 core\SavedPrefs.lua
+core\Auras.lua
 Data.lua
 Plugins.lua
 Place.lua
@@ -228,7 +229,16 @@ dungeon\QuestTile.lua
 dungeon\ClassMode.lua
 dungeon\Events.lua
 dungeon\MapData.lua
+dungeon\MapArtData.lua
+dungeon\AreaData.lua
 dungeon\Map.lua
+dungeon\SpawnData.lua
+dungeon\Pos.lua
+dungeon\PosProbe.lua
+dungeon\MapArt.lua
+dungeon\WalkData.lua
+dungeon\MapRoute.lua
+dungeon\MapUi.lua
 FishSpots.lua
 prof\Fishing.lua
 prof\FishingSkill.lua

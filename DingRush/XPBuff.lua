@@ -300,12 +300,16 @@ function XB:ItemForAura(spell, name, parsed)
 end
 
 function XB:ScanAuras()
-  if inCombat() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
+  if inCombat() or DR.U.aurasSecret() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
   local now = GetTime()
   local seen, sit = {}, nil
   for i = 1, 40 do
+    if DR.U.aurasSecret(i, "HELPFUL") then return end -- #851: a secret moment keeps the known state
     local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
-    if not ok then self.aurasOk = false return end
+    if not ok then
+      if not DR.U.secretErr(a) then self.aurasOk = false end
+      return
+    end
     if type(a) ~= "table" then break end
     local spell, name = P(a.spellId), P(a.name)
     if name == "Welcoming Campfire" then -- new #131: the campfire's sit timer (ScanFire's, the same pass)
@@ -377,7 +381,9 @@ XB.FIRE_YD = 30
 function XB:ScanFire(now, sit)
   local rest
   for i = 1, 40 do
+    if DR.U.aurasSecret(i, "HARMFUL") then return end
     local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HARMFUL")
+    if not ok and DR.U.secretErr(a) then return end
     if not ok or type(a) ~= "table" then break end
     if P(a.name) == "Boosted Rest" then
       local exp, dur = P(a.expirationTime), P(a.duration)

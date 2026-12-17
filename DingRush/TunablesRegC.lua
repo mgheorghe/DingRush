@@ -102,3 +102,29 @@ R("Fishing", DR.Fishing.K, {
   MIN_GAIN = "s|a pole upgrade must save at least this after its gold|",
   GETAWAY_OK = "share|below this share caught a zone is getaway-heavy: name the lure it needs|",
 })
+
+-- dungeon/Pos.lua: the position estimate inside an instance (#847)
+R("DungeonPos", DR.Dungeon.Pos.K, {
+  NP_YD = "yd|a nameplate's range when the nameplateMaxDistance CVar is unreadable: a seen mob's spawn is within it|ESTIMATE",
+  NEAR_YD = "yd|the target within CheckInteractDistance 3 (duel) is this near|-",
+  FOLLOW_YD = "yd|the target within CheckInteractDistance 4 (follow) is this near|-",
+  KILL_MELEE_YD = "yd|a mob you killed with a melee hit last stood this near|ESTIMATE",
+  KILL_RANGED_YD = "yd|a mob you killed with a spell or shot last stood this near|ESTIMATE",
+  KILL_SEC = "s|a death this soon after your hit is your kill|-",
+  WANDER_YD = "yd|a mob stands this far from its spawn point (added to every range)|ESTIMATE",
+  STEP_YD = "yd|the sample grid of the area every range agrees on|-",
+  MAX_CAND = "points|candidate spawn points tried per fix (the rarest seen npc's)|-",
+  RUN_YDS = "yd/s|the radius grows this fast with no facing to reckon with|ESTIMATE",
+  DRIFT = "share|dead reckoning's radius growth per yard moved (strafing, backpedal)|ESTIMATE",
+  TICK = "s|the estimate is updated this often inside an instance|-",
+  LEARN_YD = "yd|a fix this tight teaches its sub-zone's box (a spawn uid is learned when one spawn of its npc can match)|-",
+  ZONE_PAD = "yd|a candidate this far outside its sub-zone's learned box loses|ESTIMATE",
+  ZONE_MIN = "fixes|a sub-zone's learned box constrains after this many fixes|-",
+  DT_MAX = "s|at most this long a step of dead reckoning (a load screen or a frame stall moves nothing)|-",
+  PROBES = "snapshots|the probe snapshots kept per instance map in DingRushDB.dpos[map].probe (#850)|-",
+  PROBE_SEC = "s|the second probe snapshot this long after entering|-",
+  SEED_YD = "yd|the radius of the first estimate at the entrance you came in by|ESTIMATE",
+  AREA_YD = "yd|the largest radius of an estimate pinned to its sub-zone's WMO rooms (#850)|ESTIMATE",
+  RESTORE_SEC = "s|after a /reload inside, the last estimate is restored when younger than this|-",
+  OUT_SEC = "s|the open-world position recorded before a load screen picks the entrance when younger than this|-",
+})
