@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.46.0
+## Version: 0.7.51.0
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -130,6 +130,7 @@ CaveData.lua
 Caves.lua
 HintData.lua
 OwnHintData.lua
+RepData.lua
 Hints.lua
 nav\Core.lua
 nav\Steps.lua
@@ -148,6 +149,7 @@ nav\GotoMore.lua
 nav\GotoItems.lua
 nav\Only.lua
 nav\OnlyOrder.lua
+nav\Rep.lua
 Actions.lua
 train\Train.lua
 train\TrainDue.lua
@@ -229,6 +231,7 @@ dungeon\MapData.lua
 dungeon\Map.lua
 FishSpots.lua
 prof\Fishing.lua
+prof\FishingSkill.lua
 prof\FishingSpots.lua
 prof\FishingTick.lua
 Gather.lua

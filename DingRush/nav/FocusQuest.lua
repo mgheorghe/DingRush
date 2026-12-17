@@ -95,7 +95,7 @@ local function appendAdhoc(r, a)
   end
   local s = { type = a.type, q = a.q, name = a.name, map = a.map, x = a.x, y = a.y, radius = a.radius,
     npc = a.npc, object = a.object, note = a.note, adhoc = true, here = a.here, lpGoto = a.lpGoto,
-    get = a.get, verb = a.verb } -- #747: an item step (GotoItems.lua)
+    get = a.get, getN = a.getN, talk = a.talk, verb = a.verb } -- #747: an item step (GotoItems.lua)
   if a.dprep then -- #99: dungeon mode's prep overlay (Dungeon): route-like steps, the DUNGEON step's fields
     s.adhoc, s.dprep, s.area, s.quests, s.minutes, s.xp = nil, a.dprep, a.area, a.quests, a.minutes, a.xp
     s.all = a.all -- new #42: a quest the offline guide left out, put in by dungeon mode

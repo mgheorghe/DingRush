@@ -28,7 +28,8 @@ local K = {
   SESSION_GAP = 90,  -- s without a cast ends a session
   SESSION_MOVE_YD = 40,
   CATCH_GRACE = 30,  -- s after a cast a loot window counts as its catch (no IsFishingLoot)
-  CATCH_AT_MIN = 0.3,
+  CATCH_SPAN = 100,  -- cmangos: a cast catches (skill - zone + 5)% where zone = no-getaway - 95
+  MOD_SEC = 5,  -- s the Fishing skill line's modifier read is kept
   ZONE_FADE = 0.01,
   ZONE_FLOOR = 0.25,
   PRIO_ERRAND = 52,
@@ -47,8 +48,8 @@ local K = {
   GETAWAY_OK = 0.75,  -- #261: below this share caught, a zone is getaway-heavy: name the lure it needs
 }
 Fish.K = K
--- CATCH_AT_MIN: the share caught at a zone's minimum, linear to all at no-getaway (an estimate). Past no-getaway a
--- zone skills up ZONE_FADE slower a point, at least ZONE_FLOOR (unpublished: an estimate to tune from the fi records).
+-- Past no-getaway a zone skills up ZONE_FADE slower a point, at least ZONE_FLOOR (unpublished: an estimate to tune
+-- from the fi records).
 -- #80
 local RANK_NAME = { [75] = "Journeyman", [150] = "Expert", [225] = "Artisan", [300] = "Master" }
 local DOT_RGB = { red = { 255, 40, 40 }, orange = { 255, 128, 32 }, yellow = { 255, 230, 0 }, green = { 64, 200, 64 },
@@ -221,7 +222,7 @@ function Fish.CatchChance(eff, z)
   if not z then return 1 end
   if eff < z[1] then return 0 end
   if eff >= z[2] then return 1 end
-  return K.CATCH_AT_MIN + (1 - K.CATCH_AT_MIN) * (eff - z[1]) / max(1, z[2] - z[1])
+  return max(0, (eff - z[2] + K.CATCH_SPAN) / K.CATCH_SPAN)
 end
 -- Skill-up speed in zone z at skill k, relative to the best zone (1 up to its no-getaway skill).
 function Fish.ZoneFactor(k, z)
@@ -539,7 +540,8 @@ do
   end
 end
 
--- {pole = equipped pole ID, bonus, bagPole = a pole in the bags, lureOn, lures = {{id, bonus, req, name, n}}}
+-- {pole = equipped pole ID, bonus (pole + gear/buffs), poleBonus, gearBonus, mod (the game's, nil: estimate), bagPole,
+-- lureOn, lureBonus, lures = {{id, bonus, req, name, n}}}
 function Fish:Gear(rank)
   local g = { bonus = 0, lures = {} }
   local id = GetInventoryItemID and P(GetInventoryItemID("player", K.MAIN_HAND))
@@ -553,7 +555,15 @@ function Fish:Gear(rank)
     local n = count(l[1])
     if n > 0 and (rank or 0) >= l[3] then g.lures[#g.lures + 1] = { id = l[1], bonus = l[2], req = l[3], name = l[4], n = n } end
   end
-  g.lureBonus = g.lureOn and (self.lastLure or 25) or 0
+  g.poleBonus, g.gearBonus = g.bonus, 0
+  local mod = Fish.ReadMod() -- FishingSkill.lua
+  local lure, gear = Fish.SplitMod(mod, g.bonus, g.lureOn, self.gearMod)
+  if lure then -- #843: the game's total; the old guess only without it
+    g.mod, g.gearBonus, g.bonus, g.lureBonus = mod, gear, g.bonus + gear, lure
+    if not g.lureOn then self.gearMod = gear end
+  else
+    g.lureBonus = g.lureOn and (self.lastLure or 25) or 0
+  end
   return g
 end
 
@@ -596,4 +606,4 @@ Fish._.COLOR_SAYS, Fish._.RANK_AT, Fish._.FISH_SPELL, Fish._.POLE_BUY = COLOR_SA
 Fish._.DOCK, Fish._.RAW_FISH, Fish._.GOOD_COLOR, Fish._.P, Fish._.num = DOCK, RAW_FISH, GOOD_COLOR, P, num
 Fish._.inCombat, Fish._.busy, Fish._.qdb, Fish._.itemName, Fish._.itemIcon = inCombat, busy, qdb, itemName, itemIcon
 Fish._.mapName, Fish._.pt, Fish._.yd, Fish._.runSec, Fish._.store = mapName, pt, yd, runSec, store
-Fish._.round5, Fish._.minutes, Fish._.bestOwnLure = round5, minutes, bestOwnLure
+Fish._.round5, Fish._.minutes, Fish._.bestOwnLure, Fish._.LURES = round5, minutes, bestOwnLure, LURES

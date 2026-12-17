@@ -328,6 +328,17 @@ function Actions.UseItem(q)
   for _, id in ipairs(Actions.SourceItems(q)) do
     if itemCount(id) > 0 and usable(q, id, QDB) then return id end
   end
+  -- #842: a finished objective item with a Use spell (Shay's Bell) is the use item while another objective is open
+  local open = DR.Live and DR.Live.logOpen and DR.Live.logOpen[q]
+  local QL = C_QuestLog
+  if open and #open > 0 and QL and QL.GetQuestObjectives then
+    local ok, objs = pcall(QL.GetQuestObjectives, q)
+    for _, o in ipairs(ok and type(objs) == "table" and objs or {}) do
+      local id = o.type == "item" and (o.finished or (tonumber(o.numFulfilled) or 0) >= (tonumber(o.numRequired) or 1))
+        and tonumber(o.objectID)
+      if id and itemCount(id) > 0 and hasSpell(id) then return id end
+    end
+  end
   return nil
 end
 
@@ -372,9 +383,11 @@ function Actions.ForQuest(q, step)
       -- 0/1"): you use the item there, nothing to kill
       kind, usedByObjective = "use", true
     end
+    local G, npc = DR.Goto, type(ob.npcs) == "table" and ob.npcs[1]
+    if kind == "kill" and npc and G and G.Talkable and G.Talkable(npc) then kind = "talk" end -- #839: talk credit
     local p = placeOf(q, ob.i, step, ref)
     list[#list + 1] = { q = q, idx = ob.i, kind = kind, label = ob.label, have = ob.have, need = ob.need, place = p,
-      item = ob.item or (kind == "use" and useItem or nil) }
+      item = ob.item or (kind == "use" and useItem or nil), npc = kind == "talk" and npc or nil }
   end
   if useItem and not usedByObjective then
     table.insert(list, 1, { q = q, kind = "use", item = useItem, place = usePlace, label = itemName(useItem) })
@@ -404,6 +417,10 @@ function Actions.ForQuest(q, step)
     elseif a.kind == "loot" then
       a.verb, a.text = "Loot", format("Loot %s%s", what, at and (" at " .. at) or "")
       a.title = format("%s: loot %s", at or "Loot", what)
+    elseif a.kind == "talk" then
+      local who = DR.Live and DR.Live.NpcName and DR.Live:NpcName(a.npc) or what
+      a.verb, a.text = "Talk", format("Talk to %s%s", tostring(who), at and (" at " .. at) or "")
+      a.title = format("%s: talk to %s", at or "Talk", tostring(who))
     elseif a.kind == "kill" then
       a.verb, a.text = "Kill", format("Kill %s%s", what, at and (" at " .. at) or "")
       a.title = format("%s: kill %s", at or "Kill", what)

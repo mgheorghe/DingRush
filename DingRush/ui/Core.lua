@@ -55,7 +55,7 @@ local TYPE_LABEL = {
 }
 UI.TYPE_LABEL = TYPE_LABEL
 -- new #115: the label of a COMPLETE step's title by its current action (Actions.lua kinds); [Do] where none says more
-UI.ACTION_LABEL = { go = "Go", use = "Use", kill = "Kill", loot = "Loot", click = "Click", deliver = "Hand in", collect = "Collect" }
+UI.ACTION_LABEL = { go = "Go", use = "Use", kill = "Kill", talk = "Talk", loot = "Loot", click = "Click", deliver = "Hand in", collect = "Collect" }
 
 local settings = DR.U.settings
 

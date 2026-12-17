@@ -230,6 +230,8 @@ DR.COMMAND_HELP = {
   only = "[<id>,+<id>,... | clear] - work only on these quests (up to 30; +id: pick it up only): no live plan, errand "
     .. "or offer until they're done; alone: the list and each quest's state; clear: back to the planned route (also "
     .. "/dr plan <id>,<id>,...)",
+  rep = "[<faction> [standing] | clear] - your standings; with a faction (name or id): work only on its reputation "
+    .. "(the quests that reward it, through /dr only, and the mobs that give it) up to the standing (default: the next)",
   sync = "- re-read your quest log",
   reroute = "- put the closer steps first", ask = "<question> - save a snapshot for Claude and reload",
   pace = "- XP/h against the plan", auto = "- toggle auto accept and hand-in (Shift bypasses)",

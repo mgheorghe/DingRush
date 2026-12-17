@@ -243,7 +243,7 @@ function Live:ItemAdviceRaw(bag, slot)
   -- #77: an XP-buff item (Boiled Clams, the sleeping bag) is kept for the buff's uptime
   local okX, xw = pcall(function() return DR.XPBuff and DR.XPBuff:KeepWhy(info.itemID) end)
   if okX and xw then return { kind = "keep", why = xw } end
-  if self.gearDirty ~= false and not inCombat() then self:ScanGear(GetTime()) end
+  if not inCombat() and self:GearStale() then self:ScanGear(GetTime()) end
   local ge = self.gearEval and self.gearEval[bag .. ":" .. slot]
   if ge and ge.mountSwap then return { kind = "keep", why = ge.mountSwap } end -- #776
   -- #398: before the mail list and the sell rules. A pole a better pole you own replaces falls through and may be sold.

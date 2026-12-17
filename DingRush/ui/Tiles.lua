@@ -585,7 +585,6 @@ do
     self:LayoutTiles()
   end
   DR:On("PLAYER_EQUIPMENT_CHANGED", function() UI.dungeonDirty = true end)
-  DR:On("BAG_UPDATE_DELAYED", function() UI.dungeonDirty = true end)
   -- #175: the roll verdict follows the party (D.Party's cache goes with it)
   DR:On("GROUP_ROSTER_UPDATE", function()
     UI.dungeonDirty = true

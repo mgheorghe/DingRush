@@ -539,7 +539,7 @@ function GR.Rows(L)
   L = L or liveCall()
   local rows = {}
   if not L then return rows end
-  if L.gearDirty ~= false and L.ScanGear then pcall(L.ScanGear, L, GetTime and GetTime() or 0) end
+  if L.ScanGear and (L.GearStale and L:GearStale() or (not L.GearStale and L.gearDirty ~= false)) then pcall(L.ScanGear, L, GetTime and GetTime() or 0) end
   local off = GR.off
   for slot = 1, 18 do
     local w = GR.worn[slot]

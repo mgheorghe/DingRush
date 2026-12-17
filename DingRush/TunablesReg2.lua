@@ -232,43 +232,6 @@ R("TrainWait", DR.Train.WaitK, {
   SEEN_SEC = "s|a trainer window read counts this long, at the level it was read at|",
 })
 
--- prof/Fishing.lua
-R("Fishing", DR.Fishing.K, {
-  NEAR_YD = "yd|this close to known water: Stop here|",
-  LEAVE_YD = "yd|walked this far from a spot you were offered without casting: declined|",
-  DECLINE_SEC = "s|a declined spot is quiet this long|",
-  SPOT_MERGE_YD = "yd|casts this close are one spot|",
-  SPOTS_MAX = "count|spots kept|",
-  PLAN_EVERY = "s|the fishing plan is worked out this often|",
-  PLAN_FLOOR = "s|the plan is kept at least this long before it is worked out again|",
-  PLAN_MOVE_YD = "yd|the plan is kept while you stay within this of where it was made|",
-  LOOK_STEPS = "steps|route look-ahead: steps|",
-  LOOK_SEC = "s|route look-ahead: planned seconds|",
-  DETOUR_MAX = "s|a spot farther off the route than this is not near the route|",
-  ON_THE_WAY = "s|the town stop's soft limit: on the way|",
-  SEC_PER_CAST = "s|cast, bobber, loot; replaced by your own once 30 casts are recorded|ESTIMATE",
-  SESSION_GAP = "s|this long without a cast ends a session|",
-  SESSION_MOVE_YD = "yd|a move this big ends a session|",
-  CATCH_GRACE = "s|after a cast a loot window counts as its catch|",
-  CATCH_AT_MIN = "share|the share caught at a zone's minimum skill, linear to all at no-getaway|ESTIMATE",
-  ZONE_FADE = "share|past no-getaway a zone skills up this share slower a point|ESTIMATE",
-  ZONE_FLOOR = "share|... at least this share|ESTIMATE",
-  PRIO_ERRAND = "priority|the fishing errand arrow's priority|",
-  PRIO_TIP = "priority|the fishing tip's priority|",
-  PRIO_BUY = "priority|the buy-a-pole arrow's priority|",
-  MAIN_HAND = "slot|the main-hand slot|",
-  SEED_NEAR_YD = "yd|a seed is a pool spawn out in the water: this close counts as at the water|",
-  SWIM_EVERY = "s|swimming samples this often|",
-  SAFE_YD = "yd|a hostile spawn this close ...|",
-  SAFE_BELOW = "levels|... at or above your level minus this makes the water unsafe|",
-  AHEAD_STEPS = "steps|the whole-route scan: steps|",
-  AHEAD_EVERY = "s|... and its cache seconds|",
-  ROUTE_DETOUR = "s|there and back: water this close to a route stop is on the route|",
-  WORTH_FACTOR = "x|a zone whose skill-ups run slower than this is not worth a stop|",
-  MIN_GAIN = "s|a pole upgrade must save at least this after its gold|",
-  GETAWAY_OK = "share|below this share caught a zone is getaway-heavy: name the lure it needs|",
-})
-
 -- ui/Prof.lua
 R("UIProf", DR.UI.ProfK, {
   PROF_HOLD_SEC = "s|a profession row stays this long after it stops mattering|",
@@ -447,6 +410,12 @@ R("Duo", DR.Duo.K, {
   MOUNT = "x|mounted travel is this much faster from level 40|",
 })
 
+R("DungeonBags", DR.Dungeon.BAGS, {
+  DIRTY_SEC = "s|a loot burst rebuilds the dungeon tiles once, this long after its first bag update (#844)|",
+})
+R("DungeonItems", DR.Dungeon.ITEMS, {
+  TRIES = "answers|an item still without data after this many answers from the client is asked no more this session (#845)|",
+})
 R("DungeonQuests", DR.Dungeon.QUESTS, {
   CHAIN_MAX = "levels|a quest chain is followed this many quests back|",
   SCAN_CHUNK = "count|quests scanned a frame|",
@@ -696,6 +665,7 @@ R("Upload", DR.Upload.K, {
 -- How many bag tooltips the live gear model reads before it yields (#383). One slice stays under the nav tick.
 R("GearLive", DR.GearMath.Live, {
   SCAN_PER = "reads|how many bag tooltips one slice reads|",
+  DELAY = "s|a loot burst's bag scan runs this long after its first bag update (#844)|",
 })
 
 -- Plan.K and Cost (#295): the doc lines live here so TunablesReg.lua stays under the size cap. The values stay on the tables.

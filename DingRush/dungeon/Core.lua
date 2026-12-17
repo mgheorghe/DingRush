@@ -440,6 +440,28 @@ do
   -- yet (requested; the card repaints): armour type only, kind "any".
   local profiles = {}
   D.profiles = profiles
+  -- #845: item data asked of the client. An item still without data after ITEMS.TRIES answers (not on this server) is
+  -- left alone for the session: asked again on every rebuild, its answers kept the tiles rebuilding for good.
+  D.ITEMS = D.ITEMS or { TRIES = 2 }
+  local waits, answers = {}, {}
+  D.itemWaits, D.itemAnswers = waits, answers
+  -- Ask for item's data once per answer -> true while an answer is worth waiting for.
+  function D.ItemAsk(item)
+    item = tonumber(item)
+    if not item or (answers[item] or 0) >= (tonumber(D.ITEMS.TRIES) or 2) then return false end
+    if not waits[item] then
+      waits[item] = true
+      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
+    end
+    return true
+  end
+  -- The client answered for item -> true when the tiles waited for it (they rebuild).
+  function D.ItemAnswer(item)
+    item = tonumber(item)
+    if not (item and waits[item]) then return false end
+    waits[item], answers[item] = nil, (answers[item] or 0) + 1
+    return true
+  end
   function D.ItemProfile(item)
     item = tonumber(item)
     if not item then return { kind = "any", known = false } end
@@ -463,8 +485,7 @@ do
       if ok and DR.Plain(v) == false then cached = false end
     end
     if type(t) ~= "table" or not cached then
-      if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, item) end
-      D.itemWait = true -- #177: the tiles rebuild when it arrives
+      if not D.ItemAsk(item) then profiles[item] = p end -- #177: the tiles rebuild when it arrives; #845: or never
       return p
     end
     local s = {}

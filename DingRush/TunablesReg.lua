@@ -428,3 +428,10 @@ R("TownRules", DR.Live.TOWN_RULES, {
   nearYd = "yd|an errand's NPC within this of you is near|",
   laterSaveSec = "s|a soft errand waits for a later leg of the line that saves more than this (#809)|",
 })
+
+-- /dr rep (nav/Rep.lua, #841): the estimate of a reputation focus list.
+R("Rep", DR.Rep.K, {
+  QUEST_SEC = "s|one rep quest of the list, travel and objectives, in the estimate|ESTIMATE",
+  KILL_SEC = "s|one kill of a rep mob at its camp, in the estimate|ESTIMATE",
+  SHOW_KILLS = "mobs|the rep mobs named in the list|",
+})

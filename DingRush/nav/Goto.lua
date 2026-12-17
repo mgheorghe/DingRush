@@ -204,6 +204,8 @@ local function raceOk(q)
   return b <= 0 or DR.MaskOverlaps(m, b)
 end
 
+Goto.RaceOk = raceOk -- #841: /dr rep
+
 local function questRank(q)
   if inLog(q) then return 3 end
   if turnedIn(q) then return 0 end
@@ -300,8 +302,15 @@ local function questDef(kind, q, why, ref)
     local g = Nav.QuestieStart(q)
     if g then a.npc, a.object, a.map, a.x, a.y = g.npc, g.object, g.map, g.x, g.y end
   elseif kind == "COMPLETE" then
-    local p = objectiveSpot(q, ref)
-    if p then a.map, a.x, a.y, a.radius = p.map, p.x, p.y, HUNT_YD end
+    local t = Goto.Talk and Goto.Talk(q, ref) -- #839: kill credit on a friendly NPC is a talk at its spawn
+    local p = not t and objectiveSpot(q, ref)
+    if t then
+      a.npc, a.talk, a.map, a.x, a.y, a.radius = t.npc, t.name, t.map, t.x, t.y, SPOT_YD
+      a.note = format("Talk to %s; %s", tostring(t.name or "the NPC"), tostring(why))
+    elseif p then a.map, a.x, a.y, a.radius = p.map, p.x, p.y, HUNT_YD end
+  elseif kind == "TURNIN" then -- #839: the finisher's nearest spawn (NPC or object)
+    local t = Nav.QuestieTurnin and Nav.QuestieTurnin(q)
+    if t then a.npc, a.object, a.map, a.x, a.y = t.npc, t.object, t.map, t.x, t.y end
   end
   if not hasPos(a) and Goto.NoPos then Goto.NoPos(a) end -- #218: an item's giver, no spawn data (GotoMore.lua)
   return a

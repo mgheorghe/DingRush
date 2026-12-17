@@ -117,7 +117,7 @@ function Nav:Satisfied(s, isCurrent, i)
   if not s then return false end
   local t, q = s.type, s.q
   if type(s.get) == "table" then -- #747: an item step is done once its item (or what is made from it) is in the bags
-    for _, id in ipairs(s.get) do if itemCount(id) > 0 then return true end end
+    for _, id in ipairs(s.get) do if itemCount(id) >= (tonumber(s.getN) or 1) then return true end end -- (#839: getN of it)
     return false
   end
   local f = isCurrent and self.flags or {}

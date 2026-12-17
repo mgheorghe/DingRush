@@ -131,3 +131,27 @@ function Only.GroupTurnins(defs, preds, order)
   end
   return out
 end
+
+-- #839: a step the data places nowhere is priced as no travel, so it went first: it goes as late as what needs it
+-- allows, and its note says why. -> the order
+function Only.NoPosLast(defs, preds, order)
+  local hasPos = DR.Nav._.hasPos
+  local out, held = {}, {}
+  for _, i in ipairs(order) do
+    if hasPos(defs[i]) then out[#out + 1] = i else held[#held + 1] = i end
+  end
+  for k = #held, 1, -1 do -- (reverse: a held step that needs another lands behind it)
+    local i = held[k]
+    local at = #out + 1
+    for j = 1, #out do
+      if preds[out[j]] and preds[out[j]][i] then at = j break end
+    end
+    table.insert(out, at, i)
+    local a = defs[i]
+    if not a.noPos then
+      a.noPos = true
+      a.note = (a.note and (a.note .. "; ") or "") .. "no spot in the data: left for last"
+    end
+  end
+  return out
+end

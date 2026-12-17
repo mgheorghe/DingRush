@@ -75,7 +75,7 @@ do
     if okX and xw then return nil end
     -- gear
     if classID == 2 or classID == 4 then
-      if Live.gearDirty ~= false and not inCombat() then Live:ScanGear(GetTime()) end
+      if not inCombat() and Live:GearStale() then Live:ScanGear(GetTime()) end
       local ge = Live.gearEval and Live.gearEval[bag .. ":" .. slot]
       if not ge or ge.upgrade then return nil end -- #753: only an upgrade stays out of it
       if ge.later then

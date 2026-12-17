@@ -52,7 +52,7 @@ function Fish:RowAdvice(p, to)
       if nt then text = text .. DOT .. nt end
     end
     if plan.bookPast and to == plan.max then text = text .. DOT .. format("%s needs the book past %d", plan.bookPast, to) end
-    return { text = dot .. text, count = n, to = to, color = plan.color }
+    return { text = dot .. Fish.WithEff(text, plan), count = n, to = to, color = plan.color } -- #843
   end
   local nx = plan.next
   -- the count at that water (its zone and lure), for the next or the nearest water
@@ -107,7 +107,6 @@ function Fish:Tooltip(tt)
   if not (tt and tt.AddLine) then return end
   local plan = self:Plan()
   if not plan then return end
-  local z = plan.z
   local T = DR.Tip -- #82: tooltip building only
   T.Gap(tt)
   T.Head(tt, format("Fishing %d/%d: to %d", plan.rank, plan.max, plan.to))
@@ -116,12 +115,9 @@ function Fish:Tooltip(tt)
     local c = DOT_RGB[plan.color]
     T.Item(tt, "This zone", format("%s: %s", plan.color, COLOR_SAYS[plan.color]), { c[1] / 255, c[2] / 255, c[3] / 255 })
   end
-  if z then
-    T.Item(tt, "Zone", format("fish from %d skill, no getaways at %d; %s", z[1], z[2],
-      Fish.ZoneFactor(plan.rank, z) < 1 and "low for your skill (slower skill-ups)" or "good skill-ups"))
-  end
   local map, px, py = DR.Pos()
   map, px, py = P(map), P(px), P(py)
+  self:SkillTip(tt, plan, T, map) -- #843: skill, zone band, catch, casts and time
   if plan.need then
     local nt = self:NeedText(plan.need, map, map, px, py)
     if nt then T.Note(tt, nt, { 1, 0.6, 0.3 }) end
@@ -151,9 +147,6 @@ function Fish:Tooltip(tt)
   if plan.nearest then
     local nr = plan.nearest
     T.Item(tt, "Nearest", format("%s, ~%d min there and back", Fish.Where(nr.spot), minutes(nr.sec)), { 0.6, 0.8, 1 })
-  end
-  if plan.casts then
-    T.Item(tt, "Casts", format("~%d, ~%d min at ~%ds a cast", round5(plan.casts), minutes(plan.casts * plan.spc), floor(plan.spc + 0.5)))
   end
   local g = plan.gear
   if not g.pole then

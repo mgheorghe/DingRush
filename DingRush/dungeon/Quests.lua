@@ -266,8 +266,12 @@ local function rewardsOf(q, name)
     if ok and type(p) == "table" and out.items[p.index] then
       out.items[p.index].pick = true
       out.pick = { name = out.items[p.index].name, why = p.why, suits = p.verdict ~= "value" }
-    elseif ok then
-      D.itemWait = true -- the items' data is on its way: built again when it comes
+    elseif ok then -- a choice's data is on its way: built again when it comes (#845: asked ITEMS.TRIES times at most)
+      local cached = C_Item and C_Item.IsItemDataCachedByID
+      for _, it in ipairs(out.items) do
+        local okC, v = pcall(cached or tostring, it.item)
+        if not (cached and okC and DR.Plain(v) == true) then D.ItemAsk(it.item) end
+      end
     end
   end
   local G = DR.Gear

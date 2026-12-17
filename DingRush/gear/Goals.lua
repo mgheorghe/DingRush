@@ -104,10 +104,8 @@ local function repMet(req)
   if not (repCache and Gear.repT and now - Gear.repT <= CACHE_SEC) then
     repCache, Gear.repT = {}, now
     Gear.repCache = repCache
-    local n = GetNumFactions and GetNumFactions() or 0
-    for i = 1, n do
-      local name, _, standing = GetFactionInfo(i)
-      if type(name) == "string" and tonumber(standing) then repCache[name] = tonumber(standing) end
+    for _, r in ipairs(DR.RepRows and DR.RepRows() or {}) do -- #841: either faction API
+      if type(r.name) == "string" then repCache[r.name] = r.standing end
     end
   end
   for _, r in ipairs(req) do

@@ -103,14 +103,32 @@ do
   function D.GearCardNow() return D.Memo("gear", D.GearCard) end
   function D.QuestRowsNow(key, ordOf) return D.Memo("quests", D.QuestRows, key, type(ordOf) == "table" and ordOf or {}) end
 
-  for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED",
+  for _, ev in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED",
     "ROLE_CHANGED_INFORM", "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "UNIT_QUEST_LOG_CHANGED",
     "PLAYER_LEVEL_UP", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED",
-    "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_END", "BOSS_KILL", "LOOT_CLOSED" }) do
+    "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_END", "BOSS_KILL" }) do
     DR:On(ev, function() D.Dirty() end)
   end
-  -- item stats arriving: only while a profile waits for them (D.ItemProfile asked), not for every item
-  local function itemData() if D.itemWait then D.itemWait = nil; D.Dirty() end end
+  -- #844: a loot burst (bag updates, loot windows) rebuilds the tiles once, after it and out of combat
+  D.BAGS = D.BAGS or { DIRTY_SEC = 1 }
+  local bagSoon
+  local function bagBump()
+    bagSoon = nil
+    if InCombatLockdown and InCombatLockdown() then D.bagWait = true return end
+    D.Dirty()
+    if DR.UI then DR.UI.dungeonDirty = true end
+  end
+  local function bagDirty()
+    if bagSoon then return end
+    if not (C_Timer and C_Timer.After) then return bagBump() end
+    bagSoon = true
+    C_Timer.After(tonumber(D.BAGS.DIRTY_SEC) or 1, DR.Safe("dungeon bag dirty", bagBump))
+  end
+  DR:On("BAG_UPDATE_DELAYED", bagDirty)
+  DR:On("LOOT_CLOSED", bagDirty)
+  DR:On("PLAYER_REGEN_ENABLED", function() if D.bagWait then D.bagWait = nil; bagDirty() end end)
+  -- item data arriving: only for an item the tiles asked for (D.ItemAsk), never for another addon's (#845)
+  local function itemData(_, item) if D.ItemAnswer(item) then D.Dirty() end end
   DR:On("GET_ITEM_INFO_RECEIVED", itemData)
   DR:On("ITEM_DATA_LOAD_RESULT", itemData)
 end
@@ -188,7 +206,8 @@ function D:OnRoll(rollID)
       if self.rolls[rollID] then self.rolls[rollID].lit = D.Highlight(rollID, roll) end
     end))
   end
-  if DR.UI and DR.UI.Refresh then pcall(DR.UI.Refresh, DR.UI) end
+  local UI = DR.UI -- #844: the window in slices from the next frame, not a whole refresh inside the roll event
+  if UI and UI.Soon then pcall(UI.Soon, UI) elseif UI and UI.Refresh then pcall(UI.Refresh, UI) end
 end
 
 function D:EndRoll(rollID)

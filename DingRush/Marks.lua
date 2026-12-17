@@ -698,6 +698,7 @@ do
     { "SetRaidTarget", "fn", "SetRaidTarget" },
     { "GetRaidTargetIndex", "fn", "GetRaidTargetIndex" },
     { "spellbook name (GetSpellBookItemName or C_SpellBook)", "any", "GetSpellBookItemName", "C_SpellBook.GetSpellBookItemName" },
+    { "factions (GetFactionInfo or C_Reputation, #841)", "any", "GetFactionInfo", "C_Reputation.GetFactionDataByIndex" },
     { "GetNumSpellTabs", "fn", "GetNumSpellTabs" },
     { "GetSpellTabInfo", "fn", "GetSpellTabInfo" },
     { "C_SpellBook.GetNumSpellBookSkillLines", "fn", "C_SpellBook.GetNumSpellBookSkillLines" },

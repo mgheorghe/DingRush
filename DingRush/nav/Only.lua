@@ -71,8 +71,11 @@ function Only.Steps(ids, pick)
   for _, q in ipairs(ids) do
     local mode = pick and pick[q] and "start" or "objective" -- (+id: its giver, after the quests before it)
     local list = not doneQ(q, pick) and G and G.QuestDefs(q, mode) or nil
-    local last
+    local last, accepted
     for _, a in ipairs(list or {}) do
+      local pre = a.type == "COMPLETE" and last and defs[last].type == "ACCEPT" and defs[last].q == a.q
+        and G.PreGather and G.PreGather(a.q) -- #839: ore had without the quest: gather, then accept
+      if pre then a.get, a.getN = { pre.item }, pre.n end
       local probe = {}
       for k, v in pairs(a) do probe[k] = v end
       if not Nav:Satisfied(probe, false, nil) then
@@ -84,7 +87,11 @@ function Only.Steps(ids, pick)
           a.note = a.note and a.note:gsub("^you asked", "only") or nil
           a.lpOnly = true
         end
-        if last and last ~= i then preds[i][last] = true end
+        if pre then -- (its needs are the giver's; the hand-in needs both)
+          for p in pairs(preds[last]) do if p ~= i then preds[i][p] = true end end
+          accepted = last
+        elseif last and last ~= i then preds[i][last] = true end
+        if accepted and a.type == "TURNIN" and accepted ~= i then preds[i][accepted], accepted = true, nil end
         last = i
       end
     end
@@ -125,7 +132,7 @@ function Only.Plan(ids, pick)
     if memo[key] == nil then memo[key] = legSec(a, defs[j], i == 0) end
     return memo[key]
   end
-  local order = Only.GroupTurnins(defs, preds, Only.Order(#defs, preds, cost))
+  local order = Only.NoPosLast(defs, preds, Only.GroupTurnins(defs, preds, Only.Order(#defs, preds, cost)))
   local out = {}
   for k, i in ipairs(order) do out[k] = defs[i] end
   return out

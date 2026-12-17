@@ -61,7 +61,7 @@ function Live:MailCandidatesBase()
     if type(k) == "number" then keepID[k] = true
     elseif type(k) == "string" then keepCat[k] = true; keepName[k:lower()] = true end
   end
-  if self.gearDirty ~= false then self:ScanGear(GetTime()) end
+  if self:GearStale() then self:ScanGear(GetTime()) end
   local rodSent
   for bag = 0, 4 do
     for slot = 1, numSlots(bag) do
@@ -140,7 +140,7 @@ end
 
 DR:On("MAIL_SHOW", function() Live.mailOpen = true end)
 DR:On("MAIL_CLOSED", function() Live.mailOpen = false end)
-local function bagsChanged() Live.foodT, Live.upkeepT, Live.gearDirty, Live.routeT = nil, nil, true, nil end
+local function bagsChanged() Live.foodT, Live.upkeepT, Live.gearBags, Live.routeT = nil, nil, true, nil end -- (#844: Live:GearStale)
 DR:On("BAG_UPDATE_DELAYED", bagsChanged)
 DR:On("MERCHANT_CLOSED", bagsChanged)
 -- #103: any merchant window (auto-sell addons too) finishes the sell / supply errand

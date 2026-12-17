@@ -102,6 +102,15 @@ function Hints.Own(s)
   return type(pick) == "string" and pick ~= "" and pick or nil
 end
 
+-- #839: a talk-credit objective's step: "Talk to Sputtervalve (The Barrens 63, 37)", or nil
+function Hints.Talk(s)
+  if type(s) ~= "table" or s.type ~= "COMPLETE" or not s.q then return nil end
+  local G = DR.Goto
+  local t = s.talk and s.map and { name = s.talk, map = s.map, x = s.x, y = s.y } or (G and G.Talk and G.Talk(s.q))
+  if not (t and t.name and t.map and t.x and t.y) then return nil end
+  return format("Talk to %s (%s %s)", tostring(t.name), DR.ZoneName(t.map), spot(t.x, t.y))
+end
+
 -- The generated line of a target (the data plugin's Hints.lua, tools/hintgen.py): "At Everyday Merchandise", or nil.
 function Hints.Gen(tg)
   local d = genData()
@@ -254,6 +263,8 @@ function Hints:Line(Nav, s, errand)
       return { text = h[1], short = {}, tips = tips, kind = "hand", key = tg.key }
     end
   end
+  local talk = type(errand) ~= "table" and Hints.Talk(s)
+  if talk then return { text = talk, short = shortOf(talk), tips = { title, talk }, kind = "talk", key = "q:" .. tostring(s.q) } end
   -- own words (OwnHintData.lua): a quest step with nothing hand-written
   local own = (type(errand) ~= "table") and Hints.Own(s) or nil
   if own then

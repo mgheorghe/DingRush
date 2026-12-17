@@ -649,6 +649,9 @@ function scanGear(self, now)
     end
   end
   self.gearEval = eval
+  local seen = {} -- #844: the gear read, by place (Live:GearStale)
+  for _, p in ipairs(pieces) do seen[p.bag * 1000 + p.slot] = p.link or p.id end
+  self.gearSeen, self.gearBags = seen, nil
   if best then best.rank = nil end
   self.gearOffer = best
   -- new #115: the review of everything you own (the other spec's keeps, the surplus soulbound copies, the sets)
@@ -696,9 +699,45 @@ function Live:GearOffer()
   return self.gearOffer
 end
 
+-- #844: a bag update reads the gear again only when a piece of gear came, went or moved (junk and loot do not)
+local function bagLink(bag, slot)
+  local C = C_Container
+  local f = C and C.GetContainerItemLink or _G.GetContainerItemLink
+  if f then return f(bag, slot) end
+  local info = bagInfo(bag, slot)
+  return info and info.hyperlink
+end
+local function gearMoved(self)
+  local seen = self.gearSeen
+  if not seen then return true end
+  local n = 0
+  for bag = 0, 4 do
+    for slot = 1, numSlots(bag) do
+      local k, link = bag * 1000 + slot, bagLink(bag, slot)
+      local was = seen[k]
+      if was then
+        n = n + 1
+        if link ~= was and not (type(was) == "number" and link) then return true end
+      elseif link then
+        local classID, _, equipLoc = itemInstant(link)
+        if (classID == 2 or classID == 4) and EQUIP_SLOTS[equipLoc] then return true end
+      end
+    end
+  end
+  for _ in pairs(seen) do n = n - 1 end
+  return n ~= 0
+end
+function Live:GearStale()
+  if self.gearDirty ~= false then return true end
+  if not self.gearBags then return false end
+  if gearMoved(self) then self.gearDirty = true return true end
+  self.gearBags = nil
+  return false
+end
+
 function Live:TickGear(out, now)
   if inCombat() then return end
-  if self.gearDirty ~= false or (self.gearT and now - self.gearT > 60) then
+  if self:GearStale() or (self.gearT and now - self.gearT > 60) then
     if not self.gearT or now - self.gearT >= K.GEAR_THROTTLE then self:ScanGear(now) end
   end
   local g = self.gearOffer

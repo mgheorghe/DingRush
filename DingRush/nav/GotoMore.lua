@@ -287,3 +287,51 @@ function Goto.Ahead(here)
   end
   return { pos = pos, sec = floor(sec + 0.5), xp = floor(xp + 0.5), n = #list }
 end
+
+-- #839: a kill objective on an NPC friendly to you that speaks (gossip or quest flags) is talk credit
+local TALK_FLAGS = 3 -- npcFlags: gossip 1, quest giver 2
+function Goto.Talkable(npc)
+  local fr = dbGet(_G.NpcDB, npc, "friendlyToFaction")
+  local f = UnitFactionGroup and UnitFactionGroup("player")
+  if not (type(fr) == "string" and fr:find(f == "Horde" and "H" or "A", 1, true)) then return false end
+  local fl = floor(tonumber(dbGet(_G.NpcDB, npc, "npcFlags")) or 0)
+  return fl % (TALK_FLAGS + 1) ~= 0
+end
+-- Quest q's talk: its objectives are only kill credit on talkable NPCs -> {npc, name, map, x, y} (nearest ref) or nil
+function Goto.Talk(q, ref)
+  local objs = dbGet(DR.Data.Quests(), tonumber(q), "objectives")
+  if type(objs) ~= "table" or type(objs[1]) ~= "table" or not objs[1][1] then return nil end
+  for k = 2, 6 do if type(objs[k]) == "table" and next(objs[k]) then return nil end end
+  local ids = {}
+  for _, e in ipairs(objs[1]) do
+    local id = type(e) == "table" and tonumber(e[1])
+    if not (id and Goto.Talkable(id)) then return nil end
+    ids[#ids + 1] = id
+  end
+  local p = nearestSpawn(_G.NpcDB, ids, ref or herePt())
+  if not p then return nil end
+  return { npc = p.id, name = dbGet(_G.NpcDB, p.id, "name"), map = p.map, x = p.x, y = p.y }
+end
+
+-- #839: quest q's one objective is an item from ore nodes (" Vein", " Deposit"), had without the quest: {item, n} or
+-- nil. Narrow on purpose: a mob's or chest's drop may be quest-only loot, which the data doesn't say.
+function Goto.PreGather(q)
+  local objs = dbGet(DR.Data.Quests(), tonumber(q), "objectives")
+  local items = type(objs) == "table" and objs[3]
+  if not (type(items) == "table" and #items == 1 and type(items[1]) == "table") then return nil end
+  for k = 1, 6 do if k ~= 3 and type(objs[k]) == "table" and next(objs[k]) then return nil end end
+  local item = tonumber(items[1][1])
+  local from = item and dbGet(_G.ItemDB, item, "objectDrops")
+  if type(from) ~= "table" or not from[1] then return nil end
+  for _, id in ipairs(from) do
+    local n = dbGet(_G.ObjectDB, id, "name")
+    if not (type(n) == "string" and (n:find(" Vein$") or n:find(" Deposit$"))) then return nil end
+  end
+  local oc = dbGet(DR.Data.Quests(), tonumber(q), "objCounts")
+  local n = type(oc) == "table" and type(oc[3]) == "table" and tonumber(oc[3][item])
+  if not n then
+    local txt = dbGet(DR.Data.Quests(), tonumber(q), "objectivesText")
+    n = tonumber(tostring(type(txt) == "table" and txt[1] or txt or ""):match("(%d+)"))
+  end
+  return { item = item, n = n and n >= 1 and n or 1 }
+end

@@ -1,4 +1,4 @@
--- DingRush: the tunables registry's fourth part (#261, #797): the per-spec table's; same doc format as TunablesReg.lua.
+-- DingRush: the tunables registry's fourth part (#261, #797): the per-spec table's and Fishing's; same doc format as TunablesReg.lua.
 local _, DR = ...
 local R = DR.Tunables.Register
 
@@ -63,4 +63,42 @@ R("LiveObjective", DR.Live.ObjectiveK, {
   HUNT_TAP_YD = "yd|a dead, tapped or hurt target or mouseover of it in interact range marks its nearest spawn point this close|",
   HUNT_PT_YD = "yd|... and the points this close to that one (the same spawn in another list)|",
   HUNT_GONE_MAX = "marks|such marks kept at most|",
+})
+
+-- prof/Fishing.lua
+R("Fishing", DR.Fishing.K, {
+  NEAR_YD = "yd|this close to known water: Stop here|",
+  LEAVE_YD = "yd|walked this far from a spot you were offered without casting: declined|",
+  DECLINE_SEC = "s|a declined spot is quiet this long|",
+  SPOT_MERGE_YD = "yd|casts this close are one spot|",
+  SPOTS_MAX = "count|spots kept|",
+  PLAN_EVERY = "s|the fishing plan is worked out this often|",
+  PLAN_FLOOR = "s|the plan is kept at least this long before it is worked out again|",
+  PLAN_MOVE_YD = "yd|the plan is kept while you stay within this of where it was made|",
+  LOOK_STEPS = "steps|route look-ahead: steps|",
+  LOOK_SEC = "s|route look-ahead: planned seconds|",
+  DETOUR_MAX = "s|a spot farther off the route than this is not near the route|",
+  ON_THE_WAY = "s|the town stop's soft limit: on the way|",
+  SEC_PER_CAST = "s|cast, bobber, loot; replaced by your own once 30 casts are recorded|ESTIMATE",
+  SESSION_GAP = "s|this long without a cast ends a session|",
+  SESSION_MOVE_YD = "yd|a move this big ends a session|",
+  CATCH_GRACE = "s|after a cast a loot window counts as its catch|",
+  CATCH_SPAN = "points|a cast catches (effective skill - no-getaway + this) / this, 0 below the zone's minimum (#843)|cmangos skill - zone + 5 %",
+  MOD_SEC = "s|the Fishing skill line's modifier (pole, lure, gear, buffs) is read this often (#843)|",
+  ZONE_FADE = "share|past no-getaway a zone skills up this share slower a point|ESTIMATE",
+  ZONE_FLOOR = "share|... at least this share|ESTIMATE",
+  PRIO_ERRAND = "priority|the fishing errand arrow's priority|",
+  PRIO_TIP = "priority|the fishing tip's priority|",
+  PRIO_BUY = "priority|the buy-a-pole arrow's priority|",
+  MAIN_HAND = "slot|the main-hand slot|",
+  SEED_NEAR_YD = "yd|a seed is a pool spawn out in the water: this close counts as at the water|",
+  SWIM_EVERY = "s|swimming samples this often|",
+  SAFE_YD = "yd|a hostile spawn this close ...|",
+  SAFE_BELOW = "levels|... at or above your level minus this makes the water unsafe|",
+  AHEAD_STEPS = "steps|the whole-route scan: steps|",
+  AHEAD_EVERY = "s|... and its cache seconds|",
+  ROUTE_DETOUR = "s|there and back: water this close to a route stop is on the route|",
+  WORTH_FACTOR = "x|a zone whose skill-ups run slower than this is not worth a stop|",
+  MIN_GAIN = "s|a pole upgrade must save at least this after its gold|",
+  GETAWAY_OK = "share|below this share caught a zone is getaway-heavy: name the lure it needs|",
 })

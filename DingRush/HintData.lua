@@ -16,6 +16,8 @@ local _, DR = ...
 
 DR.HintData = {
   npc = {
+    [7802] = { "Galvan: STV 50.6, 20.5, between Zul'Gurub and Mosh'Ogg",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
     ------------------------------------------------------------ Kharanos (Dun Morogh)
     [1267] = { "In Kharanos, outside the distillery",
       src = "recorded: subzone Kharanos at the spawn, 14 of 17 samples" },
@@ -39,12 +41,26 @@ DR.HintData = {
       src = "recorded: subzone Thunderbrew Distillery at the spawn, 21 of 28 samples" },
   },
   obj = {
+    [2555] = { "The Musty Scroll lies on the ground, Dustwallow 31, 66",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
     [270] = { "Inside the Thunderbrew Distillery",
       src = "recorded: subzone Thunderbrew Distillery at the spawn, 11 of 12 samples" },
     [672508] = { "Inside the Grizzled Den",
       src = "recorded: subzone The Grizzled Den at the spawn, 37 of 51 samples" },
   },
   q = {
+    [6981] = { "Sputtervalve, Ratchet dock (63, 37): pick the shard gossip",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
+    [611] = { "Catelyn's Blade on the altar N of Grom'gol (20, 23): Gazban",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
+    [627] = { "Mine the ore in Drywhisker Gorge (84, 31) before taking it",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
+    [652] = { "Fozruk loops Arathi: wait at the west end (21-25, 43-47)",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
+    [2759] = { "Galvan: STV 50.6, 20.5, between Zul'Gurub and Mosh'Ogg",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
+    [2760] = { "Galvan: STV 50.6, 20.5, between Zul'Gurub and Mosh'Ogg",
+      src = "recorded: the owner in play, 16 Dec 2026 (#839)" },
   },
   act = {
     [8049] = { "Right-click the Gnarlpine Necklace to get the jewel", short = "Right-click the necklace for the jewel",

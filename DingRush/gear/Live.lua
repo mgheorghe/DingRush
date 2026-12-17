@@ -1,7 +1,7 @@
 -- Live gear weights (#383): the character's sheet, both specs, and a sliced bag scan.
 local _, DR = ...
 local M = DR.GearMath
-M.Live = { SCAN_PER = 16 }
+M.Live = { SCAN_PER = 16, DELAY = 1 }
 local G = M._
 G.linkCache = G.linkCache or {}
 
@@ -169,6 +169,15 @@ local function bagLink(bag, slot)
   end
 end
 
+-- #844: only gear is read (a junk or reagent link costs no tooltip)
+local function wearable(link)
+  local f = type(C_Item) == "table" and C_Item.GetItemInfoInstant or _G.GetItemInfoInstant
+  if type(f) ~= "function" then return true end
+  local ok, _, _, _, loc, _, cls = pcall(f, link)
+  if not ok then return true end
+  return (cls == 2 or cls == 4) and type(loc) == "string" and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP_IGNORE"
+end
+
 function M.ScanBags()
   if combat() then return nil end
   local per = tonumber(M.Live.SCAN_PER) or 16
@@ -180,7 +189,7 @@ function M.ScanBags()
       cur.bag, cur.slot = cur.bag + 1, 1
     else
       local link = bagLink(cur.bag, cur.slot)
-      if link and not G.linkCache[link] then
+      if link and not G.linkCache[link] and wearable(link) then
         M.CacheItem(link, itemStats(link), bagLines(cur.bag, cur.slot), "gear")
         reads = reads + 1
       end
@@ -377,10 +386,17 @@ if DR.On then
     DR:On(ev, clear)
   end
   local function slice()
+    G.bagDue = nil
     if not combat() then M.ScanBags() end
   end
-  DR:On("BAG_UPDATE_DELAYED", slice)
-  DR:On("PLAYER_REGEN_ENABLED", slice)
+  -- #844: a loot burst is one slice M.Live.DELAY s after its first bag update, not one per update
+  local function soon()
+    if G.bagDue or not (C_Timer and C_Timer.After) then return end
+    G.bagDue = true
+    C_Timer.After(tonumber(M.Live.DELAY) or 1, DR.Safe and DR.Safe("gear bag slice", slice) or slice)
+  end
+  DR:On("BAG_UPDATE_DELAYED", soon)
+  DR:On("PLAYER_REGEN_ENABLED", soon)
 end
 
 -- What #384's advisor calls. Compare and Loadout wear the piece in this model; Kept is both talent sets.
