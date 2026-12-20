@@ -313,7 +313,6 @@ do
   UI.GEAR_COLOR = { need = "4ade80", greed = "ffd24a", chance = "9a9a9a", next = "e0a0ff", boss = "dddddd",
     down = "808080", text = "d9d9d9" }
   UI.GEAR_INDENT, UI.GEAR_ROWS = ITEM_INDENT, DMAX_ROWS
-  local SLOT_WORD = { MainHand = "main hand", SecondaryHand = "off hand" }
   local function gainText(g) return g >= 10 and string.format("%.0f", g) or string.format("%.1f", g) end
   local function rgb(h)
     local r, g, b = tostring(h or ""):match("^(%x%x)(%x%x)(%x%x)$")
@@ -330,7 +329,7 @@ do
     local head = et.kind == "off" and (spec .. " off-spec") or (et.kind == "talent" and (spec .. " talents") or spec)
     local parts = {}
     if up then
-      parts[1] = string.format("+%s %s", gainText(tonumber(up.gain) or 0), SLOT_WORD[up.slot] or tostring(up.slot or "?"):lower())
+      parts[1] = string.format("+%s %s", gainText(tonumber(up.gain) or 0), tostring(DR.Names.SLOT_LABEL[up.slot] or up.slot or "?"):lower())
       if up.src == "stats" then parts[#parts + 1] = "by stats" end
     end
     local pct = math.floor((tonumber(it.chance) or 0) + 0.5)
@@ -381,6 +380,11 @@ do
         text = string.format("|cff%s%s|r%s  |cff%snext|r", C.next, name, mark, C.chance)
       else
         text = string.format("|cff%s%s|r%s", C.boss, name, mark)
+      end
+      -- #887: a boss with loot and no upgrade row shows its drop count, so it never looks empty
+      local nd = tonumber(b.drops) or 0
+      if b.state ~= "done" and nd > 0 and #(type(b.items) == "table" and b.items or {}) == 0 then
+        text = text .. string.format("  |cff%s%d drop%s|r", C.chance, nd, nd == 1 and "" or "s")
       end
       rows[#rows + 1] = { text = text, kind = "boss", state = b.state or "", indent = 0, tip = b.tip, boss = b.boss, prio = 0 }
       local items = type(b.items) == "table" and b.items or {}
@@ -466,7 +470,7 @@ do
     self.dungeonClose:SetPoint("TOPRIGHT", t, "TOPRIGHT", -6, -4)
     self.dungeonFold = small(FOLD[false], "Collapse or expand this card", function()
       settings().dungeonCardFolded = not settings().dungeonCardFolded
-      UI.dungeonDirty = true
+      UI.DungeonMark()
       UI:DungeonTick(GetTime())
     end)
     self.dungeonFold:SetPoint("RIGHT", self.dungeonClose, "LEFT", -2, 0)
@@ -529,19 +533,27 @@ do
   -- the x: the same path as /dr dungeon off (a plain function call)
   function UI:DungeonClose()
     if DR.commands and DR.commands.dungeon then DR.commands.dungeon("off") end
-    self.dungeonDirty = true
+    UI.DungeonMark()
     self:DungeonTick(GetTime())
     self:Refresh()
   end
 
+  -- #1024: a mark is a new number the paint takes note of, never clears: the window's signature moves once a mark
+  function UI.DungeonMark()
+    UI.dungeonMarks = (UI.dungeonMarks or 0) + 1
+    UI.dungeonDirty = UI.dungeonMarks
+  end
   -- Paint when due (changed gear, bags or party, every 2 s otherwise); the tile shows only in dungeon mode or
   -- inside. In combat a paint that would change the tile's height (or show or hide it) waits for the end of combat.
   function UI:DungeonTick(now)
     local t = self.dungeonTile
     if not t then return end
-    if not (self.dungeonDirty or now - (self.dungeonT or 0) >= 2) then return end
-    local dirty = self.dungeonDirty
-    self.dungeonDirty, self.dungeonT = false, now
+    local d = self.dungeonDirty
+    local dirty = d == true or (type(d) == "number" and d ~= self.dungeonSeen) -- (a plain true: set by hand, cleared)
+    if not (dirty or now - (self.dungeonT or 0) >= 2) then return end
+    if d == true then self.dungeonDirty = false end
+    if type(d) == "number" then self.dungeonSeen = d end
+    self.dungeonT = now
     local card = UI.DungeonCard()
     local folded = settings().dungeonCardFolded and true or false
     -- #177: the same card as painted (D.Memo had nothing new) and nothing else changed: the tile stays as it is
@@ -584,13 +596,14 @@ do
     if not t:IsShown() then t:Show() end
     self:LayoutTiles()
   end
-  DR:On("PLAYER_EQUIPMENT_CHANGED", function() UI.dungeonDirty = true end)
+  DR:On("PLAYER_EQUIPMENT_CHANGED", UI.DungeonMark)
   -- #175: the roll verdict follows the party (D.Party's cache goes with it)
   DR:On("GROUP_ROSTER_UPDATE", function()
-    UI.dungeonDirty = true
+    local gv = UI._.groupVersion and UI._.groupVersion() -- #1009 (d): a roster event with the same party marks nothing
+    if gv == nil or gv ~= UI.dungeonRosterV then UI.dungeonRosterV = gv; UI.DungeonMark() end
     if DR.Dungeon then DR.Dungeon.party = nil end
   end)
-  DR:On("PLAYER_REGEN_ENABLED", function() if UI.dungeonPending then UI.dungeonDirty = true end end)
+  DR:On("PLAYER_REGEN_ENABLED", function() if UI.dungeonPending then UI.DungeonMark() end end)
 end
 
 -- /dr here [on | off]: the Here tile (no argument toggles it).

@@ -62,39 +62,16 @@ local function hearthCD()
   return math.max(0, start + dur - GetTime()), dur
 end
 
--- #185: over CAP_HIGH records in all, the oldest sessions go until under CAP_LOW, keeping the last two. Counted in
--- DingRushLog.rotated, said once per login. The completed-quest list is kept once (SnapshotQuestState).
+-- #1026 (was #185's 60,000 records): the play-record budget is DR.Recs.Cap, by bytes. The completed-quest list is
+-- kept once (SnapshotQuestState).
 do
-  local CAP_HIGH, CAP_LOW, KEEP = 60000, 50000, 2
   function DR.SessionRecords()
     local n = 0
-    for _, s in ipairs(DingRushLog and DingRushLog.sessions or {}) do
-      if type(s) == "table" and type(s.recs) == "table" then n = n + #s.recs end
-    end
+    for _, s in ipairs(DingRushLog and DingRushLog.sessions or {}) do n = n + DR.Recs.Count(s) end
     return n
   end
   function DR:CapSessions()
-    local list = DingRushLog and DingRushLog.sessions
-    if type(list) ~= "table" then return 0 end
-    local total = DR.SessionRecords()
-    if total <= CAP_HIGH then return 0 end
-    local drop = 0
-    while total >= CAP_LOW and #list - drop > KEEP do
-      drop = drop + 1
-      local s = list[drop]
-      total = total - (type(s) == "table" and type(s.recs) == "table" and #s.recs or 0)
-    end
-    if drop == 0 then return 0 end
-    local keep = {}
-    for i = drop + 1, #list do keep[#keep + 1] = list[i] end
-    DingRushLog.sessions = keep
-    DingRushLog.rotated = (DingRushLog.rotated or 0) + drop
-    if not self.saidCap then
-      self.saidCap = true
-      DR.Print(string.format("%d old session%s dropped from the log (the planner never read %s)",
-        drop, drop == 1 and "" or "s", drop == 1 and "it" or "them"))
-    end
-    return drop
+    return DR.Recs.CapLog()
   end
 
   -- Old-format sessions carry their own `done`: where each list contains the one before they become deltas
@@ -440,8 +417,9 @@ DR:On("CHAT_MSG_COMBAT_XP_GAIN", function(_, msg)
   local group = msg:match("%+(%d+) group")
   if mob then
     local lvl
-    if UnitExists("target") and UnitIsDead("target") and UnitName("target") == mob then
-      lvl = UnitLevel("target")
+    local P = DR.Plain -- #1056: in an instance the target's fields are secret; the kill is kept without its level
+    if P(UnitExists("target")) and P(UnitIsDead("target")) and P(UnitName("target")) == mob then
+      lvl = P(UnitLevel("target"))
     end
     itemisedXP = itemisedXP + (tonumber(xp) or 0)
     local map, x, y = Pos()

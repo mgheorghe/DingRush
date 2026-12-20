@@ -28,6 +28,8 @@ local K = {
   GATHER_PER_POINT = 1.25,  -- nodes per skill point (orange and yellow nodes, a few misses)
   GEAR_TIE = 0.05,  -- a recipe that fills an empty or weak gear slot: 5% off its score, a tiebreak
   NAOWH_PRIOR = 0.25,  -- Naowh's Skill-up Plan step wins unless ours is over 25% cheaper per point
+  SCAN_MAX_AGE = 604800,  -- our own auction scan's price counts for 7 days
+  DE_RARE_PCT = 1,  -- a disenchanting material without a price counts as nothing under this chance (%), else there is no value
   AH_THIN = 0.5,  -- the AH price counts this much when its listings are few or unknown
   AH_REALIZE = 0.9,  -- ... and at most this much with enough listings (undercuts, deposits, unsold)
   LISTED_ENOUGH = 10,  -- listings for the full AH price (Naowh's own threshold)
@@ -112,10 +114,109 @@ local function itemName(id)
 end
 Craft.ItemName = itemName -- new #109: Mats.lua
 
-local function count(id, bank)
+local function rawCount(id, bank)
   if not (C_Item and C_Item.GetItemCount) then return 0 end
   local ok, v = pcall(C_Item.GetItemCount, id, bank and true or false)
   return ok and num(v) or 0
+end
+-- #1023: the bag mark (Craft.BagMark) moves only when an item a craft build counted moves (bags, or bags and bank)
+local watched, bagAt, bagN = {}, nil, 0
+-- (Craft.Watch: a count read elsewhere, n as read; [1] bags, [2] bags and bank, nil until a build reads it)
+function Craft.Watch(id, bank, n)
+  if not id then return end
+  local w = watched[id]
+  if not w then w = {}; watched[id] = w end
+  local i = bank and 2 or 1
+  if w[i] == nil then w[i] = n end
+end
+local function count(id, bank)
+  local n = rawCount(id, bank)
+  Craft.Watch(id, bank, n)
+  return n
+end
+function Craft.BagMark()
+  local b = DR.Gen and DR.Gen.bag
+  if b ~= bagAt then
+    bagAt = b
+    local moved = false
+    for id, w in pairs(watched) do
+      for i = 1, 2 do
+        if w[i] ~= nil then
+          local n = rawCount(id, i == 2)
+          if n ~= w[i] then w[i], moved = n, true end
+        end
+      end
+    end
+    if moved then bagN = bagN + 1 end
+  end
+  return bagN
+end
+-- #1023: the quest mark moves when the log's quests, their completion or an item objective move (not a kill count)
+local questAt, questS, questN = nil, nil, 0
+function Craft.QuestMark()
+  local q = DR.Gen and DR.Gen.quest
+  if q == questAt then return questN end
+  questAt = q
+  local QL = C_QuestLog
+  local infos = DR.QuestLogInfos and DR.QuestLogInfos() or { n = 0 }
+  local parts = {}
+  for i = 1, infos.n or 0 do
+    local info = infos[i]
+    local id = type(info) == "table" and not info.isHeader and info.questID
+    if id then
+      parts[#parts + 1] = tostring(id) .. "=" .. tostring(info.isComplete)
+      local ok, objs = false, nil
+      if QL and QL.GetQuestObjectives then ok, objs = pcall(QL.GetQuestObjectives, id) end
+      for _, o in ipairs(ok and type(objs) == "table" and objs or {}) do
+        if type(o) == "table" and o.type == "item" then
+          parts[#parts + 1] = format("%s/%s/%s/%s", tostring(o.text), tostring(o.numFulfilled), tostring(o.numRequired),
+            tostring(o.finished))
+        end
+      end
+    end
+  end
+  local s = table.concat(parts, ";")
+  if s ~= questS then questS, questN = s, questN + 1 end
+  return questN
+end
+-- what prof's advice reads of the gear goals (Gear:CraftGoalFor's goal), per goals table; nil prof: every craft goal
+local gearFp = setmetatable({}, { __mode = "k" })
+local function flat(t, deep)
+  local ks = {}
+  for k, v in pairs(t) do
+    if type(v) == "table" then if deep then ks[#ks + 1] = tostring(k) .. "{" .. flat(v) .. "}" end
+    else ks[#ks + 1] = tostring(k) .. "=" .. tostring(v) end
+  end
+  tsort(ks)
+  return table.concat(ks, ",")
+end
+local function gearMark(prof)
+  local Gr = DR.Gear
+  local g = Gr and (Gr.lastGoals or (type(Gr.cache) == "table" and Gr.cache.goals))
+  if type(g) ~= "table" then return "-" end
+  local t = gearFp[g]
+  if not t then t = {}; gearFp[g] = t end
+  local s = t[prof or 1]
+  if s == nil then
+    local parts = {}
+    for _, gl in ipairs(g) do
+      local c = type(gl) == "table" and gl.pick
+      if type(c) == "table" and c.how == "craft" and (prof == nil or c.prof == prof) then
+        local eq = type(gl.eq) == "table" and gl.eq.empty
+        parts[#parts + 1] = flat(c, true) .. "/" .. tostring(gl.label) .. "/" .. tostring(eq) .. "/" .. tostring(gl.gain)
+        if prof then break end
+      end
+    end
+    s = (table.concat(parts, ";"):gsub("[:|%.]", "_"))
+    t[prof or 1] = s
+  end
+  return s
+end
+-- the bag part of a memo key (prof's advice, nil: the keep index): the bag mark and the gear goal it reads. Fishing
+-- reads every pole in the bags (Fishing.lua): the bag counter
+function Craft.BagKey(prof)
+  if prof == "Fishing" then return "b" .. tostring(DR.Gen and DR.Gen.bag) end
+  return Craft.BagMark() .. "/" .. gearMark(prof)
 end
 
 local function myFaction()
@@ -207,8 +308,15 @@ do
     -- stale while a job makes its new value) is kept only until MEMO.cutGen moves: M.Begin() before the build, its
     -- value to M.Set; M.Served() where the fallback is served; M.EndCut() when the outer build or the job ends.
   MEMO.served, MEMO.cutGen = 0, 0
-  function M.Begin() return MEMO.served end
-  function M.Served() MEMO.served = MEMO.served + 1 end
+  local servedBy = setmetatable({}, { __mode = "k" }) -- #1023: per coroutine (another's serve is not this build's)
+  local MAIN = {}
+  local function thread() local co, main = coroutine.running(); return (co and not main) and co or MAIN end
+  function M.Begin() return servedBy[thread()] or 0 end
+  function M.Served()
+    MEMO.served = MEMO.served + 1
+    local co = thread()
+    servedBy[co] = (servedBy[co] or 0) + 1
+  end
   function M.EndCut() MEMO.cutGen = MEMO.cutGen + 1 end
   function M.Hit(m, key, pos)
     if not M.HitNow(m, key, pos) then return false end
@@ -236,10 +344,42 @@ do
   function M.Set(m, key, pos, name, snap)
     m.k, m.t = key, GetTime and GetTime() or 0
     m.used = m.t
-    m.cut = (snap ~= nil and snap ~= MEMO.served) and MEMO.cutGen or nil
+    m.cut = (snap ~= nil and snap ~= M.Begin()) and MEMO.cutGen or nil
     if pos then m.map, m.x, m.y = here() end
     if name then MEMO.builds[name] = (MEMO.builds[name] or 0) + 1 end
     return m
+  end
+  -- #1023: why m misses for key (the debug timings' "craft jobs: <why>"): the first input of names that moved, else the
+  -- limit that ended it; made only while the reasons are counted (Craft.JOBS.Counting), it makes strings
+  local function fields(s)
+    local t = {}
+    for f in tostring(s):gmatch("[^:|%.]+") do t[#t + 1] = f end
+    return t
+  end
+  function M.Why(m, key, pos, names)
+    if type(m) ~= "table" or m.k == nil then return "first" end
+    if m.k ~= key then
+      local a, b = fields(m.k), fields(key)
+      for i = 1, max(#a, #b) do
+        if a[i] ~= b[i] then return (names and names[i]) or ("input " .. i) end
+      end
+      return "key"
+    end
+    if m.cut and m.cut ~= MEMO.cutGen then return "cut" end
+    local now = GetTime and GetTime() or 0
+    local age = now - (m.t or -1e9)
+    if age >= MEMO.MAX then return "age" end
+    if now - (m.used or m.t) >= MEMO.SEC then return "idle" end
+    if pos and age >= MEMO.FLOOR then return "moved" end
+    return "other"
+  end
+  -- the names of Memo.Key's fields after the caller's own (Gen.Key's counters, then the step, Craft.gen and the gear's)
+  function M.Names(own, gens)
+    local t = {}
+    for _, n in ipairs(own) do t[#t + 1] = n end
+    for _, n in ipairs(gens) do t[#t + 1] = n end
+    for _, n in ipairs({ "route step", "craft counter", "equipment settled", "gear counter" }) do t[#t + 1] = n end
+    return t
   end
   function M.Same(a, b)
     if a == b then return true end
@@ -294,6 +434,8 @@ end
 do
   local J = { MS = 2, queue = {}, byKey = {}, landed = 0 }
   Craft.JOBS = J
+  local JobK = { SETTLE = 0.3 }
+  Craft.JobK = JobK
   local co_running, co_create, co_resume, co_status, co_yield = coroutine.running, coroutine.create, coroutine.resume,
     coroutine.status, coroutine.yield
   local function clockMs() return debugprofilestop and debugprofilestop() or nil end
@@ -346,17 +488,50 @@ do
     J.queued = true
     C_Timer.After(0, step)
   end
-  function J.Add(key, fn, args, onErr)
+  -- #1023: why each job starts (else its key): debug mode's "craft jobs: <why>" with its CPU and garbage; J.why in tests
+  function J.Counting()
+    if J.why then return true end
+    local P = DR.Perf
+    return P ~= nil and P.On() or false
+  end
+  local function started(why)
+    local w = J.why
+    if w then w[why] = (w[why] or 0) + 1 end
+  end
+  -- #1011: a settling job (the advice, the keep index) starts at once; a change while it runs is one more build after it,
+  -- at least SETTLE s after the last landed (a burst of bag updates is one build, a single change shows at once)
+  local landedAt = {}
+  function J.Add(key, fn, args, onErr, settles, why)
     local j = J.byKey[key]
     if j then
-      if j.co then j.again = args else j.args = args end
+      if j.co then
+        if not j.again then j.againWhy = why or key end
+        j.again = args
+      else j.args = args end
       return j
     end
-    j = { key = key, fn = fn, args = args, onErr = onErr }
+    j = { key = key, fn = fn, args = args, onErr = onErr, settles = settles, why = why or key }
+    started(j.why)
+    local l = settles and landedAt[key]
+    if l and (GetTime and GetTime() or 0) < l + JobK.SETTLE then j.due = l + JobK.SETTLE end
     J.byKey[key] = j
     J.queue[#J.queue + 1] = j
     J.Kick()
     return j
+  end
+  -- #1011: a job asked for now (the live plan waits for the keep index) runs at the next step
+  function J.Now(key) local j = J.byKey[key]; if j then j.due = nil end end
+  local wakeAt
+  -- #1023: a job that began ends before another begins (the keep index started while an advice job was half made read
+  -- the old advice: "craft re-entry")
+  local function due(now)
+    local soon
+    for i, j in ipairs(J.queue) do if j.co then return i end end
+    for i, j in ipairs(J.queue) do
+      if not j.due or now >= j.due then return i end
+      if not soon or j.due < soon then soon = j.due end
+    end
+    return nil, soon
   end
   local unpackT = table.unpack or unpack
   step = DR.Safe("craft jobs", function()
@@ -365,7 +540,16 @@ do
     if J.Held() then return end -- (the trade-skill window's close or the cast's end kicks them again)
     local t0 = clockMs()
     while #J.queue > 0 do
-      local j = J.queue[1]
+      local now = GetTime and GetTime() or 0
+      local qi, soon = due(now)
+      if not qi then
+        if not (wakeAt and wakeAt <= soon) then
+          wakeAt = soon
+          C_Timer.After(soon - now, function() wakeAt = nil; step() end)
+        end
+        return
+      end
+      local j = J.queue[qi]
       if not j.co then
         local a = j.args or {}
         j.co, j.scope = co_create(function() return j.fn(unpackT(a, 1, a.n or #a)) end), {}
@@ -375,7 +559,10 @@ do
       -- (Craft.scope, the route walk one build shares: the job's own across its slices, put back between them)
       local was = Craft.scope
       Craft.scope = j.scope
+      local counting = J.Counting()
+      local c0, g0 = counting and clockMs(), counting and collectgarbage("count")
       local ok, err = co_resume(j.co)
+      if c0 then j.ms, j.kb = (j.ms or 0) + ((clockMs() or c0) - c0), (j.kb or 0) + (collectgarbage("count") - g0) end
       j.scope = Craft.scope
       Craft.scope = was
       J.cur = nil
@@ -384,9 +571,16 @@ do
         if j.onErr then pcall(j.onErr, err, unpackT(j.args or {}, 1, (j.args or {}).n or #(j.args or {}))) end
       end
       if not ok or co_status(j.co) == "dead" then
-        table.remove(J.queue, 1)
+        table.remove(J.queue, qi)
+        if j.settles then landedAt[j.key] = now end
+        local P = DR.Perf
+        if j.ms and P and P.On() then P.Count("craft jobs: " .. tostring(j.why), j.ms, j.kb) end
+        j.ms, j.kb = nil, nil
         if j.again then
+          j.why, j.againWhy = j.againWhy or j.key, nil
+          started(j.why)
           j.co, j.args, j.again, j.cdepth = nil, j.again, nil, nil
+          j.due = j.settles and now + JobK.SETTLE or nil
           J.queue[#J.queue + 1] = j
         else
           J.byKey[j.key] = nil
@@ -405,6 +599,12 @@ do
   function J.Step() step() end
 end
 local PCallJ, Pause = Craft.PCall, Craft.Pause
+-- a profession's `ahead` from Nav:TrainerStops(): its stop, false (none on the route) or nil (no route) (#1011: never nil
+-- for false, which made a second advice per profession)
+function Craft.AheadFor(stops, name)
+  if type(stops) ~= "table" then return nil end
+  return stops[name] or false
+end
 local adviseRank, aheadKey -- (unused here: Advice.lua declares and sets its own)
 
 -- #153: the locals the later parts use (Craft._)

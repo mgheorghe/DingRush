@@ -131,10 +131,23 @@ end
 -- A new session on every login and /reload; ingest.py joins sessions less than two minutes apart.
 DR:On("PLAYER_LOGIN", function()
   initSaved()
-  local ok, err = pcall(DR.RotateSessions, DR)
+  local step = DR.Perf.Step -- #1012: each step timed in debug mode
+  local ok, err = pcall(step, "RotateSessions", DR.RotateSessions, DR)
   if not ok then DR:Error("rotate sessions", err) end
-  ok, err = pcall(DR.RotateExport, DR)
+  if DR.ExportStore then -- #1026: to DingRush_Export, before any drop
+    ok, err = pcall(step, "MoveExport", DR.ExportStore.Migrate)
+    if not ok then DR:Error("move export", err) end
+  end
+  ok, err = pcall(step, "RotateExport", DR.RotateExport, DR)
   if not ok then DR:Error("rotate export", err) end
+  if DR.UploadAck then -- #1026: what the website holds leaves the file
+    ok, err = pcall(step, "UploadAck", DR.UploadAck.Login)
+    if not ok then DR:Error("upload ack", err) end
+  end
+  if DR.Recs then -- #1026: closed sessions to text blocks
+    ok, err = pcall(step, "PackSessions", DR.Recs.Login)
+    if not ok then DR:Error("pack sessions", err) end
+  end
   DR.CapList(DingRushLog.asks, DR.MAX_ASKS)
   DR.CapKeyed(DingRushLog.errors, DR.MAX_ERRORS, "last")
   DR.CapKeyed(DingRushLog.blocks, DR.MAX_BLOCKS, "t")
@@ -155,12 +168,12 @@ DR:On("PLAYER_LOGIN", function()
   }
   DingRushLog.sessions[#DingRushLog.sessions + 1] = session
   DR.session = session
-  if DR.OnSessionStart then DR:OnSessionStart() end
+  if DR.OnSessionStart then step("OnSessionStart", DR.OnSessionStart, DR) end
 end)
 
 local function countRecs()
   local n = 0
-  for _, s in ipairs(DingRushLog.sessions) do n = n + #s.recs end
+  for _, s in ipairs(DingRushLog.sessions) do n = n + DR.Recs.Count(s) end
   return n
 end
 
@@ -169,7 +182,7 @@ DR.commands = commands
 
 commands.status = function()
   say(format("v%s  sessions: %d  records: %d  this session: %d",
-    DR.version, #DingRushLog.sessions, countRecs(), DR.session and #DR.session.recs or 0))
+    DR.version, #DingRushLog.sessions, countRecs(), DR.Recs.Count(DR.session)))
   if (DingRushLog.rotated or 0) > 0 then
     say(format("%d ingested session%s dropped from the log so far", DingRushLog.rotated,
       DingRushLog.rotated == 1 and "" or "s"))
@@ -181,11 +194,15 @@ commands.status = function()
     say("export scope: " .. tostring(ex.scope or "mine"))
   elseif DingRushLog.exportInfo then
     local i = DingRushLog.exportInfo
-    say(format("export: ingested by the planner and dropped from this file (levels %s-%s, %s quests, made %s)",
+    local where = i.at and ("kept in the " .. tostring(i.at) .. " addon, loaded only by /dr export")
+      or "ingested by the planner and dropped from this file" -- #1026: the summary alone, nothing loaded
+    say(format("export: %s (levels %s-%s, %s quests, made %s)", where,
       tostring(i.min or "?"), tostring(i.max or "?"), tostring(i.quests or "?"), date("%Y-%m-%d %H:%M", tonumber(i.made) or 0)))
   else
     say("no quest export yet: /dr export")
   end
+  local up = DR.UploadNote and DR.UploadNote.Line(DR.UploadNote.Now()) -- #1026: what reached the website
+  if up then say(up) end
   say("Data reaches disk on /reload or logout.")
 end
 
@@ -197,18 +214,22 @@ commands.perf = function(rest)
     return
   end
   if tostring(rest or ""):lower():find("reset", 1, true) then
-    if type(DingRushLog) == "table" then DingRushLog.perf = nil end
+    if type(DingRushLog) == "table" then DingRushLog.perf, DingRushLog.roadsJob, DingRushLog.perfLogin, DingRushLog.perfWhy = nil, nil, nil, nil end
     say("perf: cleared")
     return
   end
   local lines = DR.Perf.Lines()
-  if #lines == 0 then
+  if #lines == 0 and #DR.Perf.LoginLines() == 0 and #DR.Perf.WhyLines() == 0 then
     say(DR.Perf.On() and "perf: nothing timed yet" or "perf: timing is on in debug mode only (/dr debug)")
     return
   end
   -- #180: the 20 slowest; /dr perf all says every one
   local all = tostring(rest or ""):lower():find("all", 1, true)
   for k = 1, all and #lines or math.min(20, #lines) do say("perf: " .. lines[k]) end
+  local RJ = DR.Roads and DR.Roads.JOB -- (#1008: the roads job's counts)
+  for _, line in ipairs(RJ and RJ.Lines and RJ.Lines() or {}) do say("perf: " .. line) end
+  for _, line in ipairs(DR.Perf.LoginLines()) do say("perf: " .. line) end -- #1012: the login's steps, all
+  if all then for _, line in ipairs(DR.Perf.WhyLines()) do say("perf: " .. line) end end -- #1079: counts by reason
 end
 
 commands.debug = function()
@@ -242,7 +263,12 @@ DR.COMMAND_HELP = {
   leave = "- put the current quest off, come back later", why = "- what NOW and NEXT are worth, the last decisions",
   plan = "[n | tail [n] | status | stays | log [n] | values | set <name> <value> | perf | dungeon [set <NAME> <value>]] - the "
     .. "plan: its stays, or stay n's quests, grinds and hand-ins, the tail table of the next n stays, its status, decisions, "
-    .. "values, the Atlas's costs in this client, the dungeon offer and its values",
+    .. "values, the Atlas's costs in this client, the dungeon offer and its values"
+    .. "; paste | saved | run <n> | rename <n> <name> | delete <n> | export | stop: plan codes (#857), a whole custom plan "
+    .. "pasted in a window and run in its order",
+  plans = "[all | select <n> | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | open] - every plan "
+    .. "you can choose, by number or name: your planned route with and without dungeon runs, a part of it between two levels, "
+    .. "the dungeons, your own plan codes; open: the Plans page",
   rebuild = "- make the plan again (keeps its log and your pins)",
   dungeon = "[name | off | runs | next | newrun] - dungeons for your level; start a dungeon's guide",
   ["dungeon!"] = "<name> - that dungeon alone", class = "[<class> | off] - class mode: every class quest, by chain, with your state", role = "[auto | tank | healer | dps | tank+healer] - the role you group as",
@@ -252,6 +278,7 @@ DR.COMMAND_HELP = {
   gather = "[where | soft|nudge|sound|track on | off] - where to gather here, gathering helpers and status",
   profession = "mining|herbalism [<node>] | skinning [<leather>] | off - profession mode: node to node (or beast to beast) for the most skill (or that node/leather and up)",
   radar = "[on | off | add <name> | remove <name>] - the named-mob radar", skin = "[on | off] - skinning marks",
+  uploadnote = "[on | off] - the chat line to upload your play",
   bank = "[show | <name> | me] - the bank alt of this realm", market = "- the AH: what sells, the set pieces to buy, the mail that waits", account = "[send | take | helper] - your other characters as last seen, the helper's list", map = "[on | off] - the route on the world map",
   setup = "[back] - what a fresh character still needs", overrides = "[clear] - what you told the router",
   replan = "[clear | blocks] - plan again from here, forget blocked quests", alt = "- the other hub you can choose",

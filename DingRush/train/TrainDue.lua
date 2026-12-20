@@ -318,7 +318,7 @@ local function skillNames()
 end
 -- A weapon master's window: each weapon skill's fee (every skill listed, learned or not) -> DingRushDB.weaponFees
 -- [skill] = copper (account-wide), .weaponFeeAny (the newest), and one "tc" record per skill and fee:
--- ("weapon", skill, cost, npc), which tools/budget.py reads.
+-- ("weapon", skill, cost, npc), which tools/budget_costs.py reads.
 function Train.ReadWeaponWindow(npc)
   local names = skillNames()
   local total = num(call(GetNumTrainerServices)) or 0

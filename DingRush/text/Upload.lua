@@ -20,6 +20,8 @@ Up.K = {
   EVERY = 300,            -- seconds between rewrites of the field while the log grows (what a disconnect writes)
   WAIT = 2,               -- seconds between looks while a fight pauses the scrub
   LOGOUT_MAX = 10000,     -- records the logout scrubs at most (about 0.1 s here); past it the field stays as it was
+  MAX = 60000,            -- records the field holds: the newest whole sessions until past it (#1026; the rest waits
+                          -- for the ack to free these, so a big backlog never builds a big field at once)
 }
 local K = Up.K
 
@@ -31,15 +33,34 @@ local function sessionsOf(log)
   return type(log) == "table" and type(log.sessions) == "table" and log.sessions or {}
 end
 
+local R = DR.Recs
+
 local function startOf(s)
-  return type(s) == "table" and type(s.recs) == "table" and tonumber(s.start) or nil
+  return R.Has(s) and tonumber(s.start) or nil
+end
+
+-- The part of log the field takes (#1026): the newest sessions while under K.MAX records (the one crossing it whole),
+-- with log.done and `outside`, the records left out.
+function Up.View(log)
+  local list, n, first = sessionsOf(log), 0, nil
+  for i = #list, 1, -1 do
+    if n >= K.MAX then break end
+    first, n = i, n + R.Count(list[i])
+  end
+  local view, outside = { done = type(log) == "table" and log.done or nil }, 0
+  view.sessions = {}
+  for i = 1, #list do
+    if first and i >= first then view.sessions[#view.sessions + 1] = list[i] else outside = outside + R.Count(list[i]) end
+  end
+  view.outside = outside
+  return view
 end
 
 -- The log's shape: its records and its newest session.
 local function sig(log)
   local n, list = 0, sessionsOf(log)
   for _, s in ipairs(list) do
-    if startOf(s) then n = n + #s.recs end
+    if startOf(s) then n = n + R.Count(s) end
   end
   local last = list[#list]
   return n .. ":" .. #list .. ":" .. tostring(type(last) == "table" and last.start)
@@ -58,7 +79,7 @@ function Up.Cache(names)
   return c
 end
 
--- The cache follows the log: sessions gone (the #185 cap) are dropped, and the newest session's lines from its first
+-- The cache follows the log: sessions gone (freed, the budget) are dropped, and the newest session's lines from its first
 -- record changed in place (a hearth cast completes its record 1 s on) are made again.
 local function sync(c, log)
   local list, keep = sessionsOf(log), {}
@@ -68,7 +89,7 @@ local function sync(c, log)
       local e = c.by[start]
       if not e or e.s ~= s then e = { s = s, lines = {}, raw = {} } end
       keep[start] = e
-      if i == #list then
+      if i == #list and type(s.recs) == "table" then -- a packed session never changes
         local lines, raw, recs = e.lines, e.raw, s.recs
         for r = 1, #lines do
           if raw[r] ~= recs[r] then
@@ -89,14 +110,14 @@ function Up.Behind(c, log)
   for _, s in ipairs(sessionsOf(log)) do
     local start = startOf(s)
     local e = start and c.by[start]
-    if start then n = n + #s.recs - (e and e.s == s and #e.lines or 0) end
+    if start then n = n + R.Count(s) - (e and e.s == s and #e.lines or 0) end
   end
   return n
 end
 
 -- Lines from a on of e, from their scrubbed text (one line a record).
 local function add(e, text, a)
-  local lines, raw, recs, i, pos = e.lines, e.raw, e.s.recs, a, 1
+  local lines, raw, recs, i, pos = e.lines, e.raw, type(e.s.recs) == "table" and e.s.recs or {}, a, 1
   while true do
     local j = find(text, "\n", pos, true)
     local line = sub(text, pos, j and j - 1 or -1)
@@ -113,7 +134,7 @@ function Up.Feed(c, log, budget)
   for _, s in ipairs(sessionsOf(log)) do
     local e = c.by[startOf(s) or false]
     if e then
-      local a, n = #e.lines + 1, #s.recs
+      local a, n = #e.lines + 1, R.Count(s)
       while a <= n and done < budget do
         local b = min(n, a + budget - done - 1)
         add(e, Text.ScrubRecs(s, a, b, c.names), a)
@@ -145,7 +166,7 @@ function Up.Assemble(c, log, info)
         recs = Json.Raw('"' .. concat(c.by[p.start].lines, "\\n", p.from, p.to) .. '"') }
       nrec, newMarks[p.start] = nrec + n, p.to
     end
-    local pay = Text.PayloadOf(log, base, opts, sessions, waiting - nrec)
+    local pay = Text.PayloadOf(log, base, opts, sessions, waiting - nrec + (log.outside or 0))
     pay.settings, pay.done = settings, done
     parts[#parts + 1] = Json.Encode(pay)
     records, marks = records + nrec, newMarks
@@ -157,14 +178,15 @@ end
 function Up.Build(log, info, names)
   Up.cache = nil
   local c = Up.Cache(names or Text.OwnNames())
-  sync(c, log)
-  Up.Feed(c, log, math.huge)
-  return Up.Assemble(c, log, info or Text.GameInfo())
+  local view = Up.View(log)
+  sync(c, view)
+  Up.Feed(c, view, math.huge)
+  return Up.Assemble(c, view, info or Text.GameInfo())
 end
 
 -- DingRushLog.upload written from the cache, now.
 local function write(c)
-  DingRushLog.upload = Up.Assemble(c, DingRushLog, Text.GameInfo())
+  DingRushLog.upload = Up.Assemble(c, Up.View(DingRushLog), Text.GameInfo())
   Up.built, Up.builtSig = time(), sig(DingRushLog)
   return DingRushLog.upload
 end
@@ -182,8 +204,9 @@ end
 -- A slice of job scrubbed; true once none is left.
 local function scrubSlice(job)
   if job.log ~= DingRushLog then error("the log changed") end
-  sync(job.c, job.log)
-  return Up.Feed(job.c, job.log, K.SLICE) < K.SLICE
+  local view = Up.View(job.log)
+  sync(job.c, view)
+  return Up.Feed(job.c, view, K.SLICE) < K.SLICE
 end
 
 -- One frame of a job: a slice scrubbed; once none is left, the field written when the job asks for it.
@@ -224,9 +247,9 @@ local function tick(force)
   if Up.job or type(DingRushLog) ~= "table" or inCombat() then return end
   local last = Up.built or (type(DingRushLog.upload) == "table" and tonumber(DingRushLog.upload.made)) or 0
   local due = sig(DingRushLog) ~= Up.builtSig and (force or time() - last >= K.EVERY)
-  local c = Up.Cache(Text.OwnNames())
-  sync(c, DingRushLog)
-  if due or Up.Behind(c, DingRushLog) > 0 then Up.Start({ write = due }) end
+  local c, view = Up.Cache(Text.OwnNames()), Up.View(DingRushLog)
+  sync(c, view)
+  if due or Up.Behind(c, view) > 0 then Up.Start({ write = due }) end
 end
 Up.Tick = tick
 
@@ -235,10 +258,10 @@ Up.Tick = tick
 function Up.Logout()
   if not K.ON or type(DingRushLog) ~= "table" then return end
   Up.job = nil
-  local c = Up.Cache(Text.OwnNames())
-  sync(c, DingRushLog)
-  if Up.Behind(c, DingRushLog) > K.LOGOUT_MAX then return end
-  Up.Feed(c, DingRushLog, K.LOGOUT_MAX)
+  local c, view = Up.Cache(Text.OwnNames()), Up.View(DingRushLog)
+  sync(c, view)
+  if Up.Behind(c, view) > K.LOGOUT_MAX then return end
+  Up.Feed(c, view, K.LOGOUT_MAX)
   write(c)
 end
 

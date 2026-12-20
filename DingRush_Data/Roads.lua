@@ -2,8 +2,8 @@
 -- Source: the recorded walks, the city paths and friendly NPC patrols (your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it). Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "roads", made = 1797423536, source = "the recorded walks, the city paths and friendly NPC patrols (your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it)" }, {
-  v = 1, made = "2026-12-16",
+DR.Data:Register({ kind = "roads", made = 1797669291, source = "the recorded walks, the city paths and friendly NPC patrols (your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it)" }, {
+  v = 1, made = "2026-12-19",
   -- bridges 529, city edges 782, gateway portals 14, patrol edges 10202, pieces 64, recorded edges 70447, recorded trails 5230, same-place portals 56, zone-change portals 149
   bounds = {
     [1411] = { -1962.5, 1808.3, -7250.0, -1716.7, 1 },

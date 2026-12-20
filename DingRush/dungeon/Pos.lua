@@ -1,15 +1,17 @@
 -- Dungeon position (#847): where you are inside an instance (no client coordinates there), from the entrance you came
 -- in by, nameplates and target matched to the creature spawns (SpawnData.lua), your kills and dead reckoning.
--- D.MapPos() -> wx, wy (world yards, x north, y west), radius in yards, source; nil without an estimate.
+-- D.MapPos() -> wx, wy (world yards, x north, y west), radius in yards, source, height; nil without an estimate.
 local _, DR = ...
 local D = DR.Dungeon
 
 local sqrt, cos, sin, floor, max, min, huge = math.sqrt, math.cos, math.sin, math.floor, math.max, math.min, math.huge
-local type, pairs, ipairs, pcall, tonumber, tostring = type, pairs, ipairs, pcall, tonumber, tostring
+local type, pairs, ipairs, pcall, tonumber, tostring, select = type, pairs, ipairs, pcall, tonumber, tostring, select
 
 local Pos = { K = { NP_YD = 20, NEAR_YD = 10, FOLLOW_YD = 28, KILL_MELEE_YD = 8, KILL_RANGED_YD = 36, KILL_SEC = 3,
   WANDER_YD = 6, STEP_YD = 2, MAX_CAND = 200, RUN_YDS = 7, DRIFT = 0.15, TICK = 0.5, LEARN_YD = 50, ZONE_PAD = 20,
-  ZONE_MIN = 3, DT_MAX = 2, PROBES = 3, PROBE_SEC = 5, SEED_YD = 10, RESTORE_SEC = 300, OUT_SEC = 600, AREA_YD = 60 } } -- docs: TunablesRegC.lua
+  ZONE_MIN = 3, DT_MAX = 2, PROBES = 3, PROBE_SEC = 5, SEED_YD = 10, RESTORE_SEC = 300, OUT_SEC = 600, BOSS_YD = 25,
+  PULL_YD = 30, YOU_YD = 8, ROUTE_DRIFT = 0.15, ROUTE_MAX = 100, DOOR_YD = 8,
+  DOOR_SEC = 15 } } -- docs: TunablesRegC.lua
 D.Pos = Pos
 local K = Pos.K
 
@@ -24,6 +26,22 @@ local function nearest(pts, x, y)
   end
   return bx, by, bd, bi
 end
+
+-- The walk node nearest x, y (#1004: z given, nearest in 3D so stacked floors keep apart): index, its height.
+local function walkNode(map, x, y, z)
+  local g = DR.DungeonWalk and DR.DungeonWalk[map]
+  local n, gz = g and g.n, g and g.z
+  if not (n and x and y) then return nil end
+  local best, bd = nil, huge
+  for i = 1, #n / 2 do
+    local dx, dy = n[2 * i - 1] - x, n[2 * i] - y
+    local d = dx * dx + dy * dy
+    if z and gz and gz[i] then d = d + 4 * (gz[i] - z) ^ 2 end
+    if d < bd then best, bd = i, d end
+  end
+  return best, best and gz and gz[best]
+end
+Pos.WalkNode = walkNode
 
 local function inBox(b, x, y, pad)
   return x >= b[1] - pad and x <= b[3] + pad and y >= b[2] - pad and y <= b[4] + pad
@@ -102,23 +120,75 @@ function Pos.Merge(prior, fix)
     r = min(prior.r, fix.r), n = fix.n, ties = fix.ties }
 end
 
--- Pos.Reckon(st, dt, facing, speed): moves the estimate along facing (radians counter-clockwise from north) and
--- grows its radius; with no facing only the radius grows (speed nil: unknown, the run speed).
-function Pos.Reckon(st, dt, facing, speed)
+-- Pos.Reckon(st, dt, facing, speed, cap): moves the estimate along facing (radians counter-clockwise from north) and
+-- grows its radius; with no facing only the radius grows, up to cap (#866: the sub-zone's area) when given.
+function Pos.Reckon(st, dt, facing, speed, cap)
   if not st or not dt or dt <= 0 or not speed or speed <= 0 then return st end
   dt = min(dt, K.DT_MAX)
   if facing then
     st.x, st.y = st.x + cos(facing) * speed * dt, st.y + sin(facing) * speed * dt
     st.r = st.r + speed * dt * K.DRIFT
-    st.src = "reckon"
-  else
-    st.r = st.r + speed * dt
+    st.src, st.z = "reckon", nil
+  elseif not cap or st.r < cap then
+    st.r = cap and min(cap, st.r + speed * dt) or st.r + speed * dt
   end
   return st
 end
 
+-- The point d yards along route f (pts x1, y1, x2, y2, ...; z one height per point or nil): x, y, z; the end past it.
+local function along(f, d)
+  local pts, zs = f.pts, f.z
+  for i = 1, #pts - 3, 2 do
+    local l = dist(pts[i], pts[i + 1], pts[i + 2], pts[i + 3])
+    if d <= l then
+      local t, k = l > 0 and d / l or 0, (i + 1) / 2
+      local za, zb = zs[k], zs[k + 1]
+      return pts[i] + (pts[i + 2] - pts[i]) * t, pts[i + 1] + (pts[i + 3] - pts[i + 1]) * t,
+        za and zb and (za + (zb - za) * t) or za or zb
+    end
+    d = d - l
+  end
+  return pts[#pts - 1], pts[#pts], zs[#pts / 2]
+end
+
+-- Pos.Follow(map, e, st, dt, speed, cap) -> true when it moved st (#880): no facing but moving, the estimate walks the
+-- route to the next boss (the map's "next" leg) by the distance run, stops at its end and carries the height (#1004);
+-- the radius grows ROUTE_DRIFT per yard up to cap. A fix is a new st, so the next tick starts a new leg from it.
+function Pos.Follow(map, e, st, dt, speed, cap)
+  if not (st and dt and dt > 0 and speed and speed > 0) or st.r > K.ROUTE_MAX or st.src == "area" then return false end
+  local f = st.follow
+  if f == false then return false end -- no route from this estimate
+  if not f then
+    local nb = D.NextBoss and D:NextBoss(e)
+    local g = DR.DungeonWalk and DR.DungeonWalk[map]
+    local to = nb and nb.npc and g and g.b and g.b[nb.npc]
+    local here = to and walkNode(map, st.x, st.y, st.z)
+    local path = here and D.WalkPath and D.WalkPath(map, to, here) -- the boss's cached tree; reversed below
+    if not path then st.follow = false; return false end
+    local gz = g.z or {}
+    local pts, zs, len = { st.x, st.y }, { st.z or gz[here] }, 0
+    for i = #path, 1, -1 do
+      local k = path[i]
+      pts[#pts + 1], pts[#pts + 2], zs[#zs + 1] = g.n[2 * k - 1], g.n[2 * k], gz[k]
+      len = len + dist(pts[#pts - 3], pts[#pts - 2], pts[#pts - 1], pts[#pts])
+    end
+    f = { pts = pts, z = zs, at = 0, len = len, who = nb.name }
+    st.follow = f
+  end
+  if f.at >= f.len then -- at the boss: off the route, plain reckoning
+    if st.src == "route" then st.src, st.who = "reckon", nil end
+    return false
+  end
+  local d = min(speed * min(dt, K.DT_MAX), f.len - f.at)
+  f.at = f.at + d
+  st.x, st.y, st.z = along(f, f.at)
+  st.src, st.who = "route", f.who
+  st.r = max(st.r, min(st.r + d * K.ROUTE_DRIFT, cap or huge))
+  return true
+end
+
 ---------------------------------------------------------------------------------------------------- runtime
-local state = { st = nil, map = nil, kills = {}, hits = {}, t = nil }
+local state = { st = nil, map = nil, kills = {}, hits = {}, t = nil, zone = nil, down = nil, downKey = nil, pull = nil }
 Pos.state = state
 
 local function plain(fn, ...)
@@ -158,25 +228,60 @@ local function npRange()
   return (v and v > 0) and v or K.NP_YD
 end
 
+-- #866: the spawns of the creatures named name in map (SpawnData.lua's names; a hidden GUID still shows a name) and
+-- the first of their npcs; nil for an unknown name.
+local namePts = {}
+function Pos.NamePts(map, name)
+  local names, sp = DR.DungeonSpawnNames and DR.DungeonSpawnNames[map], DR.DungeonSpawns and DR.DungeonSpawns[map]
+  local ids = names and sp and type(name) == "string" and names[name]
+  if not ids then return nil end
+  if type(ids) ~= "table" then return sp[ids], ids end
+  local key = map .. ":" .. name
+  local pts = namePts[key]
+  if not pts then
+    pts = {}
+    for _, id in ipairs(ids) do
+      for _, v in ipairs(sp[id] or {}) do pts[#pts + 1] = v end
+    end
+    namePts[key] = pts
+  end
+  return pts, ids[1]
+end
+
 -- The observations now: the nameplates, the target's range band and the kills waiting; and how many are kills.
-function Pos.Observe(spawns, sv)
+-- #866: a plate or target with no readable GUID is matched by its name (map given); Pos.blind = hostile plates in view
+-- and none readable (true), one readable (false), nil before the first.
+function Pos.Observe(spawns, sv, map)
   local obs, rng, nk = {}, npRange(), 0
+  local seen, read = 0, 0
   for _, p in ipairs(DR.Plates and DR.Plates() or {}) do
     local npc, uid = guidParts(p.guid)
-    if npc and not p.player and spawns[npc] then
-      local o = { npc = npc, r = rng, uid = uid }
-      local at = sv and sv.uids[uid]
+    local pts
+    if not npc and not p.guid and map then pts, npc = Pos.NamePts(map, p.name) end
+    if p.hostile and not p.player then
+      seen = seen + 1
+      if p.guid or p.name then read = read + 1 end
+    end
+    if npc and not p.player and (pts or spawns[npc]) then
+      local o = { npc = npc, r = rng, uid = uid, pts = pts }
+      local at = uid and sv and sv.uids[uid]
       if at and at.npc == npc then o.pts = { at.x, at.y } end
       obs[#obs + 1] = o
     end
   end
-  local npc = guidParts(plain(UnitGUID, "target"))
+  if seen > 0 then Pos.blind = read == 0 end
+  local tguid = plain(UnitGUID, "target")
+  local npc = guidParts(tguid)
+  local tpts
+  if not npc and not tguid and map and not plain(UnitIsPlayer, "target") then
+    tpts, npc = Pos.NamePts(map, plain(UnitName, "target"))
+  end
   -- CheckInteractDistance is protected in combat on Forever: a call there raises ADDON_ACTION_BLOCKED, pcall or not
   local combat = (InCombatLockdown and InCombatLockdown()) or plain(UnitAffectingCombat, "player")
-  if npc and spawns[npc] and not combat then
+  if npc and (tpts or spawns[npc]) and not combat then
     local r = plain(CheckInteractDistance, "target", 3) and K.NEAR_YD
       or (plain(CheckInteractDistance, "target", 4) and K.FOLLOW_YD) or nil
-    if r then obs[#obs + 1] = { npc = npc, r = r } end
+    if r then obs[#obs + 1] = { npc = npc, r = r, pts = tpts } end
   end
   for i = #state.kills, 1, -1 do
     local k = state.kills[i]
@@ -237,12 +342,18 @@ local function seed(map, spawns, sv, epoch)
   local out, last = Pos.lastOut, sv and sv.last
   if out and epoch - (out.t or 0) > K.OUT_SEC then out = nil end
   if not out and last and last.x and epoch - (last.t or 0) <= K.RESTORE_SEC then
-    return { x = last.x, y = last.y, r = last.r, src = "restored" }
+    return { x = last.x, y = last.y, z = last.z, r = last.r, src = "restored" }
   end
   local x, y = Pos.Entry(DR.DungeonEntries and DR.DungeonEntries[map], spawns, out)
   Pos.lastOut = nil
-  if x then return { x = x, y = y, r = K.SEED_YD, src = "entry" } end
-  return nil
+  if not x then return nil end
+  local g, z, bd = DR.DungeonWalk and DR.DungeonWalk[map], nil, huge -- #1004: the height of its entrance node
+  for _, k in ipairs(g and g.z and g.en or {}) do
+    local d = dist(g.n[2 * k - 1] or 0, g.n[2 * k] or 0, x, y)
+    if d < bd then z, bd = g.z[k], d end
+  end
+  if not z then z = select(2, walkNode(map, x, y)) end
+  return { x = x, y = y, z = z, r = K.SEED_YD, src = "entry" }
 end
 
 -- D.MapAreaBoxes(map, zone) -> {x0, y0, x1, y1, ...} the WMO group boxes the sub-zone names (AreaData.lua), or nil.
@@ -259,17 +370,49 @@ function Pos.InBoxes(b, x, y)
   return false
 end
 
--- An estimate pinned into boxes: the walk node (#849) inside them nearest prev (else their middle), else the middle of
--- the box nearest it; r = half the area's diagonal, at most AREA_YD.
-function Pos.AreaPin(map, boxes, prev)
+-- How far x, y lies from the nearest of the boxes (0 inside one).
+local function boxDist(b, x, y)
+  local bd = huge
+  for i = 1, #b - 3, 4 do
+    local dx, dy = max(b[i] - x, 0, x - b[i + 2]), max(b[i + 1] - y, 0, y - b[i + 3])
+    bd = min(bd, sqrt(dx * dx + dy * dy))
+  end
+  return bd
+end
+
+-- Pos.AreaR(boxes) -> the radius that covers them (half the area's diagonal; #866: never a tighter claim), bounds.
+function Pos.AreaR(boxes)
   local x0, y0, x1, y1 = huge, huge, -huge, -huge
   for i = 1, #boxes - 3, 4 do
     x0, y0 = min(x0, boxes[i]), min(y0, boxes[i + 1])
     x1, y1 = max(x1, boxes[i + 2]), max(y1, boxes[i + 3])
   end
   if x0 == huge then return nil end
-  local tx, ty = (x0 + x1) / 2, (y0 + y1) / 2
-  if prev and prev.x then tx, ty = prev.x, prev.y end
+  return dist(x0, y0, x1, y1) / 2, x0, y0, x1, y1
+end
+
+-- Pos.MapR(map) -> the radius that covers the whole dungeon (all its sub-zones' rooms), nil without AreaData.
+local mapR = {}
+function Pos.MapR(map)
+  if mapR[map] == nil then
+    local all = {}
+    for _, b in pairs(DR.DungeonAreas and DR.DungeonAreas[map] or {}) do
+      for i = 1, #b do all[#all + 1] = b[i] end
+    end
+    mapR[map] = #all >= 4 and Pos.AreaR(all) or false
+  end
+  return mapR[map] or nil
+end
+
+-- An estimate pinned into boxes: the walk node (#849) inside them nearest prev when prev is narrower than the area, else
+-- nearest their middle (r grown by its offset, so the circle covers the rooms); no node: the box middle nearest.
+function Pos.AreaPin(map, boxes, prev)
+  local r, x0, y0, x1, y1 = Pos.AreaR(boxes)
+  if not r then return nil end
+  local mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+  local near = prev and prev.x and prev.r and prev.r < r
+  local tx, ty = mx, my
+  if near then tx, ty = prev.x, prev.y end
   local g = DR.DungeonWalk and DR.DungeonWalk[map]
   local bx, by, bd
   local n = g and g.n or {}
@@ -286,7 +429,67 @@ function Pos.AreaPin(map, boxes, prev)
       if not bd or d < bd then bx, by, bd = cx, cy, d end
     end
   end
-  return { x = bx, y = by, r = min(K.AREA_YD, dist(x0, y0, x1, y1) / 2), src = "area" }
+  if not near then r = r + dist(bx, by, mx, my) end
+  return { x = bx, y = by, r = r, src = "area" }
+end
+
+local function bossName(e, npc)
+  for _, b in ipairs(type(e.bosses) == "table" and e.bosses or {}) do if b.npc == npc then return b.name end end
+  return nil
+end
+
+-- #880: ENCOUNTER_START (state.pull) -> a fix at that boss's spawn nearest the estimate, before the kill.
+-- #1004: the height of a boss's spot px, py: its walk node when that is the spot, else the walk node nearest it.
+local function bossZ(map, npc, px, py)
+  local g = DR.DungeonWalk and DR.DungeonWalk[map]
+  local k = g and g.z and g.b and g.b[npc]
+  if k and g.n[2 * k] and dist(g.n[2 * k - 1], g.n[2 * k], px, py) <= K.NEAR_YD then return g.z[k] end
+  return select(2, walkNode(map, px, py))
+end
+
+local function pullFix(e, spawns)
+  local p = state.pull
+  state.pull = nil
+  if not p or not D.BossByEncounter then return nil end
+  local enc = tonumber(p.enc)
+  local b = D.BossByEncounter(e, enc, p.name)
+  for _, x in ipairs((not (b and b.npc) and D.Siblings) and D.Siblings(e) or {}) do -- another wing of this instance
+    if not (b and b.npc) then b = D.BossByEncounter(x, enc, p.name) end
+  end
+  local pts = b and b.npc and spawns[b.npc]
+  if not (pts and #pts >= 2) then return nil end
+  local px, py = pts[1], pts[2]
+  if state.st then px, py = nearest(pts, state.st.x, state.st.y) end
+  return { x = px, y = py, z = bossZ(tonumber(e.instance), b.npc, px, py), r = K.PULL_YD, src = "pull", who = b.name }
+end
+
+-- #866: a boss newly in the run's kills (D.RunKilled) -> a fix at its spawn nearest the estimate; the kills already
+-- there on entry or a dungeon change are the baseline, not fixes.
+local function bossFix(e, spawns)
+  local killed = D.RunKilled and D.RunKilled(e)
+  if type(killed) ~= "table" then return nil end
+  local down, fix = state.down, nil
+  if not down or state.downKey ~= e.key then
+    down = {}
+    for npc in pairs(killed) do down[npc] = true end
+    state.down, state.downKey = down, e.key
+    return nil
+  end
+  for npc in pairs(down) do if not killed[npc] then down[npc] = nil end end -- a new run
+  for npc in pairs(killed) do
+    if not down[npc] then
+      down[npc] = true
+      local pts = spawns[tonumber(npc) or npc]
+      if pts and #pts >= 2 then
+        local px, py = pts[1], pts[2]
+        if state.st then px, py = nearest(pts, state.st.x, state.st.y) end
+        local id = tonumber(npc) or npc
+        fix = { x = px, y = py, z = bossZ(tonumber(e.instance), id, px, py), r = K.BOSS_YD, src = "kill",
+          who = bossName(e, id) }
+      end
+    end
+  end
+  return fix
 end
 
 -- One step: dead reckoning since the last, then a fix from what is in view. now in seconds.
@@ -317,6 +520,7 @@ function Pos.Tick(now)
   local epoch = (time and time()) or 0
   if state.map ~= map then
     state.st, state.map, state.hits = seed(map, spawns, sv, epoch), map, {}
+    state.zone, state.down, state.room, Pos.blind = nil, nil, nil, nil
     if state.st then Pos.Count(sv, "seed") end
   end
   local dt = state.t and now and (now - state.t) or 0
@@ -324,11 +528,17 @@ function Pos.Tick(now)
   local facing = plain(GetPlayerFacing)
   facing = type(facing) == "number" and facing or nil
   Pos.facing = facing ~= nil
-  if state.st then Pos.Reckon(state.st, dt, facing, DR.Speed and DR.Speed()) end
   local zone = D.SubZone and D.SubZone() or ""
+  local boxes = D.MapAreaBoxes(map, zone)
+  local areaR = boxes and Pos.AreaR(boxes)
+  if not areaR then boxes = nil end
+  local speed, cap = DR.Speed and DR.Speed(), areaR or Pos.MapR(map)
+  if state.st and not (not facing and Pos.Follow(map, e, state.st, dt, speed, cap)) then
+    Pos.Reckon(state.st, dt, facing, speed, cap)
+  end
   local zb = sv and sv.zones[zone]
   if zb and (zb.n or 0) < K.ZONE_MIN then zb = nil end
-  local obs, nk = Pos.Observe(spawns, sv)
+  local obs, nk = Pos.Observe(spawns, sv, map)
   local fix = #obs > 0 and Pos.Solve(spawns, obs, state.st, zb) or nil
   if fix then
     local m = Pos.Merge(state.st, fix)
@@ -337,31 +547,57 @@ function Pos.Tick(now)
     Pos.Count(sv, nk > 0 and "kill" or "fix")
     learn(sv, m, zone, obs, spawns)
   end
-  -- #850: no fix this step and no estimate in the sub-zone's rooms: pin it there (the game shows the sub-zone in BRD)
-  local boxes = not fix and D.MapAreaBoxes(map, zone)
-  if boxes and not (state.st and Pos.InBoxes(boxes, state.st.x, state.st.y)) then
-    local p = Pos.AreaPin(map, boxes, state.st)
+  local pf = pullFix(e, spawns)
+  if pf then
+    state.st = pf
+    Pos.Count(sv, "pull")
+    learn(sv, pf, zone, {}, spawns)
+  end
+  local bf = bossFix(e, spawns)
+  if bf then
+    state.st = bf
+    Pos.Count(sv, "boss")
+    learn(sv, bf, zone, {}, spawns)
+  end
+  local df = Pos.DoorFix and Pos.DoorFix(map, e, zone, state.st, now) -- #1004: a doorway between two rooms of the plan
+  if df then
+    state.st = df
+    Pos.Count(sv, "door")
+    learn(sv, df, zone, {}, spawns)
+  end
+  -- #850/#866: no fix this step: pin into the sub-zone's rooms when the estimate has grown as wide as them, is out of
+  -- reach of them, or the sub-zone just changed (the game shows the sub-zone in BRD); #880: the route agreeing with a
+  -- new sub-zone keeps it
+  local s = state.st
+  local pinned = s and s.src == "area" and s.zone == zone
+  local agree = s and s.src == "route" and boxes and boxDist(boxes, s.x, s.y) <= s.r
+  if boxes and not fix and not bf and not pf and not df and (not s or (state.zone and state.zone ~= zone and not agree)
+    or (not pinned and s.r >= areaR - 1e-9) or (s.src ~= "door" and boxDist(boxes, s.x, s.y) > s.r)) then
+    local p = Pos.AreaPin(map, boxes, s)
     if p then p.zone = zone; state.st = p; Pos.Count(sv, "area") end
   end
+  if boxes then state.zone = zone end
   local st = state.st
   if st and sv then
     local l = sv.last or {}
-    l.x, l.y, l.r, l.t = st.x, st.y, st.r, epoch
+    l.x, l.y, l.z, l.r, l.t = st.x, st.y, st.z, st.r, epoch
     sv.last = l
   elseif not st then
     local fn = (C_CVar and C_CVar.GetCVar) or _G.GetCVar
     local all = plain(fn, "nameplateShowAll")
-    Pos.why = (DR.PlatesOn and DR.PlatesOn() == false) and "plates"
+    Pos.why = (DR.PlatesOn and DR.PlatesOn() == false) and "plates" or (Pos.blind and "blind")
       or ((all == "0" or all == 0 or all == false) and not plain(UnitAffectingCombat, "player") and "combat") or "wait"
   end
   return st
 end
 
 -- Why there's no position: "outside", "nodata", "plates" (enemy nameplates off), "combat" (plates in combat only),
--- "wait" (no known mob seen yet).
-local WHY = { nodata = "no spawn data for this dungeon", plates = "enemy nameplates are off: turn them on (V)",
-  combat = "nameplates show only in combat: Options, Nameplates, Always Show Nameplates",
-  wait = "waiting for a first fix: a known mob's nameplate in view (V shows enemy nameplates)" }
+-- "blind" (#866: the client hides the plates' GUIDs and names), "wait" (no known mob seen yet).
+local FIRST = "No position yet. It comes with your first kill or doorway."
+local WHY = { nodata = "No position here: this dungeon has no mob data.",
+  plates = "No position yet. Press V to show enemy names: the mobs you see place you.",
+  blind = FIRST, combat = "No position yet. Set enemy names to always show (game options): the mobs you see place you.",
+  wait = FIRST }
 function D.MapPosWhy()
   if state.st then return nil end
   return WHY[Pos.why or "wait"] or WHY.wait
@@ -376,19 +612,77 @@ function Pos.OnLeaving()
   Pos.lastOut = wx and { cont = cont, x = wx, y = wy, t = (time and time()) or 0 } or nil
 end
 
--- D.MapPos() -> wx, wy, radius_yd, source ("game", "entry", "restored", "plates", "kill", "reckon"); nil outside
--- or before the first fix.
+-- D.MapPos() -> wx, wy, radius_yd, source ("game", "entry", "restored", "plates", "kill", "pull", "you", "door",
+-- "route", "reckon", "area"), height wz (nil unknown), the boss or room it names (kill, pull, route, door); nil outside.
 function D.MapPos()
   local st = state.st
   if not st then return nil end
-  return st.x, st.y, st.r, st.src
+  return st.x, st.y, st.r, st.src, st.z, st.who
+end
+
+-- #880, #1019: the source in words for the map footer's "Your place is ..." ("estimated from your last kill").
+local WORDS = { entry = "estimated from the entrance", restored = "kept from before the reload",
+  plates = "estimated from the mobs in view", reckon = "estimated from how far you ran",
+  area = "estimated from the room you are in", you = "where you set it", game = "from the game", door = "at the door" }
+function D.MapPosWords(src, who)
+  local w = who and tostring(who)
+  if src == "kill" then return w and ("estimated from the " .. w .. " kill") or "estimated from your last kill" end
+  if src == "pull" then return w and ("estimated from the " .. w .. " pull") or "estimated from a boss pull" end
+  if src == "route" then return "estimated along the route" .. (w and (" to " .. w) or "") end
+  if src == "area" and Pos.blind then return "estimated from the room and your kills" end -- #866: no plate can fix here
+  return WORDS[src] or "estimated"
+end
+
+-- #866: a second sentence for the footer while no mob's name is readable (GUID and name both hidden); nil otherwise.
+-- #1004: right after a doorway (DOOR_SEC, on along the route too) the room you came from.
+function D.MapPosNote()
+  local st = state.st
+  if st and st.door and state.t and st.doorT and state.t - st.doorT <= K.DOOR_SEC then
+    return "You just came through the door from " .. (D.The and D.The(st.door) or st.door) .. "."
+  end
+  return Pos.blind and "Here only kills and doorways place you." or nil
+end
+
+-- Pos.SetHere(wx, wy) (#880, "I'm here"): a fix at the walk node nearest the point, src "you", YOU_YD; it teaches
+-- the sub-zone's box like any tight fix. Returns the new estimate, nil outside a mapped instance.
+function Pos.SetHere(wx, wy)
+  local map = state.map
+  if not (map and type(wx) == "number" and type(wy) == "number") then return nil end
+  local g = DR.DungeonWalk and DR.DungeonWalk[map]
+  local n = D.WalkNearest and D.WalkNearest(map, wx, wy)
+  local wz
+  if n then wx, wy, wz = g.n[2 * n - 1], g.n[2 * n], g.z and g.z[n] end
+  local st = { x = wx, y = wy, z = wz, r = K.YOU_YD, src = "you" }
+  state.st = st
+  local sv = saved(map)
+  Pos.Count(sv, "you")
+  learn(sv, st, D.SubZone and D.SubZone() or "", {}, DR.DungeonSpawns and DR.DungeonSpawns[map] or {})
+  return st
+end
+
+-- Shift- or ctrl-click on the map art at canvas pixels px, py (MapArt.lua): you are there.
+function D.MapClickHere(px, py)
+  if not D.PxToMap then return nil end
+  local st = Pos.SetHere(D.PxToMap(px, py))
+  if st and D.MapDraw then D.MapDraw() end
+  return st
+end
+
+-- ENCOUNTER_START: the pull, a fix on the next tick (#880).
+function Pos.OnPull(enc, name)
+  if state.map then state.pull = { enc = enc, name = name } end
 end
 
 -- Your hits and the deaths that follow within KILL_SEC: a kill in range (melee or not).
 local MELEE = { SWING_DAMAGE = true, SWING_MISSED = true }
 local HIT = { SWING_DAMAGE = true, RANGE_DAMAGE = true, SPELL_DAMAGE = true, SPELL_PERIODIC_DAMAGE = true }
 function Pos.OnLog(now, sub, src, dest)
-  if not state.map or type(dest) ~= "string" then return end
+  if type(dest) ~= "string" then return end
+  if sub == "UNIT_DIED" and D.BossOfNpc then -- #1071: a boss death names its room, even at level 60
+    local b = D.BossOfNpc((guidParts(dest)))
+    if b then D.BossRoom(nil, nil, b) end
+  end
+  if not state.map then return end
   local me = plain(UnitGUID, "player")
   if src == me and (HIT[sub] or MELEE[sub]) then
     state.hits[dest] = { t = now, melee = MELEE[sub] or false }
@@ -414,9 +708,10 @@ if type(CreateFrame) == "function" then
   end)
 end
 DR:On("PLAYER_LEAVING_WORLD", DR.Safe("dungeonposout", function() Pos.OnLeaving() end))
+DR:On("ENCOUNTER_START", DR.Safe("dungeonpospull", function(_, enc, name) Pos.OnPull(DR.Plain(enc), DR.Plain(name)) end))
 if type(CombatLogGetCurrentEventInfo) == "function" then -- #852: as RecorderMeasure and dungeon/Events
   DR:On("COMBAT_LOG_EVENT_UNFILTERED", function()
-    if not state.map then return end
+    if not state.map and not (IsInInstance and IsInInstance()) then return end
     local ok, _, sub, _, src, _, _, _, dest = pcall(CombatLogGetCurrentEventInfo)
     if ok then Pos.OnLog(clock(), DR.Plain(sub), DR.Plain(src), DR.Plain(dest)) end
   end)

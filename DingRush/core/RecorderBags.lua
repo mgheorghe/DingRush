@@ -7,16 +7,32 @@ K.BAGS_EVERY = 300 -- s after a bag change before the bags are read (and the lea
 K.BAGS_RETRY = 30  -- s to wait again in combat, or when the bags read empty
 
 local lastBags, lastBank, pending = nil, nil, false
-local BANK_BAGS = { -1, 5, 6, 7, 8, 9, 10, 11 }
+local WORN_BAGS, BANK_BAGS = { 0, 1, 2, 3, 4, 5 }, { -1, 6, 7, 8, 9, 10, 11 } -- 5 is the worn reagent bag (#968)
+
+-- The inventory slot a worn or bank bag sits in: the client's own answer (31-34, the reagent bag 35 on 1.60), else the
+-- older clients' 20-23.
+function DR.BagInvSlot(bag)
+  local f = (C_Container and C_Container.ContainerIDToInventoryID) or _G.ContainerIDToInventoryID
+  if f then
+    local ok, v = pcall(f, bag)
+    if ok and tonumber(v) then return tonumber(v) end
+  end
+  return bag >= 1 and bag <= 4 and 19 + bag or nil
+end
+
+-- The slots of a container; 0 when it can't be read.
+local function slotsOf(bag)
+  local f = C_Container and C_Container.GetContainerNumSlots
+  return f and DR.Num(f, bag) or 0
+end
 
 -- One list for the given container ids: "bag:slot:item:count;..." and the number of filled slots.
 local function walk(bags)
-  local slots = C_Container and C_Container.GetContainerNumSlots
   local get = C_Container and C_Container.GetContainerItemInfo
   local parts, n = {}, 0
-  if not (slots and get) then return parts, 0 end
+  if not get then return parts, 0 end
   for _, bag in ipairs(bags) do
-    for slot = 1, (DR.Num(slots, bag) or 0) do
+    for slot = 1, slotsOf(bag) do
       local ok, info = pcall(get, bag, slot)
       if ok and type(info) == "table" then
         local id, count = DR.Plain(info.itemID), DR.Plain(info.stackCount)
@@ -30,16 +46,28 @@ local function walk(bags)
   return parts, n
 end
 
--- The bag items themselves: "invslot:item:slots;..." (bags 1-4 are worn in slots 20-23; the bank's by their id).
+-- The bag items themselves: "invslot:item:slots;..."; the backpack, which is no item, is "0:0:slots".
 local function holders(bags)
   local out = {}
-  local inv = C_Container and C_Container.ContainerIDToInventoryID
   for _, bag in ipairs(bags) do
-    if bag > 0 then
-      local islot = bag <= 4 and bag + 19 or (inv and DR.Num(inv, bag))
-      local id = islot and GetInventoryItemID and GetInventoryItemID("player", islot)
-      if id then out[#out + 1] = islot .. ":" .. id .. ":" .. (DR.Num(C_Container.GetContainerNumSlots, bag) or 0) end
-    end
+    local islot = bag > 0 and DR.BagInvSlot(bag)
+    local id = islot and GetInventoryItemID and DR.Plain(GetInventoryItemID("player", islot))
+    if bag == 0 then islot, id = 0, 0 end
+    if id then out[#out + 1] = islot .. ":" .. id .. ":" .. slotsOf(bag) end
+  end
+  return out
+end
+
+-- #968: the worn bags: {backpack = slots, bags = {{item, slots} x 4}, reagent = {item, slots} or nil}, item 0 for an
+-- empty slot; nil while the bags can't be read (the backpack has no slots then).
+function DR.WornBags()
+  local pack = slotsOf(0)
+  if pack <= 0 then return nil end
+  local out = { backpack = pack, bags = {} }
+  for bag = 1, 5 do
+    local islot, n = DR.BagInvSlot(bag), slotsOf(bag)
+    local id = islot and GetInventoryItemID and DR.Plain(GetInventoryItemID("player", islot)) or 0
+    if bag <= 4 then out.bags[bag] = { id, n } elseif id > 0 then out.reagent = { id, n } end
   end
   return out
 end
@@ -54,9 +82,9 @@ local function write(why, bags, which)
   return true
 end
 
--- Writes bs (bags 0-4) when the contents differ from the last one written; false when unchanged or unreadable.
-function DR:BagsSnapshot(why) return write(why, { 0, 1, 2, 3, 4 }, "bags") end
--- Bank (bags -1, 5-11), read while the bank frame is open.
+-- Writes bs (bags 0-5) when the contents differ from the last one written; false when unchanged or unreadable.
+function DR:BagsSnapshot(why) return write(why, WORN_BAGS, "bags") end
+-- Bank (bags -1, 6-11), read while the bank frame is open.
 function DR:BankSnapshot() return write("bank", BANK_BAGS, "bank") end
 
 local gen = 0 -- BagsReset drops a timer already queued

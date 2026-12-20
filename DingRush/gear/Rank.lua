@@ -5,17 +5,20 @@ local _, DR = ...
 local Rank = {}
 DR.GearRank = Rank
 
-local format, abs, floor, tsort = string.format, math.abs, math.floor, table.sort
+local format, abs, floor, max, tsort = string.format, math.abs, math.floor, math.max, table.sort
+local co_create, co_resume, co_status, co_yield = coroutine.create, coroutine.resume, coroutine.status, coroutine.yield
+local unpackT = table.unpack or unpack
 
-local GROUP = {
-  INVTYPE_HEAD = "head", INVTYPE_NECK = "neck", INVTYPE_SHOULDER = "shoulder", INVTYPE_CHEST = "chest",
-  INVTYPE_ROBE = "chest", INVTYPE_WAIST = "waist", INVTYPE_LEGS = "legs", INVTYPE_FEET = "feet",
-  INVTYPE_WRIST = "wrist", INVTYPE_HAND = "hands", INVTYPE_FINGER = "finger", INVTYPE_TRINKET = "trinket",
-  INVTYPE_CLOAK = "cloak", INVTYPE_WEAPON = "mainhand", INVTYPE_WEAPONMAINHAND = "mainhand",
-  INVTYPE_2HWEAPON = "mainhand", INVTYPE_WEAPONOFFHAND = "offhand", INVTYPE_SHIELD = "offhand",
-  INVTYPE_HOLDABLE = "offhand", INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged",
-  INVTYPE_THROWN = "ranged", INVTYPE_RELIC = "ranged",
-}
+local function pack(...) return { n = select("#", ...), ... } end
+-- #1012: pcall that passes a coroutine's yields through (Lua 5.1 cannot yield across pcall): the gear scan job's pause
+function Rank.PcallY(f, ...)
+  local co = co_create(f)
+  local r = pack(co_resume(co, ...))
+  while r[1] and co_status(co) ~= "dead" do r = pack(co_resume(co, co_yield(unpackT(r, 2, r.n)))) end
+  return unpackT(r, 1, r.n)
+end
+
+local GROUP = DR.Names.LOC_SLOT
 local TWO = { finger = 2, trinket = 2 }
 local DUAL = { INVTYPE_WEAPON = true, INVTYPE_WEAPONMAINHAND = true, INVTYPE_WEAPONOFFHAND = true }
 local WHERE = { worn = 0, bag = 1, bank = 2 }
@@ -52,13 +55,17 @@ function Rank.Hands(cands, dual, needMain)
     twoWins = two.score > pair or (two.score == pair and two.where == "worn") }
 end
 
+function Rank.Margin()
+  local A, M = DR.GearAdvise, DR.GearMath
+  return A and A.Margin and A.Margin() or M and M.K and M.K.TIE_MARGIN or 0.003
+end
+
 -- The upgrade margin a piece must beat a worn one by: Advise's 0.3% of the goal on the model's score ("%"), else
 -- the Gear page's factor on stat points (live/Gear.lua's rule). nil unit: no margin.
 function Rank.Edge(c)
   if c.where ~= "worn" or not c.unit then return c.score end
   if c.unit == "%" then
-    local A = DR.GearAdvise
-    return c.score + (A and A.Margin and A.Margin() or 0.003) * 100
+    return c.score + Rank.Margin() * 100
   end
   local m = DR.Live and DR.Live.GearMargin and DR.Live.GearMargin() or 1.10
   return c.score > 0 and c.score * m or c.score
@@ -69,6 +76,13 @@ end
 -- minus its own, negative inside the margin) and vs (that best).
 function Rank.Pick(cands, cap)
   for _, c in ipairs(cands) do c.edge = Rank.Edge(c) end
+  for _, c in ipairs(cands) do -- #938: equal but for more resistance beats the worn piece, margin or not
+    for _, w in ipairs(c.where ~= "worn" and c.tie and cands or {}) do
+      if w.where == "worn" and w.tie and c.tie > w.tie and abs((c.score - c.tie) - (w.score - w.tie)) < 1e-7 then
+        c.edge, c.resWin = max(c.edge, w.edge + c.tie - w.tie), true
+      end
+    end
+  end
   tsort(cands, function(a, b)
     if a.edge ~= b.edge then return a.edge > b.edge end
     local wa, wb = WHERE[a.where] or 3, WHERE[b.where] or 3
@@ -93,10 +107,15 @@ function Rank.Pick(cands, cap)
 end
 
 -- The site's rank score: the goal with the item worn against the goal now, in percent (server/app/gearlive.py _gain).
-function Rank.Gain(M, char, item, ctx)
+function Rank.Gain(M, char, item, ctx, partner)
   local base = M.Goal(char, ctx)
+  local worn, loadout = M.WearLoadout(char, item, partner)
+  local goal = M.Goal(worn, ctx)
+  if loadout then
+    base = math.max(base, M.Goal(M.Wear(char, partner), ctx))    -- an off-hand is judged against the best without it
+  end
   local den = (base ~= nil and base ~= 0) and base or 1
-  return (M.Goal(M.Wear(char, item), ctx) - base) / den * 100
+  return (goal - base) / den * 100
 end
 
 local ORDER = { "str", "agi", "sta", "int", "spi", "ap", "sp", "healing", "defense", "armor" }
@@ -153,9 +172,9 @@ local function itemId(c)
   return tonumber(c.id) or tonumber(tostring(c.link or ""):match("item:(%d+)"))
 end
 
--- #694: each candidate's set change against the worn piece it replaces (the best of its group's), the worth added
--- to a model score; cands of one group share the worn slots.
-local function setWorth(all, groups, dual, ws, goal)
+-- #694: each candidate's set change against the worn piece it replaces (the best of its group's); the worth is added to
+-- a PvP model score, a PvE one has it already (Sets.With, #898). cands of one group share the worn slots. pvpType: ws and goal are a PvP goal's, the PvP sets count.
+local function setWorth(all, groups, dual, ws, goal, pvpType)
   local S = DR.GearSets
   if not S then return end
   local worn = {}
@@ -172,9 +191,9 @@ local function setWorth(all, groups, dual, ws, goal)
         local s = o.where == "worn" and tonumber(tostring(o.key):match("^worn:(%d+)"))
         if s then slots[#slots + 1] = s end
       end
-      local ch, w = S.Swap(worn, slots, id, ws, goal)
+      local ch, w = S.Swap(worn, slots, id, ws, goal, pvpType)
       c.sets = #ch > 0 and ch or nil
-      if c.unit == "%" and w ~= 0 then c.score = c.score + w end
+      if pvpType and c.unit == "%" and w ~= 0 then c.score = c.score + w end
     end
   end
 end
@@ -194,14 +213,30 @@ function Rank.ActiveSpec(GM)
   if not (GM and GM.Kept) then return nil end
   local ok, kept = pcall(GM.Kept, GM)
   if not (ok and type(kept) == "table") then return nil end
-  local f = _G.GetActiveTalentGroup
-  local okA, g = pcall(function() return f and f() end)
-  for _, s in ipairs(kept) do if okA and g and s.group == g then return s end end
+  local g = DR.Talents.Group()
+  for _, s in ipairs(kept) do if s.group == g then return s end end
   return kept[1]
 end
 
+-- #1012: the model's gains are kept while the model, the verdict's inputs (gear/Tip.lua T.Inputs), the worn links and
+-- every candidate's link stay the same: a scan with nothing changed ranks nothing again. Rank.gainRuns counts the runs.
+local gainMemo = {}
+Rank.gainRuns = 0
+function Rank.ForgetGains() gainMemo = {} end
+local function gainSig(GM, spec, cands)
+  local Tip = DR.GearTip
+  if not (Tip and Tip.Inputs) then return nil end
+  local t = Tip.Inputs(spec and spec.key, {})
+  t[#t + 1] = GM
+  for i = 1, #t do t[i] = tostring(t[i]) end
+  for s = 1, 19 do t[#t + 1] = GetInventoryItemLink and GetInventoryItemLink("player", s) or "" end
+  for _, c in ipairs(cands) do t[#t + 1] = c.key .. "=" .. tostring(c.link) end
+  return table.concat(t, ";")
+end
+
 -- cands: {key, where, link, loc, lines, name, stat, item}; fills c.score (model gain % or stat points) and c.unit.
-local function score(L, cands)
+-- pause: the gear scan job's, between model calls (then the model runs under Rank.PcallY).
+local function score(L, cands, pause)
   local A = DR.GearAdvise
   local GM = A and A.Model and A.Model()
   local items = {}
@@ -211,18 +246,28 @@ local function score(L, cands)
   end
   local got, ws, goal
   local spec = Rank.ActiveSpec(GM)
-  if GM and GM.Gains and #items == #cands then
-    local ok, g, b = pcall(GM.Gains, GM, spec, items)
+  local sig = GM and GM.Gains and #items == #cands and gainSig(GM, spec, cands)
+  if sig and gainMemo.sig == sig then
+    got, goal, ws = gainMemo.got, gainMemo.goal, gainMemo.ws
+  elseif GM and GM.Gains and #items == #cands then
+    local pc = pause and Rank.PcallY or pcall
+    Rank.gainRuns = Rank.gainRuns + 1
+    local ok, g, b = pc(GM.Gains, GM, spec, items, nil, pause)
     if ok and type(g) == "table" and #g == #cands then got, goal = g, b end
     if got and GM.Worth then
-      local okW, w = pcall(GM.Worth, GM, spec)
+      if pause then pause() end
+      local okW, w = pc(GM.Worth, GM, spec, nil, pause)
       ws = okW and w or nil
     end
+    gainMemo = got and { sig = sig, got = got, goal = goal, ws = ws } or {}
   end
   for i, c in ipairs(cands) do
     if got then c.score, c.unit = got[i], "%" else c.score, c.unit = tonumber(c.stat) or 0, "points" end
+    local S = DR.GearSituational
+    c.tie = S and S.Points(c.item) * S.K.RES_TIE or 0
+    c.score = c.score + c.tie
   end
-  return ws, goal
+  return ws, goal, spec
 end
 
 -- #777: "your best loadout: A + B (+1.2%) beats C (+0.8%)"
@@ -255,8 +300,75 @@ local function handsPick(all, dual)
   end
 end
 
--- pieces/eval: Live:ScanGear's; eq(slot): the worn reader; bank: {{str}} wearable now. Returns {[key] = cand}.
-function Rank.Run(L, pieces, eq, eval, bank)
+-- {[group] = its candidates, cap, worn} of candidates on one score
+function Rank.Groups(all, dual)
+  local groups = {}
+  for _, c in ipairs(all) do
+    local g, cap = Rank.GroupOf(c.loc, dual)
+    if g then
+      local list = groups[g] or { cap = cap }
+      groups[g] = list
+      list[#list + 1], list.worn = c, list.worn or c.where == "worn"
+    end
+  end
+  return groups
+end
+
+-- Marks the best of each group, the hands as one loadout
+function Rank.Best(all, groups, dual)
+  for _, list in pairs(groups) do Rank.Pick(list, list.cap) end
+  handsPick(all, dual)
+end
+
+-- #950: {[key] = line} of the pieces to keep for PvP: the best you own per slot for each kept spec, by the PvP model
+-- for the settings' type. all: Run's candidates, left alone; the answer is kept while they and the settings are the same.
+local pvpKept = {}
+function Rank.PvpKeep(all, dual, spec, pause)
+  local A, GS = DR.GearAdvise, DR.GearSettings
+  local GM = A and A.Model and A.Model()
+  if not (GM and GM.Gains and GM.PVP_MIX and spec) then return {} end
+  local specs, sig = { spec }, { GS.gen, GS.PvpType(), tostring(UnitLevel and UnitLevel("player")), DR.GearTip and DR.GearTip.specGen or 0 }
+  for _, s in ipairs(GM.Kept and GS.SpecKept(2) and GM:Kept() or {}) do if s.key ~= spec.key then specs[#specs + 1] = s end end
+  local list = {}
+  for _, c in ipairs(all) do if c.item then list[#list + 1] = c end end
+  for _, s in ipairs(specs) do sig[#sig + 1] = tostring(s.key) end
+  for _, c in ipairs(list) do sig[#sig + 1] = c.key .. "=" .. tostring(c.link) end
+  sig = table.concat(sig, ";")
+  if pvpKept.sig == sig then return pvpKept.out end
+  local items, out = {}, {}
+  local kind = DR.GearTip and DR.GearTip.PVP_WORD[GS.PvpType()] or GS.PvpType()
+  for i, c in ipairs(list) do items[i] = c.item end
+  for _, s in ipairs(specs) do
+    local gains, goal = GM:Gains(s, items, GM.PVP_MIX, pause)
+    if pause then pause() end
+    local ws = gains and GM:Worth(s, GM.PVP_MIX[1], pause)
+    local cands = {}
+    for i, c in ipairs(gains and list or {}) do
+      cands[i] = { key = c.key, where = c.where, link = c.link, loc = c.loc, id = c.id, name = c.name, score = gains[i], unit = "%" }
+    end
+    local groups = Rank.Groups(cands, dual)
+    setWorth(cands, groups, dual, ws, goal, GS.PvpType())
+    Rank.Best(cands, groups, dual)
+    local best = {}
+    for g, group in pairs(groups) do
+      for _, n in ipairs(group) do
+        if n.best and n.where ~= "worn" and (group.worn or n.score > 0) then best[n.where .. n.link] = GROUP[n.loc] or g end
+      end
+    end
+    for _, n in ipairs(cands) do -- (by link: of two equal copies the surplus rule sells one, whichever it is)
+      local slot = best[n.where .. n.link]
+      if slot and not out[n.key] then
+        out[n.key] = format("your best %s for PvP as %s (%s)", slot, s.name or s.key, kind)
+      end
+    end
+  end
+  pvpKept.sig, pvpKept.out = sig, out
+  return out
+end
+
+-- pieces/eval: Live:ScanGear's; eq(slot): the worn reader; bank: {{str}} wearable now; pause: the scan job's (#1012).
+-- Returns {[key] = cand}.
+function Rank.Run(L, pieces, eq, eval, bank, pause)
   local off = eq(17)
   local offLoc = off and wornLoc(L, off.link)
   local dual = offLoc == "INVTYPE_WEAPON" or offLoc == "INVTYPE_WEAPONOFFHAND"
@@ -290,20 +402,11 @@ function Rank.Run(L, pieces, eq, eval, bank)
     facts(L, c)
     if c.item and not c.item.name then c.item.name = c.name end
   end
-  local ws, goal = score(L, all)
-  local groups, byKey = {}, {}
-  for _, c in ipairs(all) do
-    local g, cap = Rank.GroupOf(c.loc, dual)
-    if g then
-      groups[g] = groups[g] or { cap = cap }
-      local list = groups[g]
-      list[#list + 1] = c
-    end
-    byKey[c.key] = c
-  end
+  local ws, goal, spec = score(L, all, pause)
+  local groups, byKey = Rank.Groups(all, dual), {}
+  for _, c in ipairs(all) do byKey[c.key] = c end
   setWorth(all, groups, dual, ws, goal)
-  for _, list in pairs(groups) do Rank.Pick(list, list.cap) end
-  handsPick(all, dual)
+  Rank.Best(all, groups, dual)
   for _, c in ipairs(all) do
     local vs = c.vs or nil
     if c.best then -- a best piece compares with the worn one of its group it would replace (the weakest)
@@ -315,8 +418,12 @@ function Rank.Run(L, pieces, eq, eval, bank)
       local b = { ilvl = vs.ilvl, stats = vs.item.stats, armor = vs.item.armor, score = vs.score }
       c.diff = Rank.Diff(a, b, ws, goal)
       c.diff.sets = c.sets
-      c.diffVs = vs.name
+      c.diffVs, c.vsWorn = vs.name, vs.where == "worn"
       c.text = format("vs %s: %s", vs.name, Rank.DiffText(c.diff, c.unit, true))
+    end
+    if c.where == "bag" and c.best and c.resWin and eval[c.key] and not eval[c.key].upgrade then -- the stat-points path
+      local ev = eval[c.key]
+      ev.upgrade, ev.tie, ev.same, ev.cmp = true, false, nil, nil
     end
     if c.where == "bag" and not c.best then
       local ev = eval[c.key]
@@ -330,6 +437,16 @@ function Rank.Run(L, pieces, eq, eval, bank)
   local byId = {}
   for _, c in ipairs(all) do if c.id and c.where ~= "worn" and not byId[c.id] then byId[c.id] = c end end
   Rank.byKey, Rank.byId, Rank.ws, Rank.goal = byKey, byId, ws, goal
+  if DR.GearSituational then DR.GearSituational.Mark(all, dual, eval, spec) end
+  local GS = DR.GearSettings
+  if GS and GS.KeepPvp and GS.KeepPvp() then
+    local okP, keep = (pause and Rank.PcallY or pcall)(Rank.PvpKeep, all, dual, spec, pause)
+    if not okP then DR:Error("gear pvp keep", keep) keep = {} end
+    for key, why in pairs(keep) do
+      byKey[key].pvp = why
+      if eval[key] then eval[key].pvp = why end
+    end
+  end
   return byKey
 end
 
@@ -338,11 +455,22 @@ function Rank.BelowText(o, slot)
   if type(o) ~= "table" then return nil end
   if o.line then return o.line end -- #777: lost the hands loadout
   local where = o.where == "bank" and " (in the bank)" or (o.where == "bag" and " (in the bags)" or "")
-  if (o.below or 0) < 0 then
+  if (o.below or 0) < (o.unit == "%" and 0.05 or 0) then -- never "0.0% below"
     return format("a tie with your best %s, %s%s (inside the upgrade margin)", slot or "piece", tostring(o.vs or "?"), where)
   end
   local amount = o.unit == "%" and format("%.1f%%", abs(o.below or 0)) or format("%d points", floor(abs(o.below or 0) + 0.5))
   return format("%s below your best %s, %s%s", amount, slot or "piece", tostring(o.vs or "?"), where)
+end
+
+-- The one-handers in the bags and the bank at the last scan, as the model reads them: what an off-hand goes with over a
+-- worn two-hander (gear/Live.lua loadoutAt).
+function Rank.OneHanders()
+  local out = {}
+  for _, c in pairs(Rank.byKey or {}) do
+    local it = c.item
+    if c.where ~= "worn" and it and it.weapon and it.slot == "mainhand" and it.hands ~= "2h" then out[#out + 1] = it end
+  end
+  return out
 end
 
 function Rank.SlotOf(equipLoc) return GROUP[equipLoc] end
@@ -351,7 +479,9 @@ function Rank.SlotOf(equipLoc) return GROUP[equipLoc] end
 function Rank.TipLine(id)
   local c = Rank.byId and Rank.byId[tonumber(id) or -1]
   if not (c and c.text) then return nil end
-  if c.best then return "Best you own for its slot; " .. c.text end
+  local GS, T, text = DR.GearSettings, DR.GearTip, c.text
+  if c.vsWorn and T and T.On() and not (GS and GS.Own(1)) then text = text:gsub(", score [^,]+$", "") end -- (#1047: the score line has it)
+  if c.best then return "Best you own for its slot; " .. text end
   local o = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below, unit = c.unit, line = c.lost }
-  return Rank.BelowText(o, GROUP[c.loc]) .. "; " .. c.text
+  return Rank.BelowText(o, GROUP[c.loc]) .. "; " .. text
 end

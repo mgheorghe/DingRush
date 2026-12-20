@@ -7,29 +7,68 @@ local floor, max, min = math.floor, math.max, math.min
 local API_FIELDS = { "ap", "rap", "sp", "healing", "melee_crit", "spell_crit", "hit", "spell_hit",
   "dodge", "parry_base", "block_base", "defense", "health", "mana", "armor", "block_value", "mp5" }
 
+M.SCHOOLS = { "physical", "holy", "fire", "nature", "frost", "shadow", "arcane" }
+
 local function blank()
-  local g = { ap = 0, rap = 0, sp = 0, healing = 0, crit = 0, hit = 0, spell_crit = 0, spell_hit = 0,
+  local g = { ap = 0, ap_feral = 0, rap = 0, sp = 0, healing = 0, crit = 0, hit = 0, spell_crit = 0, spell_hit = 0,
     defense = 0, dodge = 0, parry = 0, block = 0, armor = 0, mp5 = 0, block_value = 0, weapon_skill = 0 }
   for _, s in ipairs(G.FIVE) do g[s] = 0 end
+  for _, s in ipairs(M.SCHOOLS) do g[s .. "_sp"] = 0 end
   return g
+end
+
+-- Forever's crit and hit on gear are one stat for melee and spells (#965); tools/gear_rows.py ONE_STAT has the why.
+M.ONE_STAT = { crit = "spell_crit", hit = "spell_hit" }
+
+-- What a spell stat adds beside the plain one, which already gives it: an item that lists both counts once.
+function M.SpellOnly(stats, spell)
+  local v = tonumber(stats[spell]) or 0
+  for both, sp in pairs(M.ONE_STAT) do
+    if sp == spell then return max(0, v - (tonumber(stats[both]) or 0)) end
+  end
+  return v
+end
+
+local function add_item(g, it)
+  local st = it.stats or {}
+  local enchant = tostring(it.slot or ""):find("^enchant_") -- its spell names its own kind
+  for k, v in pairs(st) do
+    local n = tonumber(v) or 0
+    if not enchant then
+      n = (k == "spell_crit" or k == "spell_hit") and M.SpellOnly(st, k) or n
+      local spell = M.ONE_STAT[k]
+      if spell then g[spell] = g[spell] + n end
+    end
+    g[k] = (g[k] or 0) + n
+  end
 end
 
 local function collect(char, sources, ctx, purpose)
   local g = blank()
   local weapons = { main = nil, off = nil, ranged = nil, twohand = false }
-  local shield, procs = nil, {}
-  for _, it in ipairs(char.items or {}) do
+  local shield, procs, own = nil, {}, {}
+  local items = char.items or {}
+  if DR.GearSets then items = DR.GearSets.With(items, char.owned, G.kn(ctx).TARGET_PLAYER) end
+  for _, it in ipairs(items) do
     sources[it.src or "assumed"] = true
-    for k, v in pairs(it.stats or {}) do g[k] = (g[k] or 0) + (tonumber(v) or 0) end
+    add_item(g, it)
     g.armor = g.armor + (tonumber(it.armor) or 0)
     g.block_value = g.block_value + (tonumber(it.block_value) or 0)
     if it.shield or it.slot == "shield" then shield = it end
-    if it.proc then procs[#procs + 1] = { it.proc, it.weapon, it.src or "assumed" } end
+    local rows = M.Effects.Rows(it) -- #962: an item's effects by its id, in place of the tooltip's proc
+    if rows then
+      local mine = {}
+      for _, row in ipairs(rows) do
+        if M.Effects.Counts(row, char.class, purpose) then mine[#mine + 1] = row end
+      end
+      own[#own + 1] = { mine, it }
+    end
+    if it.proc and not rows then procs[#procs + 1] = { it.proc, it.weapon, it.src or "assumed" } end
     local w = it.weapon
     if w then
       local slot = it.slot or "mainhand"
       if slot == "offhand" or slot == "off" then weapons.off = w
-      elseif slot == "ranged" then weapons.ranged = w
+      elseif slot == "ranged" or slot == "thrown" then weapons.ranged = w
       else
         weapons.main = w
         if it.hands == "2h" or slot == "twohand" then weapons.twohand = true end
@@ -38,6 +77,7 @@ local function collect(char, sources, ctx, purpose)
   end
   if weapons.twohand then weapons.off = nil end
   for k, v in pairs(char.stats or {}) do g[k] = (g[k] or 0) + (tonumber(v) or 0) end
+  for both, spell in pairs(M.ONE_STAT) do g[spell] = g[spell] + (tonumber((char.stats or {})[both]) or 0) end
   for _, row in ipairs(procs) do
     local proc = row[1]
     if proc.kind == "stat" or proc.stat then
@@ -48,18 +88,33 @@ local function collect(char, sources, ctx, purpose)
     end
   end
   local E, mods = M.Effects, M.Effects.Mods()
-  local opt = { purpose = purpose, speed = weapons.main and tonumber(weapons.main.speed) } -- procs (#775)
-  for _, it in ipairs(char.items or {}) do -- Use and Equip effects (#693)
-    for _, eff in ipairs(E.Of(it, G.kn(ctx), opt)) do E.Apply(g, mods, eff) end
+  local opt = { purpose = purpose, class = char.class, speed = weapons.main and tonumber(weapons.main.speed) or 2, -- procs (#775)
+    often = own[1] and G.often(char, ctx, purpose) }
+  own.often = opt.often
+  local k, kept = G.kn(ctx), ctx and ctx.fx -- a catalog's ctx keeps the worn items' effects over its list (#1045)
+  if k.UTILITY then kept = nil end -- (a PvP run counts them as it reads them)
+  for _, it in ipairs(items) do -- Use and Equip effects (#693), and the set bonuses
+    local got = kept and kept[it]
+    if not got or got.speed ~= opt.speed or got.often ~= opt.often or got.purpose ~= purpose then
+      got = E.Of(it, k, opt)
+      if kept then got.speed, got.often, got.purpose = opt.speed, opt.often, purpose; kept[it] = got end
+    end
+    for _, eff in ipairs(got) do
+      local st = it.stats or {}
+      for both, spell in pairs(M.ONE_STAT) do -- a catalog row's crit already holds its spell's (#965)
+        if eff.row and (tonumber(st[both]) or 0) ~= 0 then eff.stats[spell] = nil end
+      end
+      E.Apply(g, mods, eff)
+    end
   end
-  return g, weapons, shield, procs, mods
+  return g, weapons, shield, procs, mods, own
 end
 
 local function points_at(level)
   return max(0, min(51, floor(level) - 10 + 1))
 end
 
--- Talent rows (#378): what data/gear/talents.json changes, as tools/gear_talents.py does it.
+-- Talent rows (#378): what data/gear/talents.json changes.
 local SCOPED = { crit = true, spell_crit = true, hit = true, spell_hit = true }
 local OUTPUT = { damage = true, crit_bonus = true }
 
@@ -137,7 +192,8 @@ end
 local function talent_state(char, doc, ctx, sources, w)
   local rows = (ctx and ctx.talents) or doc.talents or {}
   local ranks = talent_ranks(char, doc, ctx)
-  local t = { mult = {}, rating = {}, scoped = {}, convert = {}, edits = {}, enabled = {}, on_crit = {}, refund = {} }
+  local t = { mult = {}, rating = {}, scoped = {}, convert = {}, edits = {}, enabled = {}, on_crit = {}, refund = {},
+    rows = rows, ranks = ranks }
   for _, row in ipairs(rows) do
     local n = tonumber(ranks[row.name]) or 0
     if n > 0 and row.gear == "model" then
@@ -207,6 +263,7 @@ local function per(row, key, level)
   end
   return anchor, "classic"
 end
+G.per = per
 
 local function overlay(sh, live)
   if type(live) ~= "table" then return end
@@ -220,6 +277,34 @@ local function overlay(sh, live)
   end
 end
 
+-- the form worn at a level: a spec's `forms` list (Feral: bear from 10, cat from 20, #898 D4) or form from form_level
+local function formOf(spec, level)
+  if spec.forms then
+    local name
+    for _, f in ipairs(spec.forms) do if level >= f[1] then name = f[2] end end
+    return name
+  end
+  if level >= (tonumber(spec.form_level) or 0) then return spec.form end
+end
+
+-- Bear Form x2.8, Dire Bear Form x4.6 from 40 (Classic spells 5487 and 9634, #898 D3)
+local function armorMultOf(form, level)
+  local m = form.armor_mult
+  if type(m) ~= "table" then return tonumber(m) or 1 end
+  local out = 1
+  for _, step in ipairs(m) do if level >= step[1] then out = step[2] end end
+  return out
+end
+
+-- a cat or bear swings its paws: level x 1.05 a second of the form's swing, level capped at 60 (#898 D2)
+local function paws(form, level)
+  local paw = form.paw
+  if not paw then return nil end
+  local lvl = min(level, tonumber(paw.max_level) or 60)
+  return { main = { speed = paw.speed, dps = lvl * paw.dps_per_level, skill = "feral", src = "classic" },
+    twohand = true }
+end
+
 local function sheet(char, ctx)
   local doc = M.Ensure(char.class)
   local _, spec = G.spec_row(doc, char.spec)
@@ -229,12 +314,11 @@ local function sheet(char, ctx)
   if not race then error("no race " .. tostring(char.race)) end
   char.race, char.spec = raceName, (G.spec_row(doc, char.spec))
   local row = doc.class or {}
-  local formName = char.form
-  if not formName and (tonumber(char.level) or 60) >= (tonumber(spec.form_level) or 0) then formName = spec.form end
+  local formName = char.form or formOf(spec, tonumber(char.level) or 60)
   local form = (row.forms or {})[formName] or {}
   local apRow = form.ap or row.ap or {}
   local sources = {}
-  local gear, weapons, shield, procs, emods = collect(char, sources, ctx, G.purpose(char, spec))
+  local gear, weapons, shield, procs, emods, own = collect(char, sources, ctx, G.purpose(char, spec))
   sources[race.src or "assumed"] = true
   local tal = talent_state(char, doc, ctx, sources, worn(weapons, shield, formName, spec))
   local mult, rating = tal.mult, tal.rating
@@ -286,37 +370,46 @@ local function sheet(char, ctx)
   local mana = (manaCol[idx] or 0) + min(stats.int, 20) + max(stats.int - 20, 0) * G.kn(ctx).MANA_PER_INT
   if mult.health then health = health * mult.health end
   if mult.mana then mana = mana * mult.mana end
-  local armorMult = tonumber(form.armor_mult) or 1
+  local armorMult = armorMultOf(form, level)
   -- `or {}` is always true in the reference, so a missing form still records classic.
   sources[form.src or "classic"] = true
-  local armor = ((gear.armor or 0) + stats.agi * (tonumber(row.armor_per_agi) or 0) + (conv.armor or 0)) * armorMult
+  -- Bear Form's bonus is on item armor only, not Agility's (#898 D3)
+  local armor = (gear.armor or 0) * armorMult + stats.agi * (tonumber(row.armor_per_agi) or 0) + (conv.armor or 0)
   if mult.armor then armor = armor * mult.armor end
   local defense = level * 5 + (gear.defense or 0) + (rating.defense or 0)
   local canParry = (tonumber(row.parry) or 0) > 0
   local canBlock = (tonumber(row.block) or 0) > 0 and shield ~= nil
+  local spSchool = {} -- one school's spell damage, "Increases damage done by Shadow spells" (#898 B1)
+  for _, sc in ipairs(M.SCHOOLS) do
+    local n = tonumber(gear[sc .. "_sp"]) or 0
+    if n ~= 0 then spSchool[sc] = n end
+  end
   local sh = {
-    level = level, stats = stats, ap = ap, rap = rap, sp = (gear.sp or 0) + (conv.sp or 0),
+    level = level, stats = stats, ap = ap, rap = rap, sp = (gear.sp or 0) + (conv.sp or 0), sp_school = spSchool,
     healing = (gear.healing or 0) + (conv.healing or 0),
     melee_crit = meleeCrit, spell_crit = spellCrit, hit = (gear.hit or 0) + (rating.hit or 0),
     spell_hit = (gear.spell_hit or 0) + (rating.spell_hit or 0),
     dodge = dodge, parry_base = (tonumber(row.parry) or 0) + (gear.parry or 0) + (rating.parry or 0),
     block_base = (canBlock and ((tonumber(row.block) or 0) + (gear.block or 0) + (rating.block or 0)) or 0),
     can_parry = canParry, can_block = canBlock, defense = defense,
-    health = health, mana = mana, armor = armor, block_value = (gear.block_value or 0) * (mult.block_value or 1),
+    health = health, mana = mana, mana_bare = (manaCol[idx] or 0) + 20, armor = armor, block_value = shield and max(0, (gear.block_value or 0) + stats.str / 20 - 1) * (mult.block_value or 1) or 0,
     mp5 = gear.mp5 or 0, spi = stats.spi, int = stats.int, spirit_regen = row.spirit_regen,
-    threat_mult = (tonumber(form.threat_mult) or 1) * (mult.threat or 1), pet_mult = mods.pet_damage_mult or 1,
-    skill = mods.skill, weapons = weapons, shield = shield, procs = procs,
+    threat_mult = (tonumber(form.threat_mult) or 1) * (mult.threat or 1) * (1 + emods.threat_pct / 100),
+    own_rows = own, pet_mult = (mods.pet_damage_mult or 1) * (1 + emods.pet_pct / 100),
+    skill = M.Effects.Skills(mods.skill, emods, weapons.twohand), weapons = paws(form, level) or weapons, shield = shield, procs = procs,
     edits = tal.edits, enabled = tal.enabled, form = formName,
-    haste = (rating.haste or 0) / 100, ranged_haste = (rating.ranged_haste or 0) / 100,
-    talent_scoped = tal.scoped, talent_refund = tal.refund, heal_mult = mult.healing or 1,
-    self_taken = mult.taken or 1, offhand_mult = mult.offhand or 1, armor_ignore = (rating.armor_ignore or 0) / 100,
+    haste = ((rating.haste or 0) + emods.haste) / 100, ranged_haste = ((rating.ranged_haste or 0) + emods.ranged_haste) / 100,
+    done_mult = 1 + emods.done_pct / 100, spell_done = 1 + emods.spell_done_pct / 100, -- #962
+    talent_scoped = tal.scoped, talent_refund = tal.refund, heal_mult = (mult.healing or 1) * (1 + emods.heal_pct / 100),
+    self_taken = (mult.taken or 1) * (1 + emods.self_taken_pct / 100), offhand_mult = mult.offhand or 1, armor_ignore = (rating.armor_ignore or 0) / 100,
     cast_regen = min(rating.cast_regen or 0, 1),
-    stopped = M.Effects.Stopped(emods), shield_ps = emods.shield_ps, run_speed = emods.run_speed,
-    mount_speed = emods.mount_speed,
+    stopped = M.Effects.Stopped(emods), shield_ps = emods.shield_ps, struck = emods.struck, run_speed = emods.run_speed,
+    mount_speed = emods.mount_speed, target_armor = emods.armor_down,
   }
   overlay(sh, char.live)
-  talent_finish(sh, tal, weapons)
-  return sh, sources
+  talent_finish(sh, tal, sh.weapons)
+  if M.Ability then M.Ability.Apply(sh, char, ctx, G.purpose(char, spec), tal.rows, tal.ranks) end -- #961
+  return sh, sources, gear
 end
 
 G.sheet = sheet

@@ -320,6 +320,8 @@ R("TravelNet", DR.TravelNet.K, {
   PLAN_ROADS = "count|new road searches per live plan|",
   PLAN_QUEUE = "count|the walks past that budget a plan hands to the roads job|",
   REACH_MEMO = "points|reach kept per point on the graph before it starts again|",
+  ROAD_BACK = "share|the walk from you goes back from straight to road only when the road beats straight by this (#114 5)|",
+  HOW_MEMO = "targets|the walk from you's last answer kept for this many targets' x before it starts again|",
   SOLVE_EVERY = "nodes|the roads job's solve pauses every this many nodes scanned or rows read|",
   SKIP_SEC = "s|a leg the roads job is working on is not solved again for this long|",
 })
@@ -354,9 +356,12 @@ R("Roads", DR.Roads.C, {
   JOB_PAUSE_EVERY = "nodes|... and in the roads job every this many|",
   WALK_CACHE = "legs|cached walk legs before the cache starts again|",
   WALK_EXPAND = "nodes|a walk's road search stops after this many nodes|",
+  REUSE_YD = "yd|while you are this close to the last way's line from you, it is trimmed, not made again (#1008)|",
+  REUSE_SEGS = "segments|... on one of this many segments after the last one you were on|",
   JOB_MS = "ms|the roads job's work a frame|",
   JOB_BIG_MS = "ms|... while a graph is made|",
   JOB_MAX = "tasks|queued tasks of the roads job at most|",
+  JOB_NEXT = "s|the roads job waits this long for the next frame when the live plan has this one|",
 })
 
 R("Map", DR.Map.C, {
@@ -410,9 +415,6 @@ R("Duo", DR.Duo.K, {
   MOUNT = "x|mounted travel is this much faster from level 40|",
 })
 
-R("DungeonBags", DR.Dungeon.BAGS, {
-  DIRTY_SEC = "s|a loot burst rebuilds the dungeon tiles once, this long after its first bag update (#844)|",
-})
 R("DungeonAdvice", DR.Dungeon.ADVICE, {
   SLICE_MS = "ms|the loot's roll advice is made this long a frame, spread over frames (0: inside the paint) (#845)|",
 })
@@ -465,7 +467,7 @@ R("RouterDefaults", DR.Router._.DEFAULTS, {
   logCap = "slots|the quest log's size when the game gives none|",
 })
 
--- The gear model's world constants (#376). tools/gearmath.py is the reference; GearTable reads them for the caps.
+-- The gear model's world constants (#376). GearTable reads them for the caps, the website through tools/gearmath_data.py.
 R("GearMath", DR.GearMath.K, {
   MOB_HP_SCALE = "x|scales the classic mob health table|classic",
   MOB_DPS_SCALE = "x|scales the classic mob damage|classic",
@@ -526,6 +528,9 @@ R("GearMath", DR.GearMath.K, {
   CRUSH_PER = "%|crushing chance per point of that lead|classic",
   CRUSH_BASE = "%|subtracted from CRUSH_PER times the lead (15% at a 15 point lead)|classic",
   CRUSH_MULT = "x|damage of a crushing blow, as a multiple of a hit|classic",
+  HEAL_WINDOW_S = "s|the tank's burst window: one big heal cast (Holy Light 2.5 s; Greater Heal, Healing Wave talented); the boss's swings in it must not pass health (#904)|classic",
+  RAID_BOSS_SWING = "damage|one swing of a level-63 raid boss before armor: the median of 58 cMaNGOS raid bosses, base damage x DamageMultiplier (p25 1556, p75 3382), 2.0 s apart (#904)|classic",
+  DUNGEON60_BOSS_SWING = "damage|one swing of a level 60-62 dungeon boss before armor: the median of 38 cMaNGOS bosses, 2.0 s apart (#904)|classic",
 })
 
 -- #261: the rest of the file locals that decide (Actions, drop chances, gear margin, profession pick, nav rules and events)
@@ -542,6 +547,10 @@ R("LiveGear", DR.Live.GearK, {
   GEAR_THROTTLE = "s|the worn gear is scanned at most this often|",
   TIP_MEMO_SEC = "s|an item tooltip read is kept this long|",
   PROC_SHARE = "share|a weapon proc is worth this share of its DPS score without the model (#753)|",
+})
+R("LiveGearScan", DR.Live.GearScanK, {
+  SLICE_MS = "ms|the bag gear scan works in one frame until this much of the game's clock is spent, then yields (#1012)|",
+  MEMO_MAX = "links|the bag gear scan keeps the model's verdict of this many item links per state, then starts again (#1012)|",
 })
 
 R("ProfPick", DR.ProfPick.K, {
@@ -627,21 +636,16 @@ R("GearReview", DR.GearReview.K, {
   MEM_DAYS = "days|a talent group's worn set stays that spec's gear this long|",
 })
 
--- Where a piece of gear comes from, in seconds (#390). The same numbers as tools/gear_sources.py.
+-- Where a piece of gear comes from, in seconds (#390); the tools read these from docs/TUNABLES.md.
 -- TunablesReg.lua is at its size cap, so this table is registered here.
 R("GearSrc", DR.GearSrc.K, {
-  CLEAR_SEC = "s|an unmeasured dungeon run, the expected runs times this|ESTIMATE",
   KILL_SEC = "s|one world mob, the expected kills times this|ESTIMATE",
-  QUEST_SEC = "s|a quest reward, when the route has not priced the trip|ESTIMATE",
   VENDOR_SEC = "s|the walk to a vendor|ESTIMATE",
   AH_SEC = "s|a trip to the auction house|ESTIMATE",
   CRAFT_SEC = "s|making the item once the materials are in the bags|ESTIMATE",
-  REP_SEC = "s|a reputation reward whose standing is not met yet|ESTIMATE",
-  WIN_SHARE = "share|a dungeon drop's chance times this need roll|ESTIMATE",
+  WIN_SHARE = "share|a place score: a dungeon drop's chance times this need roll|ESTIMATE",
   AHEAD = "levels|a source whose required level is past this is out of reach|",
   BEHIND = "levels|a place score ignores a required level this far below you|",
-  TIME_VALUE_25 = "copper/min|what a minute is worth at level 25, doubling every 10 levels|",
-  TIME_VALUE_MIN = "copper/min|a minute is worth at least this|",
   SKILL_WINDOW = "points|a craft source at most this many skill points away|",
 })
 
@@ -663,6 +667,14 @@ R("Upload", DR.Upload.K, {
   CHECK = "s|how often the log is looked at (read at login)|",
   WAIT = "s|a fight pauses a build: looked at this often|",
   LOGOUT_MAX = "records|the most the logout scrubs (#477)|",
+  MAX = "records|the field holds the newest whole sessions until past this (#1026)|",
+})
+
+-- text/UploadAck.lua (#1026): sessions the website holds whole leave the saved file at login.
+R("UploadAck", DR.UploadAck.K, {
+  VERSION = "version|the DingRushAck version read; another frees nothing|",
+  KEEP = "sessions|the newest sessions never freed|",
+  SUMMARIES = "sessions|freed sessions' summaries kept (span, records, sy records)|",
 })
 
 -- How many bag tooltips the live gear model reads before it yields (#383). One slice stays under the nav tick.

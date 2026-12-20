@@ -28,22 +28,13 @@ Gear.K = K
 Gear.FAVOR = 3402
 local FAVOR_NAME = "Merchant's Favor"
 
-local SLOT_INV = { Back = { 15 }, Chest = { 5 }, Feet = { 8 }, Finger = { 11, 12 }, Hands = { 10 }, Head = { 1 },
-  Legs = { 7 }, MainHand = { 16 }, Neck = { 2 }, Ranged = { 18 }, SecondaryHand = { 17 }, Shoulder = { 3 },
-  Trinket = { 13, 14 }, Waist = { 6 }, Wrist = { 9 } }
-local SLOT_LABEL = { MainHand = "Main hand", SecondaryHand = "Off hand" }
+local SLOT_INV, SLOT_LABEL = DR.Names.SLOT_INV, DR.Names.SLOT_LABEL
 local LINE = { Blacksmithing = 164, Leatherworking = 165, Alchemy = 171, Cooking = 185, Tailoring = 197,
   Engineering = 202, Enchanting = 333, ["First Aid"] = 129, Mining = 186 }
-local STAT_LABEL = { sta = "stamina", str = "strength", agi = "agility", int = "intellect", spi = "spirit",
-  defense = "defense", damageDone = "spell power", sp = "spell power", heal = "healing", ap = "attack power",
-  crit = "crit", hit = "hit", dodge = "dodge", parry = "parry", blockValue = "block value", armor = "armor" }
-local STAT_KEY = { ITEM_MOD_STAMINA_SHORT = "sta", ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi",
-  ITEM_MOD_INTELLECT_SHORT = "int", ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "defense",
-  ITEM_MOD_SPELL_POWER_SHORT = "damageDone", ITEM_MOD_ATTACK_POWER_SHORT = "ap" }
-local STAT_ORDER = { "damageDone", "sp", "heal", "defense", "str", "agi", "int", "spi", "sta", "ap", "crit", "hit",
-  "dodge", "parry", "blockValue" }
+local STAT_ORDER = { "sp", "healing", "defense", "str", "agi", "int", "spi", "sta", "ap", "crit", "hit",
+  "dodge", "parry", "block_value" }
 -- Why a stat matters for a spec, when it isn't obvious.
-local STAT_NOTE = { PALADIN = { protection = { damageDone = "threat", sp = "threat" } } }
+local STAT_NOTE = { PALADIN = { protection = { sp = "threat" } } }
 
 -- Azeroth Commerce Authority (Alliance, Redridge) and Durotar Supply and Logistics (Horde, Barrens), WoW Forever 1.60.1:
 -- Waylaid Crates (mob drops) are filled with gathered or crafted goods into a Sealed Crate, turned in for Merchant's Favor
@@ -226,7 +217,7 @@ function Gear:LearnMerchant()
   local okN, n = pcall(GetMerchantNumItems)
   local npc
   if UnitGUID then
-    local guid = UnitGUID("npc")
+    local guid = DR.Plain(UnitGUID("npc")) -- secret in an instance (#1056)
     npc = type(guid) == "string" and tonumber(guid:match("^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)")) or nil
   end
   for i = 1, okN and num(n) or 0 do
@@ -346,8 +337,8 @@ function Gear:Index()
 end
 
 Gear._.DOT, Gear._.CACHE_SEC, Gear._.K, Gear._.FAVOR_NAME = DOT, CACHE_SEC, K, FAVOR_NAME
-Gear._.SLOT_INV, Gear._.SLOT_LABEL, Gear._.LINE, Gear._.STAT_LABEL = SLOT_INV, SLOT_LABEL, LINE, STAT_LABEL
-Gear._.STAT_KEY, Gear._.STAT_ORDER, Gear._.STAT_NOTE = STAT_KEY, STAT_ORDER, STAT_NOTE
+Gear._.SLOT_INV, Gear._.SLOT_LABEL, Gear._.LINE = SLOT_INV, SLOT_LABEL, LINE
+Gear._.STAT_ORDER, Gear._.STAT_NOTE = STAT_ORDER, STAT_NOTE
 Gear._.CAMP, Gear._.FAVOR_VENDOR, Gear._.CRATE, Gear._.FILLS = CAMP, FAVOR_VENDOR, CRATE, FILLS
 Gear._.SEALED, Gear._.SEALED_QUEST, Gear._.num, Gear._.GQ = SEALED, SEALED_QUEST, num, GQ
 Gear._.NF, Gear._.side, Gear._.faction, Gear._.myLevel, Gear._.inCombat = NF, side, faction, myLevel, inCombat

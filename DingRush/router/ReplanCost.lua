@@ -35,6 +35,17 @@ do
       "PD_DOWN", "PD_MAX", "PET_LEVEL", "PARTY_EFF", "FIX_MIN", "FIX_LO", "FIX_HI", "RUN", "CLASS", "NOPET", "PD_BAND",
       "GROUP_XP", "ZD" }) do COST[k] = MODEL.K[k] end
 
+    -- the speed you ride (COST.mount) from the smoothed one (v) once it settled on the client's (spd): each step of
+    -- its climb was a new travel graph and all its rows (#1008: 154 a session). -> true when it moved
+    COST.MOUNT_SETTLE = 0.25
+    function Replan.SeenRide(v, spd)
+      if not (v and spd and spd >= COST.MOUNT_MIN and math.abs(v - spd) <= COST.MOUNT_SETTLE) then return false end
+      local m = min(COST.MOUNT_MAX, spd)
+      if m <= (COST.mount or 0) then return false end
+      COST.mount = m
+      return true
+    end
+
     -- Your class for the kill model: cls when given (new #51: Hubs.lua's reference warrior), else the plan's (#181), else yours.
     local function classOf(cls)
       if cls then return cls end
@@ -322,14 +333,16 @@ do
       local idx = L.index
       if not idx then return false end
       if idx.repOnce == nil then
-        idx.repOnce = {}
+        local set = {} -- #1020: every quest's facts (~6 ms, 890 KB the first time): sliced, kept once whole
         for _, fq in ipairs(idx.list) do
           local g = Replan.LiveFacts(fq)
           if g and g.special % 2 == 0 then
-            for _, x in pairs(g.pre1 or NO_LIST) do if type(x) == "number" then idx.repOnce[x] = true end end
-            for _, x in pairs(g.preG or NO_LIST) do if type(x) == "number" then idx.repOnce[math.abs(x)] = true end end
+            for _, x in pairs(g.pre1 or NO_LIST) do if type(x) == "number" then set[x] = true end end
+            for _, x in pairs(g.preG or NO_LIST) do if type(x) == "number" then set[math.abs(x)] = true end end
           end
+          pause()
         end
+        idx.repOnce = set
       end
       return idx.repOnce[q] == true
     end

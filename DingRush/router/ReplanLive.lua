@@ -17,7 +17,7 @@ do
     local K = { MS = 4, FIGHT_MS = 1, AHEAD = 3, GRAY = 5, RED = 2, NEAR_MAX = 40, HUB_YD = 350, REACH_YD = 900,
       MAX_NEW = 10, MAX_LOG = 12, LOW = 2, KILLS = 8, USES = 5, USE_SEC = 12, ITEMS = 6,
       ATT_SEC = 90,       -- new #115: an objective ATT places (no spawn data): its time at the place
-      TALK_SEC = 15, HANDIN_SEC = 20, RADIUS = 80, EMPTY_RETRY = 60, DONE_RETRY = 60, MAP_GAP = 30,
+      TALK_SEC = DR.Model.K.TALK_SEC, HANDIN_SEC = DR.Model.K.HANDIN_SEC, RADIUS = 80, EMPTY_RETRY = 60, DONE_RETRY = 60, MAP_GAP = 30,
       LOW_GAP = 20, SAME_GAP = 120, MIN_GAP = 3, CACHE_SEC = 43200, WAIT_SEC = 15, SRC_MAX = 6, CHAIN_PASSES = 3,
       TALK_RED = 3, MAX_COUNT = 30, SIDE_RATE = 0.5,
       GRAY_UNLOCK = 0,    -- #659: a grey quest whose chain reaches a quest not grey within this many links is taken (0: none; off, 8 Dec gate)
@@ -39,6 +39,7 @@ do
     local EVENT_SORT = { [-22] = true, [-41] = true, [-284] = true, [-364] = true, [-365] = true, [-366] = true,
       [-367] = true, [-368] = true, [-369] = true, [-370] = true, [-374] = true, [-375] = true, [-376] = true,
       [-1001] = true, [-1002] = true, [-1003] = true, [-1005] = true, [-1006] = true, [-1007] = true, [-1008] = true }
+    Replan.EVENT_SORT = EVENT_SORT
     local ELLIPSIS = "\226\128\166"
     local L = { facts = {}, uiOf = {}, status = "idle", frac = 0, deaths = {}, fired = {},
       stats = { builds = 0, installs = 0, same = 0, slices = 0, ms = 0, maxMs = 0, yields = 0 } }
@@ -154,7 +155,7 @@ do
     -- Live planning needs QuestieDB's tables and Questie's ZoneDB (the map of a spawn).
     function Replan:LiveCan()
       local Q, Nd = DR.Data.Quests(), _G.NpcDB
-      local need = DR.Data and DR.Data.NEEDS or "Questie or the DingRush data plugin (DingRush_Data)" -- new #9
+      local need = DR.Data and DR.Data.NEEDS or "Questie (DingRush_Data alone has no quest data)" -- new #9
       if not (type(Q) == "table" and Q.Get and Q.GetAllIds and type(Nd) == "table" and Nd.Get) then
         return false, need
       end

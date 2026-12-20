@@ -71,7 +71,7 @@ function Data:Load(name)
   local f = api("LoadAddOn")
   if not f then return false, "no LoadAddOn" end
   self.loading = name
-  local ok, loaded, reason = pcall(f, name)
+  local ok, loaded, reason = DR.Perf.Load(f, name) -- #1012: "login: load <name>" in debug mode
   self.loading = nil
   if not ok then
     DR:Error("data load " .. name, loaded)
@@ -256,7 +256,8 @@ end
 Data.world = {}
 Data.WORLD = { supply = true, roads = true, fish = true, places = true, dungeons = true, hints = true,
   services = true, graveyards = true, transports = true, qflags = true, droppers = true, respawn = true, binds = true,
-  objectives = true, races = true, waits = true, questdeps = true }
+  objectives = true, races = true, waits = true, questdeps = true,
+  disenchant = true }
 
 -- #780: DingRush_Quests {[id] = {deps, gates, chain, fix, row}, partial?} through a proxy over _G.QuestDB (never written):
 -- the deps for every quest (unlisted: none; partial: a field it lacks is the core's), fix over Questie's (#788), row for a
@@ -655,13 +656,13 @@ end
 ---------------------------------------------------------------------------
 local NOTES = {
   plugin = "Install Questie for best results; using DingRush_Data (DingRush's own quest data) for now.",
-  none = "Install Questie for best results. Install Questie or the DingRush data plugin (DingRush_Data) for live "
-    .. "re-planning; without either DingRush only follows a route it already has (a planner route or a warm start).",
+  none = "Install Questie for best results: live re-planning needs its quest data. Without it DingRush only follows a route "
+    .. "it already has (a planner route or a warm start).",
 }
 Data.NOTES = NOTES
 -- new #9: what the live router needs when it has neither (Router.lua's LiveCan, the NOW card's line)
-Data.NEEDS = "Questie or the DingRush data plugin (DingRush_Data)"
-Data.NEEDS_LINE = "Install Questie or the DingRush data plugin for live re-planning"
+Data.NEEDS = "Questie (DingRush_Data alone has no quest data)"
+Data.NEEDS_LINE = "Install Questie for live re-planning"
 
 function Data:Start()
   self:List(true)
@@ -760,7 +761,7 @@ end
 -- new #9: the world data before anything reads it (every core file has run; DingRush_Data depends on DingRush)
 DR:On("ADDON_LOADED", function(_, name)
   if name ~= ADDON then return end
-  local ok, err = pcall(Data.LoadWorld, Data)
+  local ok, err = pcall(DR.Perf.Step, "Data.LoadWorld", Data.LoadWorld, Data)
   if not ok then DR:Error("data world", err) end
 end)
 
@@ -773,15 +774,16 @@ DR:On("PLAYER_LOGIN", function()
     DR.Print("|cffff4040DingRush was updated with a new file: exit and restart the game (a /reload is not enough). "
       .. "Distances are off until then.|r")
   end
-  local ok, err = pcall(Data.Start, Data)
+  local step = DR.Perf.Step -- #1012: each step timed in debug mode
+  local ok, err = pcall(step, "Data.Start", Data.Start, Data)
   if not ok then DR:Error("data start", err) end
-  ok, err = pcall(Data.LoadRoutes, Data)
+  ok, err = pcall(step, "Data.LoadRoutes", Data.LoadRoutes, Data)
   if not ok then DR:Error("data routes", err) end
   if DR.Plugins then -- #13: no route of its own -> a seed plugin's route (personal routes, then a warm start)
-    ok, err = pcall(DR.Plugins.SeedLogin, DR.Plugins)
+    ok, err = pcall(step, "Plugins.SeedLogin", DR.Plugins.SeedLogin, DR.Plugins)
     if not ok then DR:Error("data seed", err) end
   end
-  ok, err = pcall(Data.Tidy, Data) -- #185
+  ok, err = pcall(step, "Data.Tidy", Data.Tidy, Data) -- #185
   if not ok then DR:Error("data tidy", err) end
   if C_Timer then
     C_Timer.After(10, DR.Safe("data prune", function()

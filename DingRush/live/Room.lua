@@ -5,8 +5,7 @@ local Live = DR.Live
 local floor, huge = math.floor, math.huge
 local format, tonumber, tostring, type, select, ipairs = string.format, tonumber, tostring, type, select, ipairs
 -- #153: the earlier parts' locals (Live._)
-local COLOR, qdb, bagInfo, numSlots, itemInstant = Live._.COLOR, Live._.qdb, Live._.bagInfo, Live._.numSlots,
-  Live._.itemInstant
+local COLOR, qdb, numSlots, itemInstant = Live._.COLOR, Live._.qdb, Live._.numSlots, Live._.itemInstant
 
 local ROOM = {
   DESTROY_SEC = 5,  -- a destroy takes this long (pick it up, drop it, confirm)
@@ -35,36 +34,152 @@ function Live:RoomNeed(s)
   return nil
 end
 
+-- #1021: DR.Gen.learn, the skills counter but TRADE_SKILL_LIST_UPDATE (the window re-lists on every cast: Live.recipeVer
+-- moves when its recipes do)
+local LEARN = { "SKILL_LINES_CHANGED", "CHAT_MSG_SKILL", "NEW_RECIPE_LEARNED", "LEARNED_SPELL_IN_TAB", "SPELLS_CHANGED" }
+do
+  local G = DR.Gen
+  local bump = G.Bump
+  G.learn, G.LEARN = 0, LEARN
+  function G.Bump(k) bump(k); if k == "skills" then G.learn = G.learn + 1 end end
+  for _, ev in ipairs(LEARN) do DR:On(ev, function() G.learn = G.learn + 1 end) end
+end
+
+-- #1021: a slot's judgement {gen, link, n, locked, skip, kind, to, mr} (bag, slot), good while gen is judgedGen (the
+-- tables are reused), and the item totals of the last census
+local judged, totals, lastTotals, judgedGen, infos = {}, {}, {}, 0, {}
+local function wipe(t) for k in pairs(t) do t[k] = nil end end
+local SK = {} -- "bag:slot", the mail set's keys, made once
+local function slotKey(bag, slot)
+  local r = SK[bag] or {}
+  SK[bag] = r
+  r[slot] = r[slot] or (bag .. ":" .. slot)
+  return r[slot]
+end
+
+-- what the marks read but the bags (#756): quests, gear, real skill changes and recipes (not the window's re-list), level,
+-- the settings
+local function setVer() return DR.Settings and DR.Settings.ver end
+local function sameBase(c, G, L)
+  return c.q == G.quest and c.e == G.equip and c.l == G.level and c.r == L.recipeVer and c.o == setVer()
+end
+-- the last built keep index (Craft:KeepIndex: a rank change builds it again; in the game in a job): read here, never built
+local function keepIdx() local C = DR.Craft; local k = C and C.keepIdx return k and k.idx or false end
+-- two keep-index entries alike for a mark: kept or not, and what a held keep reads (the profession, its grey); its text
+-- (the source's distance) is no mark
+local function sameEntry(a, b)
+  if a == b then return true end
+  if not (a and b) then return false end
+  return a.prof == b.prof and a.greyAt == b.greyAt and a.rid == b.rid and a.learned == b.learned
+end
+-- the professions' names in a reused list; their generation moves when one came or went (the mail routes and First Aid
+-- read them)
+local profNames, namesGen = {}, 0
+local function profsGen(L)
+  local list, moved, n = type(L.profs) == "table" and L.profs or nil, false, 0
+  if not list then return namesGen end
+  for i, p in ipairs(list) do
+    n = i
+    if profNames[i] ~= p.name then profNames[i], moved = p.name, true end
+  end
+  for i = #profNames, n + 1, -1 do profNames[i], moved = nil, true end
+  if moved then namesGen = namesGen + 1 end
+  return namesGen
+end
+
+-- A slot's judgement is kept while its item, count and lock, its item's total in the bags, its mail-set reason and the
+-- rest above did not move; gear (it is judged against the other pieces) and a held advice are judged again. A rank
+-- change alone (#1021) reaches a slot only through its keep-index entry (or a recipe item, routed by your professions).
+local function keptJudgement(e, info, cls, mail, sk, ki)
+  return e and e.gen == judgedGen and e.link == info.hyperlink and e.n == info.stackCount and e.locked == (info.isLocked and true or false)
+    and not e.held and cls ~= 2 and cls ~= 4 and totals[info.itemID] == lastTotals[info.itemID] and mail[sk] == e.mr
+    and (ki == nil or (cls ~= 9 and sameEntry(e.kt, ki and ki[info.itemID] or false)))
+end
+
 -- The bags when they are short, kept per bag, quest, gear, skill and level change: {vendor = slots with a vendor mark (red X, greys
 -- included, #756), mail = slots marked for an alt, to = that alt, cheap = {name, v} the cheapest grey or no-value item}.
 -- lazy (the bags are not short): a census up to LAZY_SEC old will do.
 function Live:RoomScan(now, lazy)
-  local key = DR.Gen.Key("bag", "quest", "equip", "skills", "level") -- (#756: what the marks read)
+  local G = DR.Gen
   local c = self.roomScan
-  if c and (c.key == key or (lazy and now - c.t < ROOM.LAZY_SEC)) then return c end
-  c = { key = key, t = now, vendor = 0, mail = 0 }
+  local pn = profsGen(self)
+  local base = c and sameBase(c, G, self) and c.pn == pn
+  local rest = base and c.s == G.learn
+  if c and ((rest and c.b == G.bag) or (lazy and now - c.t < ROOM.LAZY_SEC)) then return c end
+  if not base then judgedGen = judgedGen + 1 end
+  -- #1021: a rank change (or a keep index built since) compares each slot's keep entry; nil: not asked
+  local ki
+  if base and not rest then
+    local C = DR.Craft
+    if C and C.KeepIndex then pcall(C.KeepIndex, C) end
+    ki = keepIdx()
+  elseif base and c.k ~= keepIdx() then
+    ki = keepIdx()
+  end
+  c = { t = now, vendor = 0, mail = 0, q = G.quest, e = G.equip, s = G.learn, l = G.level, r = self.recipeVer, b = G.bag,
+    o = setVer(), pn = pn }
+  totals, lastTotals = lastTotals, totals
+  wipe(totals)
+  for bag = 0, 4 do
+    local row = infos[bag] or {}
+    infos[bag] = row
+    for slot = 1, numSlots(bag) do row[slot] = false end
+  end
+  -- #1021: the shared bags snapshot (DR.Bags, kept per bag change): the game makes a table per slot read
+  for _, it in ipairs(DR.Bags(4)) do
+    local info, row = it.info, infos[it.bag]
+    local id = info.itemID
+    if id and row then
+      row[it.slot] = info
+      totals[id] = (totals[id] or 0) + (info.stackCount or 1)
+    end
+  end
+  local mail = base and self:MailSet() or SK -- (no judgement kept: each slot's own advice asks the set)
   local M = DR.Marks
   for bag = 0, 4 do
+    local seen = infos[bag]
     for slot = 1, numSlots(bag) do
-      local info = bagInfo(bag, slot)
-      if info and not info.isLocked and itemInstant(info.itemID) ~= 12
-          and not (M and M.IsQuestSlot and M:IsQuestSlot(bag, slot, info)) then
-        local a = self:ItemAdvice(bag, slot)
-        local kind = type(a) == "table" and a.kind or nil
+      local info = seen[slot] or nil
+      seen[slot] = false
+      local row = judged[bag] or {}
+      judged[bag] = row
+      local e = row[slot]
+      local cls = info and itemInstant(info.itemID)
+      local sk = slotKey(bag, slot)
+      if info and not keptJudgement(e, info, cls, mail, sk, ki) then
+        e = e or {}
+        row[slot] = e
+        e.gen, e.link, e.n, e.held = judgedGen, info.hyperlink, info.stackCount, nil
+        e.locked = info.isLocked and true or false
+        e.skip = info.isLocked or cls == 12 or (M and M.IsQuestSlot and M:IsQuestSlot(bag, slot, info)) or false
+        e.kind, e.to, e.v, e.name = nil, nil, nil, nil
+        if not e.skip then
+          self.adviceHeld = nil
+          local a = self:ItemAdvice(bag, slot)
+          e.kind = type(a) == "table" and a.kind or nil
+          e.to, e.held, e.mr = e.kind == "mail" and a.to or nil, self.adviceHeld, (self.mailSet or SK)[sk]
+        end
+        local k2 = keepIdx() -- (the entry its advice read)
+        e.kt = k2 and k2[info.itemID] or false
+      elseif not info and e then
+        e.link = nil
+      end
+      if info and not e.skip then
+        local kind = e.kind
         local grey = info.quality == 0
         if kind == "mail" then
-          c.mail, c.to = c.mail + 1, c.to or a.to
+          c.mail, c.to = c.mail + 1, c.to or e.to
         elseif kind == "vendor" then
           c.vendor = c.vendor + 1
         end
         -- only a grey goes: a no-value item may be a class reagent, the Hearthstone, a key
         if grey and kind ~= "keep" and kind ~= "mail" then
-          local price = tonumber((select(11, DR.ItemInfo(info.itemID or info.hyperlink)))) or 0
-          local v = info.hasNoValue and 0 or price * (info.stackCount or 1)
-          if not c.cheap or v < c.cheap.v then
+          if not e.v then -- (kept with the judgement: the link and count are in it)
+            local price = tonumber((select(11, DR.ItemInfo(info.itemID or info.hyperlink)))) or 0
             local name = info.hyperlink and info.hyperlink:match("%[(.-)%]") or DR.ItemInfo(info.itemID)
-            c.cheap = { v = v, name = type(name) == "string" and name or "a grey item" }
+            e.v, e.name = info.hasNoValue and 0 or price * (info.stackCount or 1), type(name) == "string" and name or "a grey item"
           end
+          if not c.cheap or e.v < c.cheap.v then c.cheap = e end
         end
       end
     end
@@ -75,6 +190,7 @@ function Live:RoomScan(now, lazy)
     c.cheap = { v = 0, name = format("%d Soul Shard%s", extra, extra == 1 and "" or "s"),
       text = format("Make room: destroy %d Soul Shard%s (you keep %d)", extra, extra == 1 and "" or "s", keep) }
   end
+  c.k = keepIdx()
   self.roomScan = c
   return c
 end

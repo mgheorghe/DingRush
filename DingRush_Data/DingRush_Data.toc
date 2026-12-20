@@ -10,8 +10,8 @@
 ## X-Credits-ATT: AllTheThings contributors (https://github.com/ATTWoWAddon/AllTheThings, commit ec8da4e62316, 2026-12-10)
 ## X-Provenance: ATT fill, not clean-room (Wowhead accepted as its source); remove by rebuilding without --with-att
 ## X-DingRush-Kind: data
-## X-DingRush-Digest: d0a5603d53d9
-## X-DingRush-Built: 2026-12-16
+## X-DingRush-Digest: f133d8f6dafa
+## X-DingRush-Built: 2026-12-20
 
 Zones.lua
 Supply.lua
@@ -21,6 +21,7 @@ Places.lua
 Dungeons.lua
 Hints.lua
 QuestFlags.lua
+Disenchant.lua
 Objectives.lua
 Races.lua
 QuestWaits.lua

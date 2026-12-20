@@ -50,7 +50,9 @@ do
     local f = (C_Item and C_Item.GetItemCount) or GetItemCount
     if not (f and id) then return 0 end
     local ok, n = pcall(f, id, bank and true or false)
-    return ok and num(n) or 0
+    n = ok and num(n) or 0
+    DR.Craft.Watch(id, bank, n) -- (#1023: the bag mark watches it)
+    return n
   end
   local function dbGet(db, id, field)
     local D = DR.Data.DB(db)

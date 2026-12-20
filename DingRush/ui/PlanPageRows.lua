@@ -165,33 +165,39 @@ local syCache
 function PP.StayRecords(since)
   since = tonumber(since) or 0
   local list = type(DingRushLog) == "table" and type(DingRushLog.sessions) == "table" and DingRushLog.sessions or {}
+  local sent = type(DingRushLog) == "table" and type(DingRushLog.sent) == "table" and DingRushLog.sent.list
+  sent = type(sent) == "table" and sent or {}
   local last = list[#list]
-  local sig = format("%d:%d:%d:%d", #list, type(last) == "table" and type(last.recs) == "table" and #last.recs or 0,
-    since, tonumber(type(last) == "table" and last.start) or 0)
+  local sig = format("%d:%d:%d:%d:%d", #list, DR.Recs.Count(last),
+    since, tonumber(type(last) == "table" and last.start) or 0, #sent)
   if syCache and syCache.sig == sig then return syCache.out end
-  local out = {}
-  for _, s in ipairs(list) do
-    if type(s) == "table" and type(s.recs) == "table" then
+  local out, from = {}, {}
+  for _, e in ipairs(sent) do -- #1026: the freed sessions keep their sy records
+    if type(e) == "table" and type(e.sy) == "table" then from[#from + 1] = { start = e.start, recs = e.sy } end
+  end
+  for _, s in ipairs(list) do from[#from + 1] = s end
+  for _, s in ipairs(from) do
+    if DR.Recs.Has(s) then
       local st = tonumber(s.start) or 0
-      for _, r in ipairs(s.recs) do
-        if type(r) == "string" and r:sub(1, 3) == "sy," then
-          local f = {}
-          for part in (r .. ","):gmatch("(.-),") do f[#f + 1] = part end
-          local at = st + (tonumber(f[2]) or 0)
-          if at >= since and tonumber(f[8]) then
-            out[#out + 1] = { zone = f[3], map = tonumber(f[4]), l0 = tonumber(f[5]), l1 = tonumber(f[6]), hub = f[7],
-              secs = tonumber(f[8]), priced = tonumber(f[9]), fight = tonumber(f[10]) or 0, travel = tonumber(f[11]) or 0,
-              town = tonumber(f[12]) or 0, dead = tonumber(f[13]) or 0, idle = tonumber(f[14]) or 0, at = at,
-              -- #265: followed, taxi, boat, mount, errand; the priced part by kind (Plan.Kinds.Split's names)
-              followed = tonumber(f[15]), taxi = tonumber(f[16]), boat = tonumber(f[17]), mount = tonumber(f[18]),
-              errand = tonumber(f[19]), pt = tonumber(f[20]), pk = tonumber(f[21]), pf = tonumber(f[22]),
-              pg = tonumber(f[23]), pfi = tonumber(f[24]), pw = tonumber(f[25]), pfl = tonumber(f[26]),
-              pbt = tonumber(f[27]) }
-          end
+      local lastT = tonumber(tostring(DR.Recs.Last(s)):match("^[^,]*,([%d%.]+)"))
+      for _, r in ipairs((not lastT or st + lastT >= since) and DR.Recs.Prefix(s, "sy,") or {}) do
+        local f = {}
+        for part in (r .. ","):gmatch("(.-),") do f[#f + 1] = part end
+        local at = st + (tonumber(f[2]) or 0)
+        if at >= since and tonumber(f[8]) then
+          out[#out + 1] = { zone = f[3], map = tonumber(f[4]), l0 = tonumber(f[5]), l1 = tonumber(f[6]), hub = f[7],
+            secs = tonumber(f[8]), priced = tonumber(f[9]), fight = tonumber(f[10]) or 0, travel = tonumber(f[11]) or 0,
+            town = tonumber(f[12]) or 0, dead = tonumber(f[13]) or 0, idle = tonumber(f[14]) or 0, at = at,
+            -- #265: followed, taxi, boat, mount, errand; the priced part by kind (Plan.Kinds.Split's names)
+            followed = tonumber(f[15]), taxi = tonumber(f[16]), boat = tonumber(f[17]), mount = tonumber(f[18]),
+            errand = tonumber(f[19]), pt = tonumber(f[20]), pk = tonumber(f[21]), pf = tonumber(f[22]),
+            pg = tonumber(f[23]), pfi = tonumber(f[24]), pw = tonumber(f[25]), pfl = tonumber(f[26]),
+            pbt = tonumber(f[27]) }
         end
       end
     end
   end
+  if #sent > 0 then table.sort(out, function(x, y) return x.at < y.at end) end -- a kept session may be older
   syCache = { sig = sig, out = out }
   return out
 end

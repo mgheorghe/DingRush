@@ -5,28 +5,20 @@ M.Live = { SCAN_PER = 16, DELAY = 1 }
 local G = M._
 G.linkCache = G.linkCache or {}
 
-local STAT_KEY = {
-  ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_STAMINA_SHORT = "sta",
-  ITEM_MOD_INTELLECT_SHORT = "int", ITEM_MOD_SPIRIT_SHORT = "spi",
-  ITEM_MOD_ATTACK_POWER_SHORT = "ap", ITEM_MOD_RANGED_ATTACK_POWER_SHORT = "rap",
-  ITEM_MOD_SPELL_POWER_SHORT = "sp", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "healing",
-  ITEM_MOD_CRIT_RATING_SHORT = "crit", ITEM_MOD_HIT_RATING_SHORT = "hit",
-  ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "defense", ITEM_MOD_DODGE_RATING_SHORT = "dodge",
-  ITEM_MOD_PARRY_RATING_SHORT = "parry", ITEM_MOD_BLOCK_RATING_SHORT = "block",
-  ITEM_MOD_BLOCK_VALUE_SHORT = "block_value", ITEM_MOD_MANA_REGENERATION_SHORT = "mp5",
-  RESISTANCE0_NAME = "armor", ITEM_MOD_DAMAGE_PER_SECOND_SHORT = "weapon_dps",
-}
+local STAT_KEY = DR.Names.API
 local SKILL = {
-  sword = "sword", axe = "axe", mace = "mace", dagger = "dagger", fist = "fist",
-  polearm = "polearm", staff = "staff", bow = "bow", gun = "gun", crossbow = "crossbow", wand = "wand",
+  sword = "sword", axe = "axe", mace = "mace", dagger = "dagger", fist = "fist", ["fist weapon"] = "fist",
+  polearm = "polearm", staff = "staff", bow = "bow", gun = "gun", crossbow = "crossbow", wand = "wand", thrown = "thrown",
 }
 local TWO_HAND = { polearm = true, staff = true }
+local HAND = { ["one-hand"] = true, ["one-handed"] = true, ["two-hand"] = "2h", ["two-handed"] = "2h",
+  ["main hand"] = true, ["off hand"] = true, ranged = true, thrown = true, [""] = true }
+-- GetItemInfoInstant's weapon subclass (#898 G2): the skill, and "2h" for a two-hander
+local SUBCLASS = { [0] = { "axe" }, { "axe", "2h" }, { "bow" }, { "gun" }, { "mace" }, { "mace", "2h" },
+  { "polearm", "2h" }, { "sword" }, { "sword", "2h" }, [10] = { "staff", "2h" }, [13] = { "fist" },
+  [15] = { "dagger" }, [16] = { "thrown" }, [18] = { "crossbow" }, [19] = { "wand" } }
 -- The same slot names Advise.Read uses, so wearing a piece replaces that slot and not the rest of the set.
-local INV_SLOT = {
-  [1] = "head", [2] = "neck", [3] = "shoulder", [5] = "chest", [6] = "waist", [7] = "legs",
-  [8] = "feet", [9] = "wrist", [10] = "hands", [11] = "finger", [12] = "finger", [13] = "trinket",
-  [14] = "trinket", [15] = "cloak", [16] = "mainhand", [17] = "offhand", [18] = "ranged",
-}
+local INV_SLOT = DR.Names.INV_SLOT
 
 local function plain(v)
   if DR.Plain then return DR.Plain(v) end
@@ -61,6 +53,30 @@ function M.ClearCache()
   G.scanCursor = nil
 end
 
+-- A weapon's skill and hands from its type line ("One-Hand" | "Mace", or "Two-Handed Sword"); one reader for the
+-- worn piece and the one judged (#898 G2).
+function M.WeaponKind(lines)
+  local skill, hands
+  for _, row in ipairs(lines or {}) do
+    local left, right = lineText(row)
+    local l, r = left:lower():gsub("^%s+", ""):gsub("%s+$", ""), right:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local hw, tw = l, r
+    if r == "" then hw, tw = l:match("^(.-)%s*(%a+)s?$") end
+    if hw and HAND[hw] and SKILL[tw or ""] and not skill then
+      skill = SKILL[tw]
+      if HAND[hw] == "2h" then hands = "2h" end
+    elseif HAND[l] == "2h" then hands = "2h" end
+  end
+  if skill and TWO_HAND[skill] then hands = "2h" end
+  return skill, hands
+end
+
+-- The same from GetItemInfoInstant's class and subclass, when the client gives them.
+function M.WeaponSubclass(classID, sub)
+  local s = classID == 2 and SUBCLASS[tonumber(sub) or -1]
+  if s then return s[1], s[2] end
+end
+
 function M.ReadItem(link, stats, lines, slot)
   local item = { slot = slot or "gear", src = "game", link = link, stats = {} }
   for key, value in pairs(stats or {}) do
@@ -71,19 +87,17 @@ function M.ReadItem(link, stats, lines, slot)
     elseif stat == "weapon_dps" and n then item._dps = n
     elseif stat and n then item.stats[stat] = (item.stats[stat] or 0) + n end
   end
-  local speed, dps, minD, maxD, skill, hands, proc
+  local speed, dps, minD, maxD, proc, block
+  local skill, hands = M.WeaponKind(lines)
   for _, row in ipairs(lines or {}) do
     local left, right = lineText(row)
     speed = speed or tonumber(right:match("^%s*Speed%s+(%d+%.?%d*)") or left:match("^%s*Speed%s+(%d+%.?%d*)"))
     dps = dps or tonumber(left:match("%((%d+%.?%d*)%s+damage per second%)"))
-    local lo, hi = left:match("(%d+)%s*%-%s*(%d+)%s*[Dd]amage")
-    if lo then minD, maxD = tonumber(lo), tonumber(hi) end
+    local lo, hi = left:match("^%s*(%d+)%s*%-%s*(%d+)%s*%a*%s*[Dd]amage") -- (a wand's "20 - 38 Arcane Damage", #1046)
+    if lo and not minD then minD, maxD = tonumber(lo), tonumber(hi) end
     local low = left:lower()
-    if low:find("two%-hand", 1, false) or low:find("two hand", 1, true) then hands = "2h" end
-    for word, name in pairs(SKILL) do
-      if low:find(word, 1, true) then skill = name end
-    end
-    if low == "shield" or low:find("^shield%s") then item.shield = true end
+    if low == "shield" or low:find("^shield%s") or right:lower():find("^%s*shield%s*$") then item.shield = true end
+    block = block or tonumber(left:match("^%s*(%d+)%s+Block%s*$")) -- #897: a shield's block value
     local pmin, pmax, school = left:match("[Cc]hance on hit:%s*(%d+)%s*to%s*(%d+)%s*(%a+)")
     if pmin then
       proc = { name = "Proc", min = tonumber(pmin), max = tonumber(pmax), school = school:lower(), src = "game" }
@@ -109,7 +123,9 @@ function M.ReadItem(link, stats, lines, slot)
   end
   item._dps = nil
   if proc then item.proc = proc end
-  item.effects = M.Effects.Read(lines) -- Use and Equip lines (#693)
+  M.Effects.Attach(item, lines) -- Use and Equip lines (#693)
+  M.Effects.Settle(item.stats, item.effects) -- #898 G3: as Advise.Read
+  item.block_value = M.Effects.BlockValue(item.block_value, block, item.effects)
   if not next(item.stats) then item.stats = nil end
   return item
 end
@@ -118,16 +134,9 @@ function M.CacheItem(link, stats, lines, slot)
   if not link then return nil end
   local hit = G.linkCache[link]
   if hit then return hit end
-  local item = M.ReadItem(link, stats, lines, slot)
+  local item = DR.GearKnown.Apply(M.ReadItem(link, stats, lines, slot), link, stats, lines) -- (#1046)
   G.linkCache[link] = item
   return item
-end
-
-local function itemStats(link)
-  local f = type(C_Item) == "table" and C_Item.GetItemStats or _G.GetItemStats
-  if type(f) ~= "function" or not link then return nil end
-  local ok, stats = pcall(f, link)
-  if ok and type(stats) == "table" then return stats end
 end
 
 local function tipRows(data)
@@ -142,8 +151,12 @@ local function bagLines(bag, slot)
   if ok then return tipRows(data) end
 end
 
-local function invLines(slot)
+local function invLines(slot, link)
   local T = C_TooltipInfo
+  if link then -- #1048: the trinket a swap took off isn't in the slot: read by its link
+    local ok, data = pcall(function() return T.GetHyperlink(link) end)
+    return ok and data and tipRows(data) or nil
+  end
   if type(T) ~= "table" or type(T.GetInventoryItem) ~= "function" then return nil end
   local ok, data = pcall(T.GetInventoryItem, "player", slot)
   if ok then return tipRows(data) end
@@ -190,7 +203,7 @@ function M.ScanBags()
     else
       local link = bagLink(cur.bag, cur.slot)
       if link and not G.linkCache[link] and wearable(link) then
-        M.CacheItem(link, itemStats(link), bagLines(cur.bag, cur.slot), "gear")
+        M.CacheItem(link, DR.ItemStats(link), bagLines(cur.bag, cur.slot), "gear")
         reads = reads + 1
       end
       cur.slot = cur.slot + 1
@@ -204,15 +217,15 @@ local function worn()
   local items = {}
   if type(GetInventoryItemLink) ~= "function" then return items end
   for slot = 1, 18 do
-    local ok, link = pcall(GetInventoryItemLink, "player", slot)
+    local ok, link, off = pcall(DR.WornLink, slot)
     if ok and link then
       local where = INV_SLOT[slot]
       if where then
         local item = G.linkCache[link]
-        if not item then item = M.CacheItem(link, itemStats(link), invLines(slot), where) end
+        if not item then item = M.CacheItem(link, DR.ItemStats(link), invLines(slot, off and link), where) end
         if item then
           item = G.copy(item)
-          item.slot = where
+          item.slot, item.inv = where, slot
           if slot == 17 and item.shield then item.slot = "offhand" end
           items[#items + 1] = item
         end
@@ -235,10 +248,6 @@ local function withWeapon(items, class, spec, level)
   return items
 end
 
-local function tabInfo(tab, group) return DR.Talents.Tab(tab, group) end
-
-local function talentRanks(group) return DR.Talents.Ranks(group) end
-
 local function matchSpec(doc, tab)
   if type(tab) ~= "string" then return nil end
   local want = tab:lower():gsub("[%s%-_]+", "")
@@ -248,27 +257,18 @@ local function matchSpec(doc, tab)
   end
 end
 
+-- Each talent group's spec and ranks; no spec for a group with no points, no points either for one that can't be read.
+-- A client without the old talent API and no spec known yet: the class's first spec, the one it levels as.
 local function groups(doc)
-  if type(GetTalentTabInfo) ~= "function" then
-    return { { group = 1, spec = (doc.spec_order or {})[1], talents = {} } }
+  local T = DR.Talents
+  local out, known = {}, false
+  for g = 1, T.Groups() do
+    local best, pts = T.Tree(g)
+    known = known or best ~= nil
+    out[g] = { group = g, spec = matchSpec(doc, best), talents = best and T.Ranks(g) or {}, points = pts }
   end
-  local nGroups = 1
-  if type(GetNumTalentGroups) == "function" then nGroups = tonumber(GetNumTalentGroups()) or 1
-  elseif type(GetNumSpecGroups) == "function" then nGroups = tonumber(GetNumSpecGroups()) or 1 end
-  nGroups = math.max(1, math.min(2, nGroups))
-  local tabs = tonumber(type(GetNumTalentTabs) == "function" and GetNumTalentTabs()) or 3
-  local out = {}
-  for g = 1, nGroups do
-    local best, pts = nil, 0
-    for tab = 1, math.min(tabs, 4) do
-      local name, p = tabInfo(tab, g)
-      if name and p > pts then best, pts = name, p end
-    end
-    if best and pts > 0 then
-      out[#out + 1] = { group = g, spec = matchSpec(doc, best), talents = talentRanks(g), points = pts }
-    else
-      out[#out + 1] = { group = g, spec = nil, talents = {}, points = 0 }
-    end
+  if not known and (T.Traits() or type(GetTalentTabInfo) ~= "function") then
+    return { { group = T.Group(), spec = (doc.spec_order or {})[1], talents = {} } }
   end
   return out
 end
@@ -278,40 +278,45 @@ local function liveSheet()
   local map = { str = 1, agi = 2, sta = 3, int = 4, spi = 5 }
   local stats = {}
   local live = { stats = stats }
+  local function plain(v)
+    if issecretvalue and issecretvalue(v) then live.secret = true return nil end
+    return v
+  end
   for stat, i in pairs(map) do
     local _, v = UnitStat("player", i)
-    v = DR.Plain(v)
+    v = plain(v)
     if type(v) == "number" then stats[stat] = v end
   end
   if type(UnitAttackPower) == "function" then
     local base, pos, neg = UnitAttackPower("player")
-    base, pos, neg = DR.Plain(base), DR.Plain(pos), DR.Plain(neg)
+    base, pos, neg = plain(base), plain(pos), plain(neg)
     if type(base) == "number" then live.ap = base + (tonumber(pos) or 0) + (tonumber(neg) or 0) end
   end
   if type(UnitHealthMax) == "function" then
-    local h = DR.Plain(UnitHealthMax("player"))
+    local h = plain(UnitHealthMax("player"))
     if type(h) == "number" then live.health = h end
   end
   if type(UnitArmor) == "function" then
     local base, eff = UnitArmor("player")
-    base, eff = DR.Plain(base), DR.Plain(eff)
+    base, eff = plain(base), plain(eff)
     local n = type(eff) == "number" and eff or base
     if type(n) == "number" then live.armor = n end
   end
   if type(GetCritChance) == "function" then
-    local n = GetCritChance()
+    local n = plain(GetCritChance())
     if type(n) == "number" then live.melee_crit = n end
   end
   if type(GetSpellCritChance) == "function" then
-    local n = GetSpellCritChance(2)
+    local n = plain(GetSpellCritChance(2))
     if type(n) == "number" then live.spell_crit = n end
   end
   if type(GetDodgeChance) == "function" then
-    local n = GetDodgeChance()
+    local n = plain(GetDodgeChance())
     if type(n) == "number" then live.dodge = n end
   end
   if type(UnitDefense) == "function" then
     local base, mod = UnitDefense("player")
+    base, mod = plain(base), plain(mod)
     if type(base) == "number" then live.defense = base + (tonumber(mod) or 0) end
   end
   return live
@@ -355,14 +360,15 @@ function M.WeightsCommand()
     if #items == 0 and not live then items = nil end
     for _, g in ipairs(groups(doc)) do
       if not g.spec then
-        DR.Print(string.format("spec %d: no talent points", g.group))
+        DR.Print(string.format(g.points and "spec %d: no talent points" or "spec %d: its talents can't be read now", g.group))
       else
         local use = items and G.copy(items) or nil
         if use and not hasWeapon(use) then withWeapon(use, class, g.spec, level) end
         local char = M.Character(race, class, g.spec, level, {
           items = use, talents = g.talents, live = live, defaults = use == nil,
         })
-        local done = M.Report(char)
+        local GS = DR.GearSettings
+        local done = M.Report(char, M.Ctx({ k = GS and GS.ModelK and GS.ModelK() })) -- (the sliders' shares)
         DR.Print(string.format("%s (spec %d) level %d purpose %s", g.spec, g.group, char.level, done.purpose))
         DR.Print("main: " .. join(done.main, done.weights))
         DR.Print("secondary: " .. join(done.secondary, done.weights))
@@ -400,7 +406,7 @@ if DR.On then
 end
 
 -- What #384's advisor calls. Compare and Loadout wear the piece in this model; Kept is both talent sets.
--- Scan: the bag scan (Equip X) uses this model; false keeps the WEIGHTS fallback for a test or an opt-out.
+-- Scan: the bag scan (Equip X) uses this model; false keeps the stand-in weights (gear/StandIn.lua) for a test or an opt-out.
 local GM = { Scan = true }
 DR.GearModel = GM
 local ICON = { tank = "shield", dps = "sword", healer = "cross", heal = "cross" }
@@ -454,7 +460,35 @@ local function liveChar(spec)
   if #items == 0 then items = nil end
   return M.Character(race, class, specName, level, {
     items = items, talents = talents, live = liveSheet(), defaults = items == nil,
+    pvp_type = DR.GearSettings and DR.GearSettings.PvpType and DR.GearSettings.PvpType() or nil,
   })
+end
+
+-- #1047: the model's spec of a talent tree ("Feral Combat", "beast_mastery") with its group's talents, none when no
+-- group has it; a tank's Feral is the Bear. Without a tree the first group's. nil: no gear data for the class.
+function GM.SpecOf(tree, role)
+  local class = playerBits()
+  if not class then return nil end
+  local ok, doc = pcall(M.Ensure, class)
+  if not (ok and doc) then return nil end
+  local list = groups(doc)
+  local name = matchSpec(doc, tree)
+  for _, n in ipairs(not name and doc.spec_order or {}) do -- (a tree the data lacks: the role's first spec)
+    if not name and tree and role and doc.specs[n].role == role then name = n end
+  end
+  name = name or (list[1] and list[1].spec) or (doc.spec_order or {})[1]
+  if not name then return nil end
+  local talents = {}
+  for _, g in ipairs(list) do if g.spec == name then talents = g.talents break end end
+  if role == "tank" and name == "Feral" and G.spec_row(doc, "Bear") then name = "Bear" end
+  return { name = name, key = name, role = role or (doc.specs[name] or {}).role, talents = talents }
+end
+
+-- The sliders' shares in the model's constants (#1047); nil at the defaults: the model's own
+local function ctxNow()
+  local GS = DR.GearSettings
+  local k = GS and GS.ModelK and GS.ModelK()
+  return k and M.Ctx({ k = k }) or nil
 end
 
 local function wearOr(char, item)
@@ -462,8 +496,17 @@ local function wearOr(char, item)
   return G.copy_char(char)
 end
 
+-- #1046: a known item's procs, uses and riders are its catalog row's, a live-read one has its `proc`
+local function fights(it) return it and (it.proc or it.known and G.combat(it)) and true or false end
+local function unarmed(it)
+  local bare = it.known and G.bare(it) or G.copy(it)
+  bare.proc = nil
+  return bare
+end
+
 local function only(item, keep)
   if not item then return nil end
+  if item.known then return G.part(item, keep) end
   local out = G.copy(item)
   if keep == "stats" then
     if out.weapon then out.slot = "stats_part" end    -- beside the worn weapon (#604)
@@ -472,23 +515,39 @@ local function only(item, keep)
   return out
 end
 
-local function verdict(char, left, right, item, wornItem, ctx)
-  local gb = M.GoalOn(char, right, ctx)
+-- #1012: one goal, then the caller's pause (the gear scan job's yield; nil: none)
+local function goalP(pause, char, alt, ctx, s0)
+  local g = M.GoalOn(char, alt, ctx, s0)
+  if pause then pause() end
+  return g
+end
+local function sheetP(pause, char, ctx)
+  local s0 = type(char.live) == "table" and M.BaseSheet(char, ctx) or nil -- (#1012: the sheet now once, not a goal)
+  if pause then pause() end
+  return s0
+end
+
+-- quick: the change alone, without its parts (2 goals of up to 10); pause: called after each goal
+local function verdict(char, left, right, item, wornItem, ctx, quick, pause)
+  local s0 = sheetP(pause, char, ctx)
+  local gb = goalP(pause, char, right, ctx, s0)
   local den = (gb ~= nil and gb ~= 0) and gb or 1
-  local delta = (M.GoalOn(char, left, ctx) - gb) / den
+  local delta = (goalP(pause, char, left, ctx, s0) - gb) / den
+  if quick then return { delta_pct = delta } end
   local function gap(a, b)
-    local g0 = M.GoalOn(char, wearOr(char, b), ctx)
+    local g0 = goalP(pause, char, wearOr(char, b), ctx, s0)
     local d = (g0 ~= nil and g0 ~= 0) and g0 or 1
-    return (M.GoalOn(char, wearOr(char, a), ctx) - g0) / d
+    return (goalP(pause, char, wearOr(char, a), ctx, s0) - g0) / d
   end
   local function procWorth(it)
-    if not (it and it.proc) then return 0 end
-    local bare = G.copy(it)
-    bare.proc = nil
-    return M.GoalOn(char, M.Wear(char, it), ctx) - M.GoalOn(char, M.Wear(char, bare), ctx)
+    if not fights(it) then return 0 end
+    local bare = unarmed(it)
+    return goalP(pause, char, M.Wear(char, it), ctx, s0) - goalP(pause, char, M.Wear(char, bare), ctx, s0)
   end
+  -- no weapon and no proc on either side: the stats part wears the same pieces as the delta (#1010: 2 of 6 goals)
+  local bare = not (item and item.weapon or fights(item)) and not (wornItem and wornItem.weapon or fights(wornItem))
   return { delta_pct = delta, margin = M.K.TIE_MARGIN, parts = {
-    stats = gap(only(item, "stats"), wornItem and only(wornItem, "stats") or nil),
+    stats = bare and delta or gap(only(item, "stats"), wornItem and only(wornItem, "stats") or nil),
     weapon = gap(only(item, "weapon"), wornItem and only(wornItem, "weapon") or nil),
     proc = (procWorth(item) - procWorth(wornItem)) / den } }
 end
@@ -502,40 +561,78 @@ end
 GM.MixNow = mixNow
 local function blended(char, mix, fn)
   local list, label = mixNow(mix)
-  local got = M.Blend(char, list, nil, fn)
+  local got = M.Blend(char, list, ctxNow(), fn)
   if got then got.label = label end
   return got
 end
 
-function GM:Compare(spec, item, wornItem, mix)
+-- #971: M.Wear empties every slot of the item's kind, so the other worn ring or trinket is set aside first. With
+-- wornItem nil the new piece goes in the empty slot beside a single worn one.
+local PAIRED = { finger = true, trinket = true }
+local function besidePartner(char, item, wornItem)
+  local slot = (wornItem or item).slot
+  if not PAIRED[slot] or (wornItem and not wornItem.inv) then return end
+  local mates = {}
+  for _, it in ipairs(char.items) do
+    if it.slot == slot and not (wornItem and it.inv == wornItem.inv) then mates[#mates + 1] = it end
+  end
+  if #mates == 1 then mates[1].slot = "partner" end
+end
+
+-- pause: the gear scan job's, after each goal (#1012); the caller runs this under GearRank.PcallY then
+function GM:Compare(spec, item, wornItem, mix, quick, pause)
   if type(item) ~= "table" then return nil end
   local char = liveChar(spec)
   if not char then return nil end
+  if pause then pause() end
+  besidePartner(char, item, wornItem)
   local E = M.Effects
   if not (E.Rides(item) and E.Rides(wornItem)) then -- mount speed is ride-only: no combat worth (#775)
     item, wornItem = E.Unmounted(item), wornItem and E.Unmounted(wornItem)
   end
   return blended(char, mix, function(c, ctx)
-    return verdict(c, wearOr(c, item), wearOr(c, wornItem), item, wornItem, ctx)
+    return verdict(c, wearOr(c, item), wearOr(c, wornItem), item, wornItem, ctx, quick, pause)
   end)
+end
+
+-- #1047: what the piece worn in an inventory slot adds over that slot empty, as a share of the goal now; nil: none there
+function GM:Adds(spec, inv)
+  local char, E = liveChar(spec), M.Effects
+  if not char then return nil end
+  local bare, found = {}, false
+  for i, it in ipairs(char.items) do
+    if it.inv == inv then char.items[i], found = E.Unmounted(it), true else bare[#bare + 1] = it end
+  end
+  if not found then return nil end
+  local got = blended(char, nil, function(c, ctx)
+    local without = G.copy_char(c)
+    without.items = bare
+    local s0 = type(c.live) == "table" and M.BaseSheet(c, ctx) or nil
+    local now = M.GoalOn(c, c, ctx, s0)
+    return { delta_pct = (now - M.GoalOn(c, without, ctx, s0)) / (now ~= 0 and now or 1) }
+  end)
+  return got and got.delta_pct or nil
 end
 
 -- #684: each item's gain as /api/gear/rank scores it (percent of the goal, one sheet), and the goal now.
 -- The base sheet is computed once for all the items (#688).
 -- #824: the character at one share of the mix; main: the largest share (Worth and the goal go with it)
-local function atShare(spec, m)
+local function atShare(spec, m, role)
   local char = liveChar(spec)
   if not char then return nil end
+  char.role = role or char.role
   if not m then
     for _, x in ipairs((mixNow())) do if not m or x.w > m.w then m = x end end
   end
-  char.purpose = M.PriorityPurpose(m.priority, M.RoleOf(char))
-  return char, M.PriorityCtx(m.priority), m
+  char.purpose = M.PriorityPurpose(m.priority, M.RoleOf(char), char.pvp_type)
+  if m.priority == "pvp" then for i, it in ipairs(char.items) do char.items[i] = M.Effects.ForPvp(it) end end
+  return char, M.PriorityCtx(m.priority, m.priority ~= "pvp" and ctxNow() or nil), m
 end
 
--- The gains are the mix's weighted sum (#824); the goal is the main share's.
-function GM:Gains(spec, items)
-  local list = mixNow()
+-- The gains are the mix's weighted sum (#824); the goal is the main share's. mix: another one than the settings' (#950).
+-- pause: the gear scan job's, after each goal (#1012)
+function GM:Gains(spec, items, mix, pause)
+  local list = mixNow(mix)
   local main = list[1]
   for _, x in ipairs(list) do if x.w > main.w then main = x end end
   local out, goal = {}, nil
@@ -545,19 +642,125 @@ function GM:Gains(spec, items)
     local s0 = type(char.live) == "table" and M.BaseSheet(char, ctx) or nil
     local base = M.GoalOn(char, G.copy_char(char), ctx, s0)
     local den = (base ~= nil and base ~= 0) and base or 1
-    for i, it in ipairs(items or {}) do
-      out[i] = (out[i] or 0) + m.w * (M.GoalOn(char, M.Wear(char, it), ctx, s0) - base) / den * 100
+    local partner, top = nil, nil
+    local cands = items or {}
+    if m.priority == "pvp" then
+      cands = {}
+      for i, it in ipairs(items or {}) do cands[i] = M.Effects.ForPvp(it) end
+    end
+    for _, it in ipairs(cands) do -- #898 X1: the best owned one-hander goes with an off-hand judged over a worn two-hander
+      if it.weapon and it.slot == "mainhand" and it.hands ~= "2h" then
+        local g = M.GoalOn(char, M.Wear(char, it), ctx, s0)
+        if not top or g > top then partner, top = it, g end
+        if pause then pause() end
+      end
+    end
+    for i, it in ipairs(cands) do
+      local worn, loadout = M.WearLoadout(char, it, partner)
+      local b = loadout and math.max(base, top) or base
+      out[i] = (out[i] or 0) + m.w * (M.GoalOn(char, worn, ctx, s0) - b) / (b ~= 0 and b or 1) * 100
+      if pause then pause() end
     end
     if m == main then goal = base end
   end
   return out, goal
 end
 
--- #684: the model's weights on the live sheet (goal per point), for the worth of each stat change
-function GM:Worth(spec)
-  local char, ctx = atShare(spec)
+-- #684: the model's weights on the live sheet (goal per point), for the worth of each stat change. role: another one
+-- than the spec's (gear/StandIn.lua, which wants the goal now too).
+function GM:Worth(spec, share, pause, role)
+  local char, ctx = atShare(spec, share, role)
   if not char then return nil end
-  return M.Weights(char, ctx)
+  return M.Weights(char, ctx, pause), role and M.Goal(char, ctx) or nil
+end
+
+-- #950: a piece's PvP score for one spec and what it changes against the worn gear. The character, its base sheet and its
+-- goal now are worked out once per spec and kept until PvpClear (a setting, a talent, the level or the worn gear changed).
+local PVP = { priority = "pvp", w = 1 }
+local PVP_PER = 100 -- percent of your PvP goal now, the website's unit
+local pvpBase = {}
+GM.PVP_MIX = { PVP }
+function GM.PvpClear() pvpBase = {} end
+
+-- The set bonuses of `items`, as one more item among them (#949)
+local function withSets(items)
+  local ids = {}
+  for i, it in ipairs(items) do ids[i] = it.id end
+  items[#items + 1] = DR.GearSets and DR.GearSets.PvpItem(ids) or nil
+end
+
+local function pvpFor(tree, role)
+  local b = pvpBase[tree]
+  if b ~= nil then return b end
+  pvpBase[tree] = false
+  local ok, doc = pcall(M.Ensure, (playerBits())) -- (no gear data for the class: no score)
+  local name = ok and doc and G.spec_row(doc, tree)
+  if not name then return false end
+  local talents = {}
+  for _, g in ipairs(groups(doc)) do if g.spec == name then talents = g.talents break end end
+  if role == "tank" and G.spec_row(doc, "Bear") == "Bear" and name == "Feral" then name = "Bear" end
+  local char, ctx = atShare({ key = name, talents = talents }, PVP)
+  if not char then return false end
+  for _, it in ipairs(char.items) do it.id = it.id or tonumber(tostring(it.link):match("item:(%d+)")) or 0 end
+  withSets(char.items)
+  b = { char = char, ctx = ctx, s0 = type(char.live) == "table" and M.BaseSheet(char, ctx) or nil, bare = {}, hand = {} }
+  for _, it in ipairs(char.items) do if it.inv then b.hand[it.inv] = it end end
+  b.now = M.GoalOn(char, char, ctx, b.s0)
+  pvpBase[tree] = type(b.now) == "number" and b.now > 0 and b or false
+  return pvpBase[tree]
+end
+
+-- The worn set without the inventory slots in `drop`, with the item in slot `into`; nil item: those slots empty
+local function pvpSet(b, drop, into, item)
+  local n, kept = G.copy_char(b.char), {}
+  for _, it in ipairs(n.items) do
+    if it.slot ~= "set" and not (it.inv and drop[it.inv]) and (it.inv or it.slot ~= INV_SLOT[into]) then kept[#kept + 1] = it end
+  end
+  if item then
+    local c = G.copy(item)
+    c.slot = INV_SLOT[into]
+    kept[#kept + 1] = c
+  end
+  withSets(kept)
+  n.items = kept
+  return M.GoalOn(b.char, n, b.ctx, b.s0)
+end
+
+local PVP_OFF = { INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
+-- Where the piece would go: {into, drop = {[inventory slot] = true}}; a two-hander takes both hands, an off-hand ends one
+local function pvpPlaces(b, item, loc, slots)
+  local main, off = b.hand[16], b.hand[17]
+  if item.hands == "2h" and loc ~= "INVTYPE_RANGED" and loc ~= "INVTYPE_RANGEDRIGHT" then return { { 16, drop = { [16] = true, [17] = true } } } end
+  if PVP_OFF[loc] then return { { 17, drop = { [17] = true, [16] = main and main.hands == "2h" or nil } } } end
+  local out = {}
+  for _, s in ipairs(slots or {}) do
+    if s ~= 17 or (off and off.weapon) then out[#out + 1] = { s, drop = { [s] = true } } end
+  end
+  return out
+end
+
+-- spec: {tree, role}. {score, gain (both in percent), vs = {the replaced pieces' links}, worn}; nil: the model has no answer.
+-- all: try every slot it fits and take the best (two rings), else the first.
+function GM:PvpScore(spec, item, loc, slots, all)
+  local b = pvpFor(spec.tree, spec.role)
+  if not b then return nil end
+  item = M.Effects.Unmounted(M.Effects.ForPvp(item))
+  local best
+  for i, p in ipairs(pvpPlaces(b, item, loc, slots)) do
+    if i > 1 and not all then break end
+    local into, drop = p[1], p.drop
+    local at = into * 2 + (drop[16] and drop[17] and 1 or 0)
+    b.bare[at] = b.bare[at] or pvpSet(b, drop, into)
+    local goal = pvpSet(b, drop, into, item)
+    if not best or goal > best.goal then
+      best = { goal = goal, score = (goal - b.bare[at]) / b.now * PVP_PER, gain = (goal - b.now) / b.now * PVP_PER, vs = {} }
+      for s = 1, 18 do if drop[s] and b.hand[s] then best.vs[#best.vs + 1] = b.hand[s].link end end
+    end
+  end
+  for _, s in ipairs(best and slots or {}) do
+    if item.link and b.hand[s] and b.hand[s].link == item.link then best.worn = true end
+  end
+  return best
 end
 
 local function dropWeapons(char)
@@ -585,46 +788,52 @@ local function offhandItem(item)
   return loc == "INVTYPE_SHIELD" or loc == "INVTYPE_WEAPONOFFHAND" or loc == "INVTYPE_HOLDABLE"
 end
 
-local function loadoutAt(char, item, loadout, ctx)
+local function loadoutAt(char, item, loadout, ctx, quick, pause)
   local bare = dropWeapons(char)
+  local s0 = sheetP(pause, char, ctx)
   local main, off = loadout.main, loadout.off
   local base = put(bare, main, "mainhand")
   if off and not (main and main.hands == "2h") then base = put(base, off, "offhand") end
+  local gb = goalP(pause, char, base, ctx, s0)
   local cand
   if item.hands == "2h" then cand = put(bare, item, "mainhand")
   elseif offhandItem(item) then
-    local mh = (main and main.hands == "2h") and nil or main
-    cand = put(put(bare, mh, "mainhand"), item, "offhand")
+    local over = main and main.hands == "2h"
+    local with, top = over and bare or put(bare, main, "mainhand"), nil
+    for _, one in ipairs(over and loadout.partners or {}) do -- as the site: beside the best one-hander you own
+      local c = put(bare, one, "mainhand")
+      local g = goalP(pause, char, c, ctx, s0)
+      if not top or g > top then with, top = c, g end
+    end
+    if top and top > gb then base, gb = with, top end -- judged against the best without it
+    cand = put(with, item, "offhand")
   else
     cand = put(bare, item, "mainhand")
     if off and not (main and main.hands == "2h") then cand = put(cand, off, "offhand") end
   end
-  local gb = M.GoalOn(char, base, ctx)
   local den = (gb ~= nil and gb ~= 0) and gb or 1
-  local delta = (M.GoalOn(char, cand, ctx) - gb) / den
-  local function quiet(c)
+  local delta = (goalP(pause, char, cand, ctx, s0) - gb) / den
+  if quick then return { delta_pct = delta } end
+  local function noProc(c, quiet) -- quiet: no weapon damage either
     local n = G.copy_char(c)
-    for _, it in ipairs(n.items or {}) do
-      it.proc = nil
-      if it.weapon then it.weapon = { speed = it.weapon.speed or 2, dps = 0, min = 0, max = 0, skill = it.weapon.skill } end
+    for i, it in ipairs(n.items) do
+      it = unarmed(it)
+      if quiet and it.weapon then it.weapon = { speed = it.weapon.speed or 2, dps = 0, min = 0, max = 0, skill = it.weapon.skill } end
+      n.items[i] = it
     end
     return n
   end
-  local function noProc(c)
-    local n = G.copy_char(c)
-    for _, it in ipairs(n.items or {}) do it.proc = nil end
-    return n
-  end
-  local stats = (M.GoalOn(char, quiet(cand), ctx) - M.GoalOn(char, quiet(base), ctx)) / den
-  local proc = ((M.GoalOn(char, cand, ctx) - M.GoalOn(char, noProc(cand), ctx))
-    - (M.GoalOn(char, base, ctx) - M.GoalOn(char, noProc(base), ctx))) / den
+  local stats = (goalP(pause, char, noProc(cand, true), ctx, s0) - goalP(pause, char, noProc(base, true), ctx, s0)) / den
+  local proc = ((goalP(pause, char, cand, ctx, s0) - goalP(pause, char, noProc(cand), ctx, s0))
+    - (goalP(pause, char, base, ctx, s0) - goalP(pause, char, noProc(base), ctx, s0))) / den
   return { delta_pct = delta, margin = M.K.TIE_MARGIN,
     parts = { stats = stats, weapon = delta - proc - stats, proc = proc } }
 end
 
-function GM:Loadout(spec, item, loadout, mix)
+function GM:Loadout(spec, item, loadout, mix, quick, pause)
   if type(item) ~= "table" or type(loadout) ~= "table" then return nil end
   local char = liveChar(spec)
   if not char then return nil end
-  return blended(char, mix, function(c, ctx) return loadoutAt(c, item, loadout, ctx) end)
+  if pause then pause() end
+  return blended(char, mix, function(c, ctx) return loadoutAt(c, item, loadout, ctx, quick, pause) end)
 end

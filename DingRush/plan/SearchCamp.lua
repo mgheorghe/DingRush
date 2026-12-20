@@ -7,7 +7,7 @@ local floor, max = math.floor, math.max
 local ipairs = ipairs
 local model, spend, addXP, xpBetween = PS._.model, PS._.spend, PS._.addXP, PS._.xpBetween
 PS.K.zqLine = false -- #799: a forced grind plays the zone's kill quests no stage holds first, when they pay
-PS.K.zqTalk = 35 -- #799: a quest's pick-up and hand-in talk, seconds (plan/Core.lua TALK_SEC 15 + HANDIN_SEC 20)
+PS.K.zqTalk = DR.Model.K.TALK_SEC + DR.Model.K.HANDIN_SEC -- #799: a quest's pick-up and hand-in talk, seconds
 
 -- #215: the seconds a stage of sec seconds costs a duo's partner over the worth of its XP X2 at its own grind rate
 -- (a mob of its level; memoised a level), at your level L; 0 at 60.

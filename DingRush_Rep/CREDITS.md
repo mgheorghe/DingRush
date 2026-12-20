@@ -1,0 +1,3 @@
+# Credits
+
+RepData.lua (the reputation each quest rewards and each kill gives) comes from cMaNGOS classic-db (https://github.com/cmangos/classic-db, GPL-3.0, by the CMaNGOS team and contributors): quest_template and creature_onkill_reputation, read through tools/rep_data.py. The quest values are then corrected to what WoW Forever gives: the client's own reward tiers, and the gains measured in play (data/curated/quest_rep.json).

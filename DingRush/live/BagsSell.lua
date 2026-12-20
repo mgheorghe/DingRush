@@ -74,9 +74,7 @@ function Live.RedWhy(lines, subType)
 end
 
 -- #40: the slot names the sale reasons use ("worse than your Chest")
-SELL.SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [4] = "Shirt", [5] = "Chest", [6] = "Waist", [7] = "Legs",
-  [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Ring", [12] = "Ring", [13] = "Trinket", [14] = "Trinket",
-  [15] = "Back", [16] = "Main Hand", [17] = "Off Hand", [18] = "Ranged" }
+SELL.SLOT_NAMES = DR.Names.INV_SALE
 
 -- The character's other spec (the dual-spec target, D.Char().off) as "survival", or nil.
 function Live:OffspecName()
@@ -167,6 +165,7 @@ function Live:GearSellAdvice(bag, slot, info, ge)
   local classID, sub, equipLoc = itemInstant(id)
   if self:KeepTool(id, classID, sub) then return nil end -- #398: a profession tool is never vendor or AH
   if not (classID == 2 or classID == 4) or not EQUIP_SLOTS[equipLoc] or SELL.KEEP_LOOKS[equipLoc] then return nil end
+  if self:QuestKeep(id) then return nil end -- #936: nor gear a quest wants, wearable or not
   local _, q = itemFull(info.hyperlink or id)
   q = info.quality or q
   if type(q) ~= "number" or q < 1 or q > 3 then return nil end -- greys: the junk sale; epics and up: your call
@@ -241,13 +240,8 @@ end
 function Live:DisenchantNet(id, q, vendor)
   local C = DR.Craft
   local rank = (q == 2 or q == 3) and C and C.ProfRank and C.ProfRank("Enchanting")
-  if not (rank and C.DEPrice) then return nil end
-  local _, _, ilvl = itemFull(id)
-  ilvl = tonumber(ilvl) or 0
-  local need = ilvl <= 20 and 1 or math.ceil((ilvl - 20) / 5) * 25 -- the game's rule: 25 skill per 5 item levels past 20
-  if q == 3 and need < 25 then need = 25 end
-  if rank < need then return nil end
-  local de = tonumber(C.DEPrice(id))
+  if not (rank and C.DEPrice) then return nil end -- any skill will do: the client's ItemDisenchantLoot asks for 0 in every row
+  local de = C.DEPrice(id)
   local net = de and floor(de * (1 - SELL.AH_CUT))
   if net and net > (vendor or 0) then return net end
   return nil
@@ -295,7 +289,7 @@ function Live:RewardPick(n, linkAt)
       local okV, vendor = pcall(function() return C and C.SellPrice and C.SellPrice(id) end)
       c.vendor = okV and tonumber(vendor) or 0
       if usable then
-        -- #384: the model when it can score the piece; otherwise the WEIGHTS score (empty slots beat a matching cape).
+        -- #384: the model when it can score the piece; otherwise the stand-in weights' score (empty slots beat a matching cape).
         local A = DR.GearAdvise
         local used = false
         if A and A.Model and A.Model() and A.Judge and A.Piece then
@@ -490,6 +484,12 @@ function Live:QuestUse(id)
   local v = self:QuestUseNow(id)
   self.questUse[id] = { t = now, v = v }
   return v
+end
+
+-- #936: why item id stays for a quest (in the log, or on the route), or nil.
+function Live:QuestKeep(id)
+  local qu = self:QuestUse(id)
+  return type(qu) == "table" and qu.keep and qu.why or nil
 end
 
 -- Secondary professions: a trainer visit when no orange/yellow recipe is left below 75.

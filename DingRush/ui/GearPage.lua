@@ -68,7 +68,7 @@ local function check(parent, key, x, y)
   t:SetText(d.label)
   cb:SetScript("OnClick", DR.Safe("gear page check", function(self) GS.Set(key, self:GetChecked() and true or false) end))
   tip(cb, d.label, d.tip)
-  return add({ frame = cb, refresh = function() cb:SetChecked(GS.Get(key) == true) end })
+  return add({ key = key, frame = cb, refresh = function() cb:SetChecked(GS.Get(key) == true) end })
 end
 
 -- A button that steps through a setting's values (left click next, right click back).
@@ -87,7 +87,7 @@ local function cycle(parent, key, x, y, w, textOf)
     GS.Set(key, values[k])
   end))
   tip(b, d.label, d.tip)
-  return add({ frame = b, refresh = function() b:SetText(textOf(GS.Get(key))) end })
+  return add({ key = key, frame = b, refresh = function() b:SetText(textOf(GS.Get(key))) end })
 end
 
 -- A slider on a 0-100 setting (the value is set when the mouse is let go; keys and the wheel set it at once).
@@ -356,6 +356,17 @@ local function buildSpecs(f)
   slider(f, "questMix", X0 + 80, y, "questing", "dungeons or raids")
   y = y - 34
 
+  fs(f, "GameFontNormal", X0, y):SetText("PvE and PvP scores")
+  y = y - 24
+  check(f, "showPve", X0, y)
+  check(f, "showPvp", X0 + 230, y)
+  y = y - 26
+  fs(f, "GameFontHighlight", X0 + 6, y - 4):SetText("PvP type")
+  cycle(f, "pvpType", X0 + 80, y, 140, function(v) return GS.byKey.pvpType.options[1].value == v and "Battlegrounds"
+    or v == "duel" and "Duels" or "World PvP" end)
+  check(f, "keepPvp", X0 + 230, y)
+  y = y - 30
+
   fs(f, "GameFontNormal", X0, y):SetText("Specs kept")
   y = y - 22
   GP.spec1 = fs(f, "GameFontHighlight", X0 + 6, y, W - 2 * X0)
@@ -477,6 +488,10 @@ local function buildMarks(f)
   y = y - 26
   check(f, "mountSwap", X0, y)
   y = y - 26
+  check(f, "dawnSwap", X0, y)
+  y = y - 26
+  check(f, "dawnDungeon", X0, y)
+  y = y - 26
   f:SetHeight(-y + 16)
 end
 
@@ -588,8 +603,7 @@ local function makePanel(def)
   f:SetSize(W + X0, 400)
   scroll:SetScrollChild(f)
   panel.scroll, panel.content = scroll, f
-  def.build(f)
-  panel:SetScript("OnShow", DR.Safe("gear page show", function() GP.Refresh() end))
+  panel:SetScript("OnShow", DR.Safe("gear page show", function() GP.Build(def.id); GP.Refresh() end))
   local S = DR.Settings
   if Settings and Settings.RegisterCanvasLayoutSubcategory and S and S.category then
     local ok, cat = pcall(Settings.RegisterCanvasLayoutSubcategory, S.category, panel, def.name)
@@ -598,6 +612,15 @@ local function makePanel(def)
     pcall(InterfaceOptions_AddCategory, panel)
   end
   return panel
+end
+
+-- #1012: a page's content is made on its first show (279 KB for the four at login before); id nil: every page
+GP.built = {}
+function GP.Build(id)
+  for _, def in ipairs(PAGE_DEFS) do
+    local p = GP.pages[def.id]
+    if p and (id == nil or def.id == id) and not GP.built[def.id] then GP.built[def.id] = true; def.build(p.panel.content) end
+  end
 end
 
 function GP.Register()
@@ -691,7 +714,7 @@ function GP.Command(rest)
   end
   say("/dr settings gear - open Specs; weights|selling|marks; show | reset | spec2 on|off | extra on|off | tank 0-100 | healer 0-100 | "
     .. "priority questing|dungeon|raid | questmix 0-100 | "
-    .. "weights1|weights2 model|own | own1|own2 Stat=weight, ... | keepspecs|keepother|auction|vendor on|off | margin 0-50 | itemtip|mountswap on|off")
+    .. "weights1|weights2 model|own | own1|own2 Stat=weight, ... | keepspecs|keepother|auction|vendor on|off | margin 0-50 | itemtip|mountswap|dawnswap|dawndungeon on|off")
 end
 
 local settings = DR.commands and DR.commands.settings

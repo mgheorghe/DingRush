@@ -1,6 +1,6 @@
--- Text: the copy-and-paste strings between the addon and the website (#341, docs/WEBSITE.md): DRS1 (settings), DRD1
--- and DRD2 (play data), DRW1 (world facts, #268). A string is "<kind>:<adler32>:<body>" (or in parts); body = print
--- encoded raw deflate of the JSON (DRD2: text/Columns.lua's text), the checksum the Adler-32 of that text in hex.
+-- Text: the copy-and-paste strings between the addon and the website (#341, docs/WEBSITE.md): DRS1, DRD1/DRD2,
+-- DRW1, DRR1 and DRP1 (plan codes, #857). A string is "<kind>:<adler32>:<body>" (or in parts); body = print encoded
+-- raw deflate of the JSON (DRD2: text/Columns.lua's text), the checksum the Adler-32 of that text in hex.
 local _, DR = ...
 
 local Text = DR.Text or {}
@@ -11,7 +11,7 @@ local format, sub, find, gmatch, byte = string.format, string.sub, string.find, 
 local concat, ceil = table.concat, math.ceil
 
 -- The kinds this addon reads and writes, with their format version (the digit after the letters).
-Text.KINDS = { DRS1 = "settings", DRD1 = "data", DRD2 = "data", DRW1 = "world", DRR1 = "report" }
+Text.KINDS = { DRS1 = "settings", DRD1 = "data", DRD2 = "data", DRW1 = "world", DRR1 = "report", DRP1 = "plan" }
 Text.DATA_KIND = "DRD2"   -- the play-data kind the addon makes (#458: about 1.6 times the records a character)
 -- The play-data export's limits (#458; registered in TunablesReg2.lua).
 Text.K = {

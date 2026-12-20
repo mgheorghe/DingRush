@@ -528,10 +528,41 @@ end
 -- #54: where an unlearned recipe comes from and the time it takes: {kind = "trainer" | "vendor", pick (Craft.PickSource), sec (detour: 0 at the source or on the route's own stop,
 -- the least detour from the route ahead, else the round trip, at most FAR_SEC), soon}. soon: a trainer of your rank (opts.max), or a vendor within SOON_YD, a detour of SOON_DETOUR s
 -- before a stop within SOON_ROUTE_SEC, or the route's own BUY stop within that. nil: learned, or a drop/quest. opts = {ahead, myLevel, max, here, stops}.
+local recipeSource
+-- #1023: kept per recipe entry while what it reads holds (Craft.SrcMarks: recipe scans and offers, the route and its step,
+-- quests, bags, zone, level, where you stand); 3 KB a call, about 95 calls a skill-up before. Shared: never change it.
+local srcMemo = setmetatable({}, { __mode = "k" })
+local MARKS = 10
+function Craft.SrcMarks(into)
+  local G = DR.Gen or {}
+  local map, px, py = DR.Pos()
+  into[1], into[2], into[3], into[4], into[5] = Craft.gen, Craft.StepGen(), G.quest, G.bag, G.zone
+  into[6], into[7], into[8], into[9], into[10] = G.level, G.equip, map, px, py
+  return into
+end
+local marks = {}
 function Craft.RecipeSource(r, prof, opts)
   local e = type(r) == "table" and r.entry
   if type(e) ~= "table" or r.learned then return nil end
   opts = opts or {}
+  if Craft.MEMO.off then return recipeSource(r, e, prof, opts) end
+  Craft.SrcMarks(marks)
+  local m = srcMemo[e]
+  if m and m.prof == prof and m.skill == r.skill and m.max == opts.max and m.lvl == opts.myLevel
+    and Craft.Memo.Same(m.ahead, opts.ahead) then
+    local same = true
+    for i = 1, MARKS do if m[i] ~= marks[i] then same = false; break end end
+    if same then return m.info end
+  end
+  local info = recipeSource(r, e, prof, opts)
+  m = m or {}
+  for i = 1, MARKS do m[i] = marks[i] end
+  m.prof, m.skill, m.max, m.lvl, m.info = prof, r.skill, opts.max, opts.myLevel, info
+  m.ahead = type(opts.ahead) == "table" and Craft.Memo.Copy(opts.ahead) or opts.ahead
+  srcMemo[e] = m
+  return info
+end
+function recipeSource(r, e, prof, opts)
   local pick
   if e.source == "trainer" then
     local want = Craft.RecipeWant(r, prof) -- #101: the trainers that teach it, a seen offer first

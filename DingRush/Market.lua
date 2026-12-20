@@ -44,7 +44,7 @@ local function classOf(id)
   return ok and num(classID) or nil
 end
 
--- The sale list: bag items the AH pays more for than a vendor. A price source is the precondition: without TSM, Auctionator or Naowh's prices nothing sells.
+-- The sale list: bag items the AH pays more for than a vendor. A price source is the precondition: without TSM, Auctionator, our own scan or Naowh's prices nothing sells.
 local function priced()
   local C = DR.Craft
   if not (C and C.PriceSource) then return false end

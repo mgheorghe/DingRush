@@ -67,7 +67,7 @@ end
 local function tagOf(key) return tostring(key or ""):match("^[^-]*%-(.*)$") or "" end
 
 -- DingRushDB.stock[CharKey]: one snapshot per character, each part timed (<part>T; the bags' is t): name, world, faction,
--- ruleset, level, class, money, slots, spare, bags, bank, mail, recipes, equipped, equippedStr, bankGear (bank and mail only
+-- ruleset, level, class, money, slots, spare, bags, bank, mail, recipes, equipped, equippedStr, bagRolls, wornBags, bankGear (bank and mail only
 -- while that window is open). Counts only for a character of the same faction, world and ruleset.
 local function stock()
   if type(DingRushDB) ~= "table" then return nil end
@@ -98,8 +98,7 @@ local function readSlots()
     local okF, f = pcall(getF, bag)
     free = free + ((okF and num(f)) or 0)
     if bag > 0 and GetInventoryItemID then
-      local inv = (C and C.ContainerIDToInventoryID and C.ContainerIDToInventoryID(bag)) or (bag + 19)
-      local okI, id = pcall(GetInventoryItemID, "player", inv)
+      local okI, id = pcall(GetInventoryItemID, "player", DR.BagInvSlot(bag))
       if okI and num(id) then worn = worn + 1 end
     end
   end
@@ -120,9 +119,9 @@ local function readSpare()
       if ok and num(classID) == 1 and (num(subID) or 0) == 0 then
         local slots = K.BAG_SLOTS
         local link = info.hyperlink
-        if link and C_Item.GetItemStats then
-          local okS, st = pcall(C_Item.GetItemStats, link)
-          local v = okS and type(st) == "table" and (st.NUMBER_OF_BAG_SLOTS or st.NUMBER_OF_CONTAINER_SLOTS) or nil
+        local st = DR.ItemStats(link)
+        if st then
+          local v = st.NUMBER_OF_BAG_SLOTS or st.NUMBER_OF_CONTAINER_SLOTS
           if num(v) then slots = num(v) end
         end
         local e = out[id]
@@ -211,6 +210,24 @@ local function readBankGear()
 end
 A.ReadBankGear = readBankGear
 
+-- #938: {[itemID] = {random suffix id, ...}} of the bags' weapons and armour (0: none); nil when the bags can't be read
+local function readBagRolls()
+  if not (C_Item and C_Item.GetItemInfoInstant and DR.Bags) then return nil end
+  local out = {}
+  for _, it in ipairs(DR.Bags(4)) do
+    local info = it.info
+    local id = type(info) == "table" and num(info.itemID)
+    local ok, _, _, _, _, _, classID = pcall(C_Item.GetItemInfoInstant, id or 0)
+    local str = ok and id and (num(classID) == 2 or num(classID) == 4) and itemString(plain(info.hyperlink))
+    if str then
+      out[id] = out[id] or {}
+      out[id][#out[id] + 1] = DR.RollOf(str)
+    end
+  end
+  return out
+end
+A.ReadBagRolls = readBagRolls
+
 -- the windows that are open (set by their events below): a window's snapshot is only read while it is open
 A.windows = A.windows or {}
 
@@ -246,7 +263,10 @@ function A.Record(what)
   if (what == "bags" or what == "slots" or all) and not A.leaving then
     local s = readSlots()
     if s then e.slots, e.slotsT = s, t end
+    local wb = DR.WornBags() -- #968
+    if wb then e.wornBags, e.wornBagsT = wb, t end
     e.spare = spareSave(readSpare())
+    e.bagRolls = what ~= "slots" and readBagRolls() or e.bagRolls
   end
   if (what == "equipped" or all) and not A.leaving then
     local ids, strs = readEquipped()

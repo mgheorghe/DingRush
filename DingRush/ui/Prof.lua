@@ -174,24 +174,37 @@ function UI.ProfAhead(Nav, p)
 end
 
 -- Tips for professions whose next rank is due but whose trainer the route never visits
--- (routes come from the planner, so this is a tip, not a new step). Cached 5 s.
-function UI.ProfTips(Nav)
-  local now = GetTime()
-  local c = UI.profTipCache
-  if c and now - c.t < 5 then return c.list end
+-- (routes come from the planner, so this is a tip, not a new step). Cached on what it reads: the skills, the level, the
+-- route and the steps ahead (Nav:TrainerStops' own key; #1009: no clock, so a skipped window rebuild hides nothing).
+local function profTips(Nav)
   local list = {}
-  if Nav and Nav.route then
-    local ok, profs = pcall(UI.ReadProfessions)
-    for _, p in ipairs(ok and profs or {}) do
-      local nr, sd = nextRank(p), sideOf(p, Nav.route.side)
-      if nr and p.rank >= nr[2] and not (sd and sd.note) and not rankGated(p) then -- a planner note overrides the row
-        if UI.ProfAhead(Nav, p) == false then
-          list[#list + 1] = format("%s %d/%d: train %s in town - no trainer stop on the route", p.name, p.rank, p.max, nr[1])
-        end
+  local ok, profs = pcall(UI.ReadProfessions)
+  for _, p in ipairs(ok and profs or {}) do
+    local nr, sd = nextRank(p), sideOf(p, Nav.route.side)
+    if nr and p.rank >= nr[2] and not (sd and sd.note) and not rankGated(p) then -- a planner note overrides the row
+      if UI.ProfAhead(Nav, p) == false then
+        list[#list + 1] = format("%s %d/%d: train %s in town - no trainer stop on the route", p.name, p.rank, p.max, nr[1])
       end
     end
   end
-  UI.profTipCache = { t = now, list = list }
+  return list
+end
+function UI.ProfTips(Nav)
+  local G, route = DR.Gen or {}, Nav and Nav.route
+  local n, steps = DingRushLog and DingRushLog.nav, Nav and Nav.steps
+  local step, len, trained = n and n.step, type(steps) == "table" and #steps, Nav and Nav.flags and Nav.flags.trained
+  local c, sk, lv = UI.profTipCache, G.skills, G.level
+  if c and c.sk == sk and c.lv == lv and c.route == route and c.steps == steps and c.step == step and c.len == len
+    and c.trained == trained then return c.list end
+  local list = {}
+  if route then
+    local pt = UI._.posT -- (whether a stop exists, never how near: no position text of the window)
+    if pt then pt.depth = pt.depth + 1 end
+    local ok, l = pcall(profTips, Nav)
+    if pt then pt.depth = pt.depth - 1 end
+    if ok then list = l else DR:Error("ui prof tips", l) end
+  end
+  UI.profTipCache = { list = list, sk = sk, lv = lv, route = route, steps = steps, step = step, len = len, trained = trained }
   return list
 end
 
@@ -329,7 +342,8 @@ function UI:ProfLayout(want, sig)
   return new
 end
 
-function UI:CreateProf(main)
+-- later (#1012: UI:Create's parts): the rows without the first show, a part of its own
+function UI:CreateProf(main, later)
   if self.profRows then return end
   local f = makeTile("DingRushProfFrame", main, HEIGHT_PROF)
   self.profTile = f
@@ -387,7 +401,7 @@ function UI:CreateProf(main)
   local five = {}
   for k = 1, PROF_ROWS do five[k] = 1 end
   self:PlaceProfRows(five) -- until the first refresh: five one-line rows
-  self:ShowProf(not settings().profHidden)
+  if not later then self:ShowProf(not settings().profHidden) end
 end
 
 

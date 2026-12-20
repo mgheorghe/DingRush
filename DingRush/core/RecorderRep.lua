@@ -73,7 +73,7 @@ local function read()
   keep(rows, apiName)
   local out, order = {}, {}
   for _, r in ipairs(rows) do
-    if r.value ~= 0 and not out[r.key] then
+    if not out[r.key] then
       out[r.key] = { r.standing, r.value }
       order[#order + 1] = r.key
     end
@@ -90,20 +90,24 @@ function DR:RepSnapshot(why)
   if not last then
     last = cur
     local parts = {}
-    for _, k in ipairs(order) do parts[#parts + 1] = k .. ":" .. cur[k][1] .. ":" .. cur[k][2] end
+    for _, k in ipairs(order) do
+      if cur[k][2] ~= 0 then parts[#parts + 1] = k .. ":" .. cur[k][1] .. ":" .. cur[k][2] end
+    end
     if #parts > 0 then Rec("rp", lvl, why, table.concat(parts, ";")) end
     return #parts > 0
   end
   local n = 0
   for _, k in ipairs(order) do
     local was = last[k]
-    if not was or was[2] ~= cur[k][2] then
+    local v = cur[k][2]
+    if was and was[2] ~= v or not was and v ~= 0 then
       n = n + 1
-      Rec("rq", lvl, k, cur[k][1], cur[k][2], cur[k][2] - (was and was[2] or 0))
+      -- a faction listed for the first time starts at 0, or below it (Timbermaw): then its gain can't be told
+      Rec("rq", lvl, k, cur[k][1], v, was and v - was[2] or v > 0 and v or "")
     end
   end
   last = cur
-  if DR.Rep and DR.Rep.OnChange then DR.Rep.OnChange() end -- a /dr rep target (value 0 writes no rq)
+  if DR.Rep and DR.Rep.OnChange then DR.Rep.OnChange() end -- a /dr rep target
   return n > 0
 end
 

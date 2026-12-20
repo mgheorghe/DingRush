@@ -83,7 +83,16 @@ end
 -- A TomTom waypoint of our own (Shift-click without Questie); the arrow's TomTom point is Nav's.
 local function tomtomMark(map, x, y, title)
   local tt = _G.TomTom
-  if not (type(tt) == "table" and tt.AddWaypoint and map and x and y) then return false end
+  if not (map and x and y) then return false end
+  if not (type(tt) == "table" and tt.AddWaypoint) then -- #1035: no TomTom: the game's waypoint, the player's choice over the step's pin
+    if not (C_Map and C_Map.CanSetUserWaypointOnMap and C_Map.SetUserWaypoint and UiMapPoint) then return false end
+    local okC, can = pcall(C_Map.CanSetUserWaypointOnMap, map)
+    if not (okC and can) then return false end
+    if not pcall(C_Map.SetUserWaypoint, UiMapPoint.CreateFromCoordinates(map, x / 100, y / 100)) then return false end
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true) end
+    if DR.Nav then DR.Nav.pin = nil end -- not ours to clear; the next step change places ours again
+    return true
+  end
   if Craft.tomUid and tt.RemoveWaypoint then pcall(tt.RemoveWaypoint, tt, Craft.tomUid) end
   local ok, uid = pcall(tt.AddWaypoint, tt, map, x / 100, y / 100, { title = title, persistent = false, minimap = true,
     world = true, crazy = false, silent = true, from = "DingRush" })
@@ -321,7 +330,7 @@ function Craft:ListSources(p, adv, ahead, myLevel)
   if src and src.npc and Craft.QuestieShow(src.npc, true) then
     say(format("Questie map: %s", tostring(src.name)))
   elseif wp and tomtomMark(wp.map, wp.x, wp.y, wp.title) then
-    say(format("TomTom: %s", tostring(wp.title)))
+    say(format("Waypoint: %s", tostring(wp.title)))
   end
   return lines
 end

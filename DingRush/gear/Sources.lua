@@ -1,40 +1,33 @@
--- Gear sources (#390, G15): where an item comes from and what it costs, in the planner's seconds.
--- The rows come from a data plugin (DR.GearSrc.rows). Nothing here reads GearQuest. The numbers match
--- tools/gear_sources.py. The loot table stays out of this file.
+-- Gear sources (#390): where an item comes from and the time it takes; its rows come from a data plugin (GearSrc.rows).
+-- A dungeon, a quest line and a reputation climb take the website's minutes (#1053: DingRush_Gear_Time, loaded on first use).
+-- K is the one home of these constants: the tools and the server read them from docs/TUNABLES.md.
 local _, DR = ...
 local GearSrc = {}
 DR.GearSrc = GearSrc
 
 local K = {
-  CLEAR_SEC = 4500,     -- an unmeasured dungeon run, Model's 75 min estimate
   KILL_SEC = 30,        -- one world mob
-  QUEST_SEC = 600,      -- a quest, when the route has not priced the trip
   VENDOR_SEC = 120,     -- the walk to a vendor
   AH_SEC = 180,         -- a trip to the auction house
   CRAFT_SEC = 60,       -- making the item once the materials are in the bags
-  REP_SEC = 3600,       -- standing not met yet. ESTIMATE
-  WIN_SHARE = 0.6,      -- a need roll in a party of 5
+  WIN_SHARE = 0.6,      -- a place score's need roll in a party of 5 (the time counts runs to the drop)
   AHEAD = 5,            -- required level at most this far above you
   BEHIND = 10,          -- a place score ignores a required level this far below you
-  TIME_VALUE_25 = 100,  -- copper a minute at level 25
-  TIME_VALUE_MIN = 10,
   SKILL_WINDOW = 30,    -- craft goals at most this many skill points away
 }
 GearSrc.K = K
 
-local floor = math.floor
+local floor, max = math.floor, math.max
 local format, tonumber = string.format, tonumber
 local STANDING = { Hated = 1, Hostile = 2, Unfriendly = 3, Neutral = 4, Friendly = 5,
   Honored = 6, Revered = 7, Exalted = 8 }
-local SLOT_INV = { Back = { 15 }, Chest = { 5 }, Feet = { 8 }, Finger = { 11, 12 }, Hands = { 10 }, Head = { 1 },
-  Legs = { 7 }, MainHand = { 16 }, Neck = { 2 }, Ranged = { 18 }, SecondaryHand = { 17 }, Shoulder = { 3 },
-  Trinket = { 13, 14 }, Waist = { 6 }, Wrist = { 9 } }
-local SLOT_LABEL = { MainHand = "Main hand", SecondaryHand = "Off hand" }
+local STANDING_NAME = {}
+for name, n in pairs(STANDING) do STANDING_NAME[n] = name end
+local SLOT_INV, SLOT_LABEL = DR.Names.SLOT_INV, DR.Names.SLOT_LABEL
 
 function GearSrc.CopperPerMin(level)
-  local v = K.TIME_VALUE_25 * 2 ^ (((tonumber(level) or 25) - 25) / 10)
-  if v < K.TIME_VALUE_MIN then return K.TIME_VALUE_MIN end
-  return v
+  local V = DR.Value.K
+  return max(V.TIME_VALUE_MIN, V.TIME_VALUE_25 * 2 ^ (((tonumber(level) or 25) - 25) / 10))
 end
 
 function GearSrc.CopperSec(copper, level)
@@ -43,11 +36,55 @@ function GearSrc.CopperSec(copper, level)
   return copper * 60 / GearSrc.CopperPerMin(level)
 end
 
-local function standingShort(src, ctx)
-  local need = src.standing
-  if not need then return false end
-  local have = ctx and ctx.rep and src.rep and ctx.rep[src.rep]
-  return (STANDING[need] or 0) > (STANDING[have] or 0)
+-- The site's minutes (DingRush_Gear_Time/TimeData.lua, tools/gear_time_lua.py), {} when the folder is not installed.
+local NONE = {}
+local function times()
+  if not DR.GearTime then
+    local C = _G.C_AddOns
+    local load = (type(C) == "table" and C.LoadAddOn) or _G.LoadAddOn
+    if type(load) == "function" then DR.Perf.Load(load, "DingRush_Gear_Time") end
+    DR.GearTime = DR.GearTime or NONE
+  end
+  return DR.GearTime
+end
+
+local function packed(text, key)
+  return text and key and text:match(";" .. key .. "=([^;]+)") or nil
+end
+
+-- "12/17/32" (tank, healer, dps) or "9"; no role counts the longest wait, dps.
+local function forRole(v, role)
+  local tank, healer, dps = tostring(v):match("^(%d+)/(%d+)/(%d+)")
+  return tonumber(role == "tank" and tank or role == "healer" and healer or dps or tostring(v):match("^%d+"))
+end
+
+-- Minutes from the standing you have (Neutral when not known) to the one asked; 0 when reached, nil with no rate.
+local function climb(rep, need, ctx)
+  local from, to = STANDING[ctx and ctx.rep and ctx.rep[rep]] or STANDING.Neutral, STANDING[need]
+  if not to then return nil end
+  if from >= to then return 0 end
+  return tonumber(packed((times().rep or NONE)[rep], from * 10 + to))
+end
+
+-- Minutes of one run: by the boss (a wing), else by the dungeon's name.
+function GearSrc.RunMinutes(src, role)
+  local t = times()
+  local run = t.runs and (t.runs[t.places[tonumber(packed(t.bosses, tonumber(src.npc)))]] or t.runs[src.place])
+  return run and forRole(run, role) or nil
+end
+
+-- Minutes of the whole quest line up to the reward, its standings climbed on top.
+local function questMinutes(src, ctx)
+  local t = times()
+  local v = packed(t.quests and t.quests[ctx.faction or "Alliance"], tonumber(src.quest_id))
+  if not v then return nil end
+  local m = forRole(v, ctx.role)
+  for rep, to in v:gmatch("%+(%d+)%.(%d+)") do
+    local more = climb(t.reps[tonumber(rep)], STANDING_NAME[tonumber(to)], ctx)
+    if not more then return nil end
+    m = m + more
+  end
+  return m
 end
 
 function GearSrc.Eligible(src, level, ctx)
@@ -85,21 +122,31 @@ local function goldOf(src)
   return gold
 end
 
+-- Seconds to get the item this way. nil: out of reach, or a way our data has no time for (the site shows none either).
 function GearSrc.Seconds(src, level, ctx)
   if not GearSrc.Eligible(src, level, ctx) then return nil end
+  if src.raid or src.world_boss or src.pvp_rank then return nil end -- a raid, a rank: no time of ours
+  ctx = ctx or NONE
   local sec
   local kind = src.kind
-  if kind == "drop" then
-    local ch = tonumber(src.chance)
-    if src.place_kind == "dungeon" then sec = K.CLEAR_SEC / (ch * K.WIN_SHARE) else sec = K.KILL_SEC / ch end
-  elseif kind == "quest" then sec = K.QUEST_SEC
+  if kind == "drop" and src.place_kind == "dungeon" then
+    local run = GearSrc.RunMinutes(src, ctx.role)
+    sec = run and run * 60 / tonumber(src.chance)
+  elseif kind == "drop" then -- a mob of a level band, kills back to back; a named mob's respawn is not priced
+    if tostring(src.place):find("^mobs level") then sec = floor(1 / tonumber(src.chance) + 0.5) * K.KILL_SEC end
+  elseif kind == "quest" then
+    local m = questMinutes(src, ctx)
+    sec = m and m * 60
   elseif kind == "vendor" or kind == "reputation" then sec = K.VENDOR_SEC
   elseif kind == "ah" then sec = K.AH_SEC
-  elseif kind == "craft" then sec = K.CRAFT_SEC
-  else return nil end
-  sec = sec + GearSrc.CopperSec(goldOf(src), level)
-  if standingShort(src, ctx) then sec = sec + K.REP_SEC end
-  return sec
+  elseif kind == "craft" then sec = K.CRAFT_SEC end
+  if not sec then return nil end
+  if src.standing then
+    local m = climb(src.rep, src.standing, ctx)
+    if not m then return nil end
+    sec = sec + m * 60
+  end
+  return sec + GearSrc.CopperSec(goldOf(src), level)
 end
 
 local function priceText(copper)
@@ -163,12 +210,15 @@ local function withAh(sources, item, ctx)
   return list
 end
 
+-- The quickest way; one without a time only when no way has one.
 function GearSrc.Cheapest(sources, level, ctx, item)
-  local best, bestSec
+  local best, bestSec, untimed
   for _, src in ipairs(withAh(sources, item, ctx)) do
     local sec = GearSrc.Seconds(src, level, ctx)
     if sec and (not best or sec < bestSec) then best, bestSec = src, sec end
+    if not sec and not untimed and GearSrc.Eligible(src, level, ctx) then untimed = src end
   end
+  best = best or untimed
   if not best then return nil end
   local out = {}
   for k, v in pairs(best) do out[k] = v end
@@ -231,9 +281,16 @@ local function myFaction()
   return "Alliance"
 end
 
+-- The role you group as, the one with the shortest wait (Role.lua), as the dungeon offers take it.
+local function myRole()
+  local R = DR.RoleWait
+  local ok, _, role = pcall(function() return R:Wait((R:Roles())) end)
+  return ok and role or nil
+end
+
 -- One goal a slot, from GearSrc.rows, the cheapest source on the pick. No GearQuest.
 function GearSrc.Goals()
-  local ctx = { faction = myFaction(), ah = GearSrc.ah, rep = GearSrc.rep, skill = GearSrc.skill }
+  local ctx = { faction = myFaction(), role = myRole(), ah = GearSrc.ah, rep = GearSrc.rep, skill = GearSrc.skill }
   local level = DR.U.level()
   local bySlot = {}
   for _, row in ipairs(GearSrc.rows or {}) do

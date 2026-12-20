@@ -27,6 +27,7 @@ local function record()
 end
 function Only.Active() return record() ~= nil end
 function Only.Ids() local R = record(); return R and R.ids or nil end
+function Only.Rep() local R = record(); return R and R.rep or nil end -- #841: {key, target, upto} of a /dr rep list
 
 local function qdb(q, field)
   local D = DR.Data and DR.Data.Quests and DR.Data.Quests()
@@ -119,22 +120,28 @@ local function herePt()
   return nil
 end
 
--- The steps of the list in their order, from where you are
-function Only.Plan(ids, pick)
-  local defs, preds = Only.Steps(ids, pick)
-  local here = herePt()
+-- Steps defs ordered by least travel from where you are (or from, #911), each after its preds, ending at to (a place,
+-- #911) when given, else anywhere: the order (indices)
+function Only.OrderDefs(defs, preds, from, to)
+  local here, n = from or herePt(), #defs
   local memo = {} -- by the two places: steps at one NPC price their legs once
   local function spot(s) return hasPos(s) and format("%s:%.1f:%.1f", s.map, s.x, s.y) or tostring(s) end
   local function cost(i, j)
-    local a = i == 0 and here or defs[i]
+    local a, b = i == 0 and here or defs[i], j > n and to or defs[j]
     if not a then return 0 end
-    local key = (i == 0 and "here" or spot(a)) .. ">" .. spot(defs[j])
-    if memo[key] == nil then memo[key] = legSec(a, defs[j], i == 0) end
+    local key = (i == 0 and "here" or spot(a)) .. ">" .. spot(b)
+    if memo[key] == nil then memo[key] = legSec(a, b, i == 0 and not from) end
     return memo[key]
   end
-  local order = Only.NoPosLast(defs, preds, Only.GroupTurnins(defs, preds, Only.Order(#defs, preds, cost)))
+  local anchored = to ~= nil and hasPos(to)
+  return Only.NoPosLast(defs, preds, Only.GroupTurnins(defs, preds, Only.Order(n, preds, cost, anchored)))
+end
+
+-- The steps of the list in their order, from where you are
+function Only.Plan(ids, pick)
+  local defs, preds = Only.Steps(ids, pick)
   local out = {}
-  for k, i in ipairs(order) do out[k] = defs[i] end
+  for k, i in ipairs(Only.OrderDefs(defs, preds)) do out[k] = defs[i] end
   return out
 end
 
@@ -149,16 +156,18 @@ end
 function Only.Install(why)
   local R = record()
   if not R then return 0 end
-  local steps = Only.Plan(R.ids, R.pick)
+  local steps = R.code and DR.PlanCode.Build(R) or Only.Plan(R.ids, R.pick) -- #857: a plan code's next window
+  local g = R.rep and DR.Rep and DR.Rep.GrindStep(R.rep) -- #841: the kills of a reputation, after the quests
+  if g then steps[#steps + 1] = g end
   if #steps == 0 then
     if Only.Check() then return 0 end
-    say("only: nothing left to do for the list - /dr only clear")
+    if not R.rep then say("only: nothing left to do for the list - /dr only clear") end
   end
   local old = Nav.route
   local made = time()
   if old and tonumber(old.made) and made <= old.made then made = old.made + 1 end
   local lv = Nav.MyLevel()
-  local route = { made = made, version = 1, source = "only", fromLevel = lv, toLevel = lv, quests = {},
+  local route = { made = made, version = 1, source = R.code and "code" or "only", fromLevel = lv, toLevel = lv, quests = {},
     steps = #steps > 0 and steps or { { type = "NOTE", name = "only: nothing left", note = "/dr only clear" } } }
   _G.DingRushRoutes = _G.DingRushRoutes or {}
   _G.DingRushRoutes[DR.CharKey()] = route
@@ -193,8 +202,10 @@ function Only.State(q, pick)
 end
 
 local function left(R)
+  if R.code then return DR.PlanCode.Left(R) end
   local k = 0
   for _, q in ipairs(R.ids) do if not doneQ(q, R.pick) then k = k + 1 end end
+  if R.rep and DR.Rep and not DR.Rep.Reached(R.rep) then k = k + 1 end -- #841: the standing is one more thing to do
   return k
 end
 
@@ -215,13 +226,16 @@ end
 function Only.Line()
   local R = record()
   if not R then return nil end
+  if R.code then return DR.PlanCode.Line(R) end
+  if R.rep and DR.Rep.Tip() then return DR.Rep.Tip() end
   return format("Only: %d of %d quests left - /dr only for the list, /dr only clear to stop", left(R), #R.ids)
 end
 
 function Only.Status()
   local R = record()
   if not R then say("only: off - /dr only <id>,<id>,... works on those quests alone") return end
-  say(format("only: %d of %d quests left", left(R), #R.ids))
+  if R.code then DR.PlanCode.Status(R) return end
+  say(R.rep and DR.Rep.Tip() or format("only: %d of %d quests left", left(R), #R.ids))
   for _, q in ipairs(R.ids) do say(format("  %s (id %d): %s", chatName(q), q, (Only.State(q, R.pick and R.pick[q])))) end
   local s = Nav:Current()
   if s then
@@ -242,21 +256,37 @@ local function finish(text)
   end
   return true
 end
+Only.Finish = finish
 
 -- All turned in: "only: all N done". -> true when it ended
 function Only.Check()
   local R = record()
-  if not R or left(R) > 0 then return false end
+  if R and R.code then return DR.PlanCode.Next(R) end
+  if not R then return false end
+  local n = left(R)
+  if R.rep and n == 1 and not R.rep.upto then DR.Rep.Soon() end -- (only the standing is left, and no kills planned)
+  if n > 0 then return false end
   return finish(format("only: all %d done", #R.ids))
 end
 
 function Only.Clear()
-  if not record() then say("only: off already") return false end
-  return finish("only: cleared, back to the planned route")
+  local R = record()
+  if not R then say("only: off already") return false end
+  return finish(R.code and "plan code: stopped, back to the planned route" or "only: cleared, back to the planned route")
 end
 
--- Start it on ids (pick: the +ids, pick up only): unknown and done IDs are named and left out. -> true, or false, why
-function Only.Start(ids, pick)
+-- #841: a /dr rep list as it goes on: other quests, other mobs
+function Only.SetRep(ids, rep)
+  local R = record()
+  if not (R and R.rep) then return 0 end
+  R.ids, R.rep = ids, rep
+  return Only.Install("rep")
+end
+
+-- Start it on ids (pick: the +ids, pick up only): unknown and done IDs are named and left out. rep (#841):
+-- {key, target, upto}, a reputation to reach; upto: its kills are the last grind step (ids may then be empty).
+-- -> true, or false, why
+function Only.Start(ids, pick, rep)
   local keep, unknown, had, kp = {}, {}, {}, {}
   for _, q in ipairs(ids) do
     if doneQ(q, pick) then had[#had + 1] = format("%s (%d)", chatName(q), q)
@@ -268,8 +298,8 @@ function Only.Start(ids, pick)
   end
   if #unknown > 0 then say("only: no such quest, left out: " .. concat(unknown, ", ")) end
   if #had > 0 then say("only: turned in already (or a pick-up in the log), left out: " .. concat(had, ", ")) end
-  if #keep == 0 then return false, "nothing left to work on" end
-  DingRushLog.lpOnly = { ids = keep, pick = next(kp) and kp or nil, t = time() }
+  if #keep == 0 and not rep then return false, "nothing left to work on" end
+  DingRushLog.lpOnly = { ids = keep, pick = next(kp) and kp or nil, rep = rep, t = time() }
   local n = Only.Install("start")
   local s = Nav:Current()
   local now = ""
@@ -285,6 +315,7 @@ end
 -- A step finished out of the order (a list quest turned in that NOW was not): order again; the last one ends it
 function Only.OnTurnedIn(q)
   if not record() or Only.Check() then return end
+  if Nav.route and Nav.route.source == "code" then DR.PlanCode.Adapt.Refresh("out of order") return end -- #911
   local s = Nav:Current()
   if not (q and Nav.route and Nav.route.source == "only") then return end
   if s and s.type == "TURNIN" and s.q == q then return end
@@ -298,7 +329,7 @@ DR:On("QUEST_TURNED_IN", function(_, q)
 end)
 -- a pick-up (+id) is done once taken: the last one ends the list
 DR:On("QUEST_ACCEPTED", function()
-  local ok, err = pcall(Only.Check)
+  local ok, err = pcall(function() return Only.Check() or DR.PlanCode.Adapt.Refresh("picked up") end)
   if not ok then DR:Error("only accepted", err) end
 end)
 

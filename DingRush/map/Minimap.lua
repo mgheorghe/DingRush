@@ -9,7 +9,7 @@ local ART, settings, knownWay = Map._.ART, Map._.settings, Map._.knownWay
 -- it with pooled textures (nothing protected, so it draws in combat too). Ways are looked up once a second out of
 -- combat. Off: settings.minimapRoute = false.
 do
-  local MR = { C = { LEGS = 3, TICK = 0.1, TICK_ROT = 0.04, WAYS = 1, GAP = 9, EDGE = 0.95, MAX = 300,
+  local MR = { C = { LEGS = 3, TICK = 0.1, TICK_ROT = 0.067, IDLE = 0.25, WAYS = 1, WAYS_MOVE = 20, WAYS_IDLE = 3, GAP = 9, EDGE = 0.95, MAX = 300,
     SIZE = { 6, 5, 4 }, ALPHA = { 1, 0.85, 0.7 } } }
   DR.MiniRoute = MR
   local MC = MR.C
@@ -213,12 +213,16 @@ do
     if f.EnableMouse then f:EnableMouse(false) end
     self.frame, self.mm, self.dots, self.nDots, self.acc, self.dirty = f, mm, {}, 0, 0, true
     self.out, self.pool, self.lw, self.here, self.p1 = {}, {}, {}, {}, { n = 1, pts = { {} } }
-    f:SetScript("OnUpdate", DR.Safe("minimap route tick", function(_, dt)
-      MR.acc = (MR.acc or 0) + (tonumber(dt) or 0)
-      if MR.acc < (MR.rotating and MC.TICK_ROT or MC.TICK) then return end
+    -- the per-frame part is plain (no Safe wrapper: it would make a string and a pcall every frame); the tick is the Safe one
+    local tick = DR.Safe("minimap route tick", function() MR:Draw() end)
+    f:SetScript("OnUpdate", function(_, dt)
+      local acc = (MR.acc or 0) + (tonumber(dt) or 0)
+      MR.acc = acc
+      -- TICK_ROT caps placements at 15 a second while the minimap turns; standing still it asks only every IDLE s
+      if acc < (MR.rotating and MC.TICK_ROT or MR.idle and MC.IDLE or MC.TICK) then return end
       MR.acc = 0
-      MR:Draw()
-    end))
+      tick()
+    end)
     return f
   end
 
@@ -230,16 +234,28 @@ do
     if not f then return nil end
     local m, x, y = DR.Pos()
     x, y = plain(x), plain(y)
+    self.idle = true
     if not (MR.On() and m and type(x) == "number" and type(y) == "number") then self:Hide() return nil end
     local now = GetTime and GetTime() or 0
     local fight = InCombatLockdown and InCombatLockdown()
-    if not fight and (self.dirty or not self.legs or now - (self.waysAt or -1e9) >= MC.WAYS) then
-      self.dirty, self.waysAt = false, now
-      self.legs = self:Ways({ map = m, x = x, y = y })
-    end
     local R = DR.Roads
     local hx, hy, hi
     if R and R.World then hx, hy, hi = R.World(m, x, y) end
+    -- ways again (they make tables): when marked, the route moved on, you walked WAYS_MOVE yd (at most once a WAYS s) or
+    -- WAYS_IDLE s passed (the errand has no mark)
+    if not fight then
+      local N, n = DR.Nav, DingRushLog and DingRushLog.nav
+      local rt, st, qg = N and N.route, N and N.steps, DR.Gen and DR.Gen.quest
+      local step = n and n.step
+      local age = now - (self.waysAt or -1e9)
+      local far = hx and self.wsX and (self.wSet and math.abs(hx - self.wsX) + math.abs(hy - self.wsY) >= MC.WAYS_MOVE) and age >= MC.WAYS
+      local moved = self.wSet and (self.wRt ~= rt or self.wSt ~= st or self.wStep ~= step or self.wQg ~= qg)
+      if self.dirty or not self.legs or age >= MC.WAYS_IDLE or far or moved then
+        self.dirty, self.waysAt = false, now
+        self.wSet, self.wsX, self.wsY, self.wRt, self.wSt, self.wStep, self.wQg = true, hx, hy, rt, st, step, qg
+        self.legs = self:Ways({ map = m, x = x, y = y })
+      end
+    end
     local facing = MR.Facing()
     self.rotating = facing ~= 0
     local legs = self.legs
@@ -261,8 +277,10 @@ do
     local out = self.out
     if self.sl == legs and self.sinst == hi and self.sh == half and self.sq == square and self.sr == radius
       and math.abs(hx - self.sx) <= MOVE and math.abs(hy - self.sy) <= MOVE and math.abs(facing - self.sf) <= TURN then
-      return out
+      return out -- idle stays true: the tick asks less often
     end
+    self.idle = false
+    MR.placed = (MR.placed or 0) + 1 -- the count the perf block reads
     self.sl, self.sinst, self.sh, self.sq, self.sr, self.sx, self.sy, self.sf = legs, hi, half, square, radius, hx, hy, facing
     -- the legs on your instance; the first starts where you stand now (reused tables)
     local lw, p1 = self.lw, self.p1

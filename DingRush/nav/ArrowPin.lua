@@ -21,9 +21,9 @@ function Nav:InsideArea(s)
   return self.insideStep == s
 end
 
--- Arrow modes (settings.arrow): "tomtom" (straight arrow), "journeys" (the game's user waypoint, which Naowh Forever
--- Journeys turns into a road- and flight-aware path, placed through naowhGuide), "both", or "auto" = journeys when
--- NaowhForever_Utilities is loaded. #48: this close, TomTom's crazy arrow instead of the pin; back past NEAR_TOMTOM_OUT.
+-- Arrow modes (settings.arrow): "tomtom", "journeys" (the game's user waypoint; a road- and flight-aware path with Naowh,
+-- naowhGuide), "both", "auto" = journeys with NaowhForever_Utilities, else tomtom, else the bare waypoint (#1035).
+-- #48: this close, TomTom's crazy arrow instead of the pin; back past NEAR_TOMTOM_OUT.
 local NEAR_TOMTOM_YD, NEAR_TOMTOM_OUT = 150, 180
 
 local function journeysLoaded()
@@ -33,9 +33,19 @@ local function journeysLoaded()
   return ok and loaded and true or false
 end
 
+local function tomtomLoaded()
+  local tt = _G.TomTom
+  return type(tt) == "table" and type(tt.AddWaypoint) == "function"
+end
+
+-- #1035: "tomtom" only with TomTom; without it the game's own waypoint ("journeys" mode) is the arrow.
 function Nav.ArrowMode()
   local m = settings().arrow or "auto"
-  if m == "auto" then return journeysLoaded() and "journeys" or "tomtom" end
+  if m == "auto" then
+    if journeysLoaded() then return "journeys" end
+    return tomtomLoaded() and "tomtom" or "journeys"
+  end
+  if m == "tomtom" and not tomtomLoaded() then return "journeys" end
   return m
 end
 
@@ -362,7 +372,7 @@ function Nav:PointPin(target, mode, d, near)
     if mode == "both" then tomTarget = target end
     if target and target.live and target.kind == "hunt" then
       -- The hunt arrow moves every few kills: TomTom for it, unless it's far away.
-      if not d or d <= K.HUNT_PIN_YARDS then pinTarget, tomTarget = nil, target end
+      if tomOK and (not d or d <= K.HUNT_PIN_YARDS) then pinTarget, tomTarget = nil, target end -- #1035: no TomTom: the pin
     elseif target and near and tomOK then
       pinTarget, tomTarget = nil, target -- close by: the crazy arrow, as for the hunt (#48)
     end
@@ -394,7 +404,10 @@ DR.commands.arrow = function(rest)
     say("usage: /dr arrow auto | journeys | tomtom | both")
     return
   end
-  say(format("arrow: %s (now %s)", settings().arrow or "auto", Nav.ArrowMode()))
+  local now = Nav.ArrowMode()
+  local why = now == "tomtom" and "TomTom is loaded" or journeysLoaded() and "Naowh Journeys is loaded"
+    or tomtomLoaded() and "your choice" or "TomTom is not installed: the game's own waypoint"
+  say(format("arrow: %s (now %s: %s)", settings().arrow or "auto", now, why))
 end
 
 -- Tips: NOTE steps pass at once and show here for TIP_SECONDS; otherwise route.tips
@@ -506,6 +519,10 @@ function Nav:StepTail()
     -- #102: a route made in the game is planned again by itself when it runs out (DR.Replan)
     if self.route.source ~= "live" and DR.Replan and DR.Replan.LiveWant then DR.Replan:LiveWant("the planned route is done") end
   end
+  if self.route and not s and self.route.source == "code" and DR.Only then -- #857: a plan code's next window, or its end
+    local okC, errC = pcall(DR.Only.Check)
+    if not okC then DR:Error("plan code next", errC) end
+  end
   liveCall("SetStep", s, self.route)
   local ok, err = pcall(self.UpdateArrow, self, true) -- TomTom trouble must not stop the step change
   self:QueueQuestieFocus() -- after the arrow, so our pin is placed first
@@ -513,4 +530,5 @@ function Nav:StepTail()
   self:Adjust() -- also says the Hearthstone cooldown on a HEARTH step
   if DR.UI then DR.UI:Refresh() end
   if DR.Map and DR.Map.Mark then DR.Map:Mark() end -- #121: the route on the world map follows
+  if DR.MiniRoute and DR.MiniRoute.Mark then DR.MiniRoute:Mark() end
 end

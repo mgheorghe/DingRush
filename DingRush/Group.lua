@@ -30,7 +30,7 @@ local K = {
   DROP_PRIOR = 0.35,  -- an item's drop chance when the quest gives none (#261)
 }
 G.K = K
-local XP_RATE = { 1, 1, 1.166, 1.3, 1.4 } -- vmangos xp_in_group_rate (tools/xpmath.py)
+local XP_RATE = DR.Model.K.GROUP_XP -- vmangos xp_in_group_rate
 local DOT = " \194\183 "
 
 G.hits = {}       -- q -> { [poster] = { name, full, t, level, chan, text } }

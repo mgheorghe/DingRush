@@ -61,6 +61,7 @@ local function stepWhereForms(Nav, s, first)
   if last ~= forms[#forms] then forms[#forms + 1] = last end
   return forms
 end
+stepWhereForms = UI.PosDep(stepWhereForms)
 local function stepWhere(Nav, s, first)
   local f = stepWhereForms(Nav, s, first)
   return f and f[1] or nil

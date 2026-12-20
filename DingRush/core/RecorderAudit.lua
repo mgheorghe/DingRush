@@ -27,8 +27,6 @@ do
   K.FOLLOW_SHORT = 20
   K.IDLE_GAP = 120
   K.VISIT_LINK = 300 -- new #110: a window (AH, bank, craft) this soon before a quest's progress is that quest's
-  K.TALK_SEC = 15
-  K.HANDIN_SEC = 20
   local TYPE_CODE = { ACCEPT = "A", COMPLETE = "C", TURNIN = "T", GRIND = "G", RUN = "R", FLY = "F", HEARTH = "H",
     BIND = "B", TRAIN = "TR", DUNGEON = "D", GETFP = "FP", BUY = "BY", SELL = "SE", BUFF = "BF", COOK = "CK",
     LOGOFF = "LO", NOTE = "N", MAIL = "M", AH = "AH" }
@@ -64,8 +62,8 @@ do
   local function stepSec(s)
     local m = tonumber(s and s.minutes)
     if m then return floor(m * 60 + 0.5) end
-    if s and s.type == "ACCEPT" then return K.TALK_SEC end
-    if s and s.type == "TURNIN" then return K.HANDIN_SEC end
+    if s and s.type == "ACCEPT" then return DR.Model.K.TALK_SEC end
+    if s and s.type == "TURNIN" then return DR.Model.K.HANDIN_SEC end
     return nil
   end
   local function stepXP(s, route)
@@ -206,13 +204,12 @@ do
     local list = DingRushLog and DingRushLog.sessions or {}
     for _, s in ipairs(list) do
       local st = tonumber(s.start)
-      local recs = type(s.recs) == "table" and s.recs or nil
-      if st and recs and st <= to then
-        local n = #recs
-        local lastT = n > 0 and tonumber(tostring(recs[n]):match("^[^,]*,([^,]*)")) or 0
+      if st and DR.Recs.Has(s) and st <= to then
+        local n = DR.Recs.Count(s)
+        local lastT = n > 0 and tonumber(tostring(DR.Recs.Last(s)):match("^[^,]*,([^,]*)")) or 0
         if st + (lastT or 0) >= from - 2 * K.AUDIT_EVERY then
-          for i = 1, n do
-            local r = tostring(recs[i])
+          for _, rec in DR.Recs.Iter(s) do
+            local r = tostring(rec)
             local k, t = r:match("^([^,]*),([^,]*)")
             if NEED[k] then
               local abs = st + (tonumber(t) or 0)

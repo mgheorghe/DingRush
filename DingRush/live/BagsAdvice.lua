@@ -122,7 +122,7 @@ function Live:HoldAdvice(id, a)
       local ok, rank = pcall(DR.Craft.ProfRank, ha.prof)
       release = ok and rank ~= nil and rank >= ha.greyAt
     end
-    if not release then return ha end
+    if not release then self.adviceHeld = true; return ha end -- (the bag census judges a held slot again, #1021)
   end
   if h and h.kind == kind then h.a = a -- same decision: the newest text, its clock runs on
   else self.adviceHold[id] = { kind = kind, a = a, t = now } end
@@ -212,7 +212,25 @@ function Live:FirstAidWantsCloth()
 end
 
 -- #115: the advice as the plan has it: an item the route's AH stop sells (DR.Market) shows the coin, not the letter
+-- #1012: stale verdicts start (or kick) the scan job; the caller reads the last landed ones, never a whole scan here
+function Live:GearWant()
+  if inCombat() or not self:GearStale() then return end
+  if self.gearJob or DR.FrameSide() then self:ScanGearSliced(GetTime()) end
+end
+-- #1012: stale, and the gear at bag, slot is not the piece the last landed scan read there: no verdict until it lands
+function Live:GearUnread(bag, slot, info)
+  if not self:GearStale() then return false end
+  self:GearWant()
+  info = info or bagInfo(bag, slot)
+  if not (info and info.itemID) then return false end
+  local classID, _, loc = itemInstant(info.itemID)
+  if not ((classID == 2 or classID == 4) and EQUIP_SLOTS[loc]) then return false end
+  local was = self.gearSeen and self.gearSeen[bag * 1000 + slot]
+  return not (was == info.hyperlink or (was ~= nil and was == info.itemID))
+end
+
 function Live:ItemAdviceNow(bag, slot)
+  if self:GearUnread(bag, slot) then return nil end
   local a = self:ItemAdviceRaw(bag, slot)
   if a == nil then return self:GreyAdvice(bag, slot) end
   local M = DR.Market
@@ -243,11 +261,13 @@ function Live:ItemAdviceRaw(bag, slot)
   -- #77: an XP-buff item (Boiled Clams, the sleeping bag) is kept for the buff's uptime
   local okX, xw = pcall(function() return DR.XPBuff and DR.XPBuff:KeepWhy(info.itemID) end)
   if okX and xw then return { kind = "keep", why = xw } end
-  if not inCombat() and self:GearStale() then self:ScanGear(GetTime()) end
+  if self:GearUnread(bag, slot, info) then return nil end -- (#1012: the job reads it; the last landed verdicts meanwhile)
   local ge = self.gearEval and self.gearEval[bag .. ":" .. slot]
   if ge and ge.mountSwap then return { kind = "keep", why = ge.mountSwap } end -- #776
   -- #398: before the mail list and the sell rules. A pole a better pole you own replaces falls through and may be sold.
   if self:KeepTool(info.itemID, classID, sub) then return { kind = "keep", why = "profession tool" } end
+  local qk = (classID == 2 or classID == 4) and self:QuestKeep(info.itemID)
+  if qk then return { kind = "keep", why = qk } end -- #936: before GearReview's surplus and the can't-use sale
   -- #115: GearReview.lua first: a soulbound copy beyond what you can wear is vendor, a piece for a level to reach
   -- is banked until then
   local GR = DR.GearReview

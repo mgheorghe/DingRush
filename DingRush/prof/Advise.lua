@@ -52,13 +52,17 @@ function Craft.AdviseOpen()
   return false
 end
 
+local ADVISE_NAMES = Craft.Memo.Names({ "name", "rank", "max", "your level", "goal", "recipe book", "bag",
+  "quest" }, { "equip", "zone", "level" })
+ADVISE_NAMES[#ADVISE_NAMES + 1] = "bank and mail"
 function Craft:Advise(p, side, ahead, myLevel, quiet) -- quiet (#20): no ad for the session review
   if type(p) ~= "table" then return nil end
   self.cache = self.cache or {}
   local s = sideOf(p, side)
-  local key = format("%s:%s:%s:%s:%s:", tostring(p.name), tostring(p.rank), tostring(p.max), tostring(myLevel),
-    tostring(s and s.goal)) .. Craft.Memo.Key("bag", "skills", "quest", "equip", "zone", "level")
-    .. ":" .. tostring(Craft.holdVer or 0) -- #109: the bank and mail the rows count
+  -- #1011: this profession's own rank, max and recipe book, not DR.Gen.skills (another profession's skill-up)
+  local key = format("%s:%s:%s:%s:%s:%d:", tostring(p.name), tostring(p.rank), tostring(p.max), tostring(myLevel),
+    tostring(s and s.goal), Craft.BookMark(p.name)) .. Craft.BagKey(p.name) .. ":" .. Craft.QuestMark() .. ":"
+    .. Craft.Memo.Key("equip", "zone", "level") .. ":" .. tostring(Craft.holdVer or 0) -- #109: the bank and mail the rows count
   local name = tostring(p.name)
   local c = self.cache[name]
   local J = Craft.JOBS
@@ -95,9 +99,14 @@ function Craft:Advise(p, side, ahead, myLevel, quiet) -- quiet (#20): no ad for 
   if J.On() and not J.Inside() then
     local pc = {}
     for k, v in pairs(p) do pc[k] = v end
-    J.Add("advise " .. name .. "|" .. aheadKey(ahead), Craft.AdviseJob,
-      { self, pc, side, Craft.Memo.Copy(ahead), myLevel, key, n = 6 }, Craft.AdviseJobFailed)
     local last = (type(alt) == "table" and Craft.Memo.Same(alt.ahead, ahead) and alt) or c
+    local why
+    if J.Counting() then -- #1023: what moved
+      why = "advise: " .. ((type(last) == "table" and not Craft.Memo.Same(last.ahead, ahead)) and "ahead"
+        or Craft.Memo.Why(last, key, true, ADVISE_NAMES))
+    end
+    J.Add("advise " .. name .. "|" .. aheadKey(ahead), Craft.AdviseJob,
+      { self, pc, side, Craft.Memo.Copy(ahead), myLevel, key, n = 6 }, Craft.AdviseJobFailed, true, why)
     Craft.Memo.Served()
     local adv = type(last) == "table" and last.adv or nil
     return quiet and adv or shown(p, adv)
@@ -139,10 +148,12 @@ end
 -- in front of the profession's (the one it replaces beside it when its ahead differs, as Craft:Advise keeps them).
 -- Its value is never cut: it was made on what was there when it ran.
 function Craft.AdviseJob(self, p, side, ahead, myLevel, key)
-  Craft.JobWalk()
   local name = tostring(p.name)
-  self.jobBuild = self.jobBuild or {}
   local c0 = self.cache and self.cache[name]
+  -- #1011: made meanwhile (the keep index's job asks the same advice): no second build
+  if type(c0) == "table" and not c0.building and c0.k == key and Craft.Memo.Same(c0.ahead, ahead) then return c0.adv end
+  Craft.JobWalk()
+  self.jobBuild = self.jobBuild or {}
   local m = { adv = c0 and c0.adv }
   self.jobBuild[name] = m
   local adv = self:Compute(p, side, ahead, myLevel)

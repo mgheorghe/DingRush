@@ -57,7 +57,8 @@ local seenZones = {} -- [key] = {names in visit order}: the areas of a dungeon w
 D.mapSeen = seenZones
 
 -- D:MapState() -> nil outside a dungeon and its caves; else {key, name, e, m (layout or nil), zone, area (index),
--- bosses = {{name, npc, down, next}}, down, total, next (boss), obj = {q, name, have, need}, outer, x, y}.
+-- bosses = {{name, npc, down, next, rare, plan, area, one, src (the entry's row), order}}, down, total, next (boss),
+-- obj = {q, name, have, need}, outer, x, y}.
 function D:MapState()
   local e, outer, x, y = self:Here(), false, nil, nil
   if not e then
@@ -77,14 +78,21 @@ function D:MapState()
     if not have then seen[#seen + 1] = zone; have = #seen end
     ai = have
   end
-  local killed = D.RunKilled(e)
+  local list = type(e.bosses) == "table" and e.bosses or {}
+  local killed = D.OneDown(list, D.RunKilled(e))
   local nb = (not outer) and self:NextBoss(e) or nil
+  local from = D.LastDown(list, killed)
   local st = { key = e.key, name = e.name or e.key, e = e, m = m, zone = zone, area = ai, bosses = {}, down = 0,
     total = 0, next = nb, outer = outer, x = x, y = y }
-  for _, b in ipairs(type(e.bosses) == "table" and e.bosses or {}) do
+  local nOrder = 0
+  for i, b in ipairs(list) do
     if not b.trash then
       local down = b.npc and killed[b.npc] and true or false
-      st.bosses[#st.bosses + 1] = { name = b.name, npc = b.npc, down = down, next = (b == nb), rare = b.rare }
+      -- #901: plan = a boss D:NextBoss names (or one down): the route's; area: its anchor without a spawn
+      local row = { name = b.name, npc = b.npc, down = down, next = (b == nb), rare = b.rare,
+        plan = down or (not outer and D.WillName(b, i, from)), area = b.area, one = b.one, src = b }
+      if row.plan and not down then nOrder = nOrder + 1; row.order = nOrder end -- #902: run order, 1 = next
+      st.bosses[#st.bosses + 1] = row
       if not b.rare and not b.optional then
         st.total = st.total + 1
         if down then st.down = st.down + 1 end
@@ -124,7 +132,8 @@ local LIT, DIM, BOX = { 0.95, 0.75, 0.2, 0.45 }, { 0.3, 0.3, 0.35, 0.35 }, { 0.1
 
 local function bossText(b)
   local c = b.down and "808080" or (b.next and "ffd100" or "ffffff")
-  return format("|cff%s%s%s|r", c, b.down and "x " or (b.next and "> " or ""), tostring(b.name or "?"))
+  return format("|cff%s%s%s%s|r", c, b.down and "x " or (b.next and "> " or ""), b.order and (b.order .. ". ") or "",
+    tostring(b.name or "?"))
 end
 
 local frame
@@ -237,13 +246,20 @@ function D.MapDraw()
   local f = build()
   if not f then return nil end
   local st = D:MapState()
-  if not st then f.title:SetText("Dungeon map: not in a dungeon"); f.info:SetText(""); return nil end
+  if not st then
+    f.title:SetText("Dungeon map: not in a dungeon"); f.info:SetText("")
+    if D.RunRows then D.RunRows(f, nil, nil, nil, nil, rawget(f, "mapH") or MAPH) end
+    if D.LevelButton then D.LevelButton(f) end
+    return nil
+  end
   f.title:SetText(format("%s%s", tostring(st.name), st.zone ~= "" and (" - " .. st.zone) or ""))
   local mw, mh = W - 20, MAPH
   if D.MapSize then mw, mh = D.MapSize(f, st) end -- #846: saved from the corner grip, larger with art
   if D.RoutePlan then D.RoutePlan(st) end -- #849: the walk to the next boss and on
   local art = D.ArtDraw and D.ArtDraw(f, st, mw, mh) -- #846: the floor art replaces the boxes
   if D.MapOpaque then D.MapOpaque(f, art) end -- #849: nothing of the world shows through the art
+  local av = art and D.artView or nil
+  if D.LevelButton then D.LevelButton(f, av and av.key, av and av.a) end -- #903: auto / low / mid / high
   local areas = art and {} or areasOf(st)
   for i, a in ipairs(areas) do
     local b = box(f, i)
@@ -290,26 +306,30 @@ function D.MapDraw()
     f.ring:SetSize(max(8, 2 * pr), max(8, 2 * pr)); f.ring:Show()
     f.dotAt = { ppx, ppy, pr }
   end
-  local lines = { format("Bosses %d/%d", st.down, st.total) .. (st.next and (", next: |cffffd100" ..
-    tostring(st.next.name) .. "|r" .. (st.route and st.route.nextYd and format(", %d yd walk", floor(st.route.nextYd + 0.5))
-    or "")) or (st.total > 0 and st.down >= st.total and ", all down" or "")) }
+  -- #1019: behind "More": the count, the guide, the skips (D.RunRows), the quest, the help, your place
+  local lines = { format("Bosses down: %d of %d.", st.down, st.total) }
+  local you = av and av.you or nil -- your level, whatever the level button shows
+  for _, l in ipairs(D.GuideLines and D.GuideLines(st, you, av and rawget(f, "art") or nil) or {}) do -- #903
+    lines[#lines + 1] = l
+  end
   if not st.m and not art then
     local t = {}
     for _, b in ipairs(st.bosses) do t[#t + 1] = bossText(b) end
     if #t > 0 then lines[#lines + 1] = table.concat(t, ", ") end
   end
   if st.obj then
-    lines[#lines + 1] = "Next: " .. tostring(st.obj.name) ..
+    lines[#lines + 1] = "Quest: " .. tostring(st.obj.name) ..
       (st.obj.have and format(" %d/%d", st.obj.have, st.obj.need) or "")
   end
-  local _, _, pyd, src = D.MapPos()
-  if art then lines[#lines + 1] = "|cff808080Drag to pan, wheel to zoom, right-click to fit.|r" end
+  local _, _, pyd, src, _, who = D.MapPos()
+  if art then lines[#lines + 1] = "|cff808080Drag to pan, wheel to zoom, right-click to fit, shift-click: you are here.|r" end
   if not st.outer then
-    lines[#lines + 1] = src == "game" and "|cff808080Position from the game.|r"
-      or pyd and format("|cff808080Position estimated (%s), within %d yd.|r", tostring(src), floor(pyd + 0.5))
-      or ("|cff808080No position: " .. tostring(D.MapPosWhy and D.MapPosWhy() or "waiting for a first fix") .. ".|r")
+    local note = D.MapPosNote and D.MapPosNote()
+    lines[#lines + 1] = "|cff808080" .. (st.zone ~= "" and ("You are in " .. D.The(st.zone) .. ". ") or "")
+      .. (pyd and format("Your place is %s, within %d yd.", D.MapPosWords(src, who), floor(pyd + 0.5))
+      or tostring(D.MapPosWhy and D.MapPosWhy() or "No position yet.")) .. (note and (" " .. note) or "") .. "|r"
   end
-  f.info:SetText(table.concat(lines, "\n"))
+  if D.RunRows then D.RunRows(f, st, you, lines, mw, mh) end -- #902, #1019: the next boss, the way, the rest
   return st
 end
 
@@ -321,13 +341,47 @@ function D.MapShow(on)
   return on
 end
 
--- Opens by itself on entering a dungeon (settings.dungeonMapAuto, default on).
+-- Opens by itself on entering a dungeon (settings.dungeonMapAuto, default on). A plan not ready yet (#1067): its addon's
+-- load, decode, level grid, the walk route, then the window, each on its own frame (D.PlanCold, D.PlanWarm).
+local opening, stepOpen, steps, routed -- the key of the dungeon whose window is opening, the steps done, route warm
+local function open(e, s)
+  local map = tonumber(e.instance)
+  if map and D.PlanCold and s.dungeonMapStyle ~= "tiles" and not (D.planUi and D.planUi.broken) and D.PlanCold(map)
+    and C_Timer and C_Timer.After then
+    opening, steps, routed = e.key, 0, false
+    C_Timer.After(0, stepOpen)
+    return
+  end
+  opening = nil
+  D.MapShow(true)
+end
+stepOpen = DR.Safe("dungeonmap open", function()
+  local e = D:Here()
+  if not (e and opening and e.key == opening) then opening = nil; return end
+  local map = tonumber(e.instance)
+  if map and D.PlanCold(map) and steps < 5 then
+    steps = steps + 1
+    D.PlanWarm(map)
+    C_Timer.After(0, stepOpen)
+    return
+  end
+  if not routed then -- the walk graph's trees, built once per map
+    routed = true
+    local st = D:MapState()
+    if st and D.RoutePlan then D.RoutePlan(st) end
+    C_Timer.After(0, stepOpen)
+    return
+  end
+  opening = nil
+  D.MapShow(true)
+end)
+
 local function auto()
   local s = DR.U and DR.U.settings and DR.U.settings() or {}
   if s.dungeonMapAuto == false then return end
-  local inside = D:Here() ~= nil
-  if inside and not D.mapWasIn then D.MapShow(true) end
-  D.mapWasIn = inside
+  local e = D:Here()
+  if e and not D.mapWasIn then open(e, s) end
+  D.mapWasIn = e ~= nil
 end
 local safe = function(fn) return DR.Safe("dungeonmap", fn) end
 DR:On("PLAYER_ENTERING_WORLD", safe(auto))

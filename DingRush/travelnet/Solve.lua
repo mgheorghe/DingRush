@@ -81,6 +81,20 @@ local function rideOn(g, bi, bj)
   return false
 end
 
+-- #114 5: the walk from you to b goes back from straight to road only when the road beats straight by K.ROAD_BACK
+-- (a share): the road's factor crosses the straight one by a hair as you walk, which flapped the way for a second
+K.ROAD_BACK, K.HOW_MEMO = 0.02, 200
+local lastHow, nHow = {}, 0
+local function settled(b, d, sf, f, yd, how)
+  if nHow >= K.HOW_MEMO then lastHow, nHow = {}, 0 end
+  local byM = lastHow[b.map]
+  if not byM then byM = {}; lastHow[b.map] = byM end
+  local byX = byM[b.x]
+  if not byX then byX = {}; byM[b.x] = byX; nHow = nHow + 1 end
+  if how == "road" and byX[b.y] == "straight" and f > sf * (1 - K.ROAD_BACK) then yd, how = d * sf, "straight" end
+  byX[b.y] = how
+  return yd, how
+end
 -- the best way a -> b: seconds, source node, target node, direct flag, how, and the yards and seconds of the end walks
 -- (direct: in ydA, secA). Straight when both are in one area; else a's nodes to b's over Dijkstra rows, picked on the
 -- straight price, then the end walks priced along the way (walkOf): at most three bounded A* the first time.
@@ -102,6 +116,7 @@ local function solve(a, b)
     if a.player then dyd, dsec, how = terrainOf(a, b, dab) end
     if not dyd then
       dyd, how = priced(dab, ramp(dab), f, fhow)
+      if a.player then dyd, how = settled(b, dab, ramp(dab), f, dyd, how) end
       dsec = dyd / runOf(dab) + liftOf(a, b)
     end
     best, direct = dsec, true

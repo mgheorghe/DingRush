@@ -13,7 +13,7 @@ local format, tonumber, tostring, type, pairs, ipairs, pcall, select = string.fo
 
 local ROLES = { "tank", "healer", "dps" }
 local CHANNELS = { "queue", "chat", "social" }
--- Minutes to a ready dungeon group per channel and role (the same table as tools/role.py), ESTIMATES until measured:
+-- Minutes to a ready dungeon group per channel and role (tools/role.py reads these tables), ESTIMATES until measured:
 -- queue = the dungeon queue, chat = LFG chat and the group board, social = guild and friends.
 local PRIOR = {
   queue = { tank = 2, healer = 5, dps = 20 },
@@ -35,13 +35,7 @@ local T = {
   ROLES_SEC = 5,
 }
 R.K = T
-local SPEC_ROLES = {
-  WARRIOR = { protection = "tank", arms = "dps", fury = "dps" },
-  PALADIN = { protection = "tank", holy = "healer", retribution = "dps" },
-  DRUID = { feral = "tank+dps", guardian = "tank", balance = "dps", restoration = "healer" },
-  PRIEST = { holy = "healer", discipline = "healer", shadow = "dps" },
-  SHAMAN = { restoration = "healer", enhancement = "dps", elemental = "dps" },
-}
+local SPEC_ROLES = DR.Names.SPEC_ROLES
 R.PRIOR, R.ROLES, R.CHANNELS = PRIOR, ROLES, CHANNELS
 
 local function now() return GetTime and GetTime() or 0 end
@@ -104,48 +98,19 @@ function R.SpecRoles(class, spec)
   return nil
 end
 
--- One talent tab: name, points spent. Classic returns name, texture, points; later clients id, name,
--- description, icon, points.
-local function tabInfo(tab, group)
-  if type(GetTalentTabInfo) ~= "function" then return nil end
-  local res = pack(pcall(GetTalentTabInfo, tab, false, false, group))
-  if not res[1] then return nil end
-  for i = 2, res.n do res[i] = DR.Plain(res[i]) end
-  if type(res[2]) == "number" and type(res[3]) == "string" then return res[3], tonumber(res[6]) or 0 end
-  if type(res[2]) == "string" then return res[2], tonumber(res[4]) or 0 end
-  return nil
-end
-
--- The talent tree with the most points of each talent group: { "Protection", "Holy" } (a group with no
--- points has no entry), and whether the character has two groups (dual spec).
+-- The talent tree with the most points of each talent group: { "Protection", "Holy" } (a group with no points, or one
+-- the client doesn't show, has no entry), and whether the character has two groups (dual spec).
 function R.Talents()
-  local groups = tonumber((plain(GetNumTalentGroups))) or tonumber((plain(GetNumSpecGroups))) or 1
-  groups = max(1, min(2, groups))
-  local tabs = tonumber((plain(GetNumTalentTabs))) or 3
+  local T = DR.Talents
+  local groups = T.Groups()
   local out = {}
-  for g = 1, groups do
-    local best, pts = nil, 0
-    for tab = 1, min(4, tabs) do
-      local name, p = tabInfo(tab, g)
-      if name and p > pts then best, pts = name, p end
-    end
-    if best then out[#out + 1] = best end
-  end
+  for g = 1, groups do out[#out + 1] = (T.Tree(g)) end
   return out, groups >= 2
 end
 
 -- #157: the talent tree with the most points in the active talent group ("Retribution"), or nil with no
 -- points spent or no talent API. The gear advisor weighs stats for it.
-function R.ActiveTree()
-  local g = tonumber((plain(GetActiveTalentGroup))) or tonumber((plain(GetActiveSpecGroup))) or 1
-  local tabs = tonumber((plain(GetNumTalentTabs))) or 3
-  local best, pts = nil, 0
-  for tab = 1, min(4, tabs) do
-    local name, p = tabInfo(tab, g)
-    if name and p > pts then best, pts = name, p end
-  end
-  return best
-end
+function R.ActiveTree() return (DR.Talents.Tree()) end
 
 -- A client with specializations instead of talent trees: the active one's role, as a set, or nil.
 local SPEC_API_ROLE = { TANK = "tank", HEALER = "healer", DAMAGER = "dps" }

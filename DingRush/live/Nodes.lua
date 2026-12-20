@@ -9,7 +9,7 @@ local okv, settings, enabled, saved = Live._.okv, Live._.settings, Live._.enable
 local inCombat, busy, zoneSize, dist01 = Live._.inCombat, Live._.busy, Live._.zoneSize, Live._.dist01
 local colour, nodeCache, GM, nodeName = Live._.colour, Live._.nodeCache, Live._.GM, Live._.nodeName
 local stepTimed = Live._.stepTimed
--- Node confirmation and empty-spot learning: GatherMate2 holds every spot a node ever spawned (most are empty now) and minimap blips can't be read.
+-- Node confirmation and empty-spot learning: the node data holds every spot a node ever spawned (most are empty now) and minimap blips can't be read.
 -- A node is "confirmed" when its name shows in a tooltip (the blip under the cursor, or the node itself); only a confirmed node takes the arrow.
 -- Spots you walk up to and don't gather from are marked empty (counted, so they rank lower).
 local K = {
@@ -74,6 +74,10 @@ local function encode(x, y) -- GatherMate2:EncodeLoc
   return floor(min(x, 0.9999) * 10000 + 0.5) * 1000000 + floor(min(y, 0.9999) * 10000 + 0.5) * 100
 end
 
+-- the game's own name where NODE_NAME has a short one (without GatherMate2 nothing else knows it)
+local FULL_NAME = { [207] = "ooze covered mithril deposit", [209] = "ooze covered silver vein", [210] = "ooze covered gold vein",
+  [211] = "ooze covered truesilver deposit", [212] = "ooze covered rich thorium vein", [213] = "ooze covered thorium vein",
+  [218] = "lesser bloodstone deposit", [219] = "incendicite mineral vein", [220] = "indurium mineral vein" }
 local nameIndex, nameIndexGM -- lower-case node name -> {prof, id}
 local function nodeByName(name)
   local gm = GM()
@@ -90,6 +94,8 @@ local function nodeByName(name)
       for id in pairs(reqs) do
         local n = nodeName(gm, prof, id):lower()
         if not nameIndex[n] then nameIndex[n] = { prof = prof, id = id } end
+        local full = FULL_NAME[id]
+        if full and not nameIndex[full] then nameIndex[full] = { prof = prof, id = id } end
       end
     end
   end
@@ -401,7 +407,7 @@ end)
 -- Feature: gathering nodes
 function Live:TickGather(out, map, px, py, now)
   local gm = GM()
-  if not gm and not _G.GatherMateData2MineDB then self.status.gather = "GatherMate2 not loaded" return end
+  if not (gm or _G.GatherMateData2MineDB or DR.NodeData) then self.status.gather = "no node spots loaded" return end
   if not zoneSize(map) then self.status.gather = "no zone size for map " .. tostring(map) return end
   self.status.gather = "ok"
   local x, y = px / 100, py / 100
@@ -536,7 +542,7 @@ function Live:TickGather(out, map, px, py, now)
 
   local name = nodeName(gm, best.prof, best.id)
   if not best.confirmed then
-    -- only a hint: GatherMate2 spots are mostly empty. Shown for a few seconds each minute
+    -- only a hint: known spots are mostly empty. Shown for a few seconds each minute
     -- (not while the #85 nudge names the spots around you).
     -- #366: once per spot, not on a timer; a profession shown SIDE_QUIET_N tips with no gather goes quiet
     local h = self.hint

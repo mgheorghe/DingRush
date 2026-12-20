@@ -486,7 +486,7 @@ do
     local out = {}
     for _, p in ipairs(Craft.MyProfessions()) do
       if type(p) == "table" and p.name and (num(p.max) or 0) > 0 then
-        local ahead = stops and (stops[p.name] or false) or nil
+        local ahead = Craft.AheadFor(stops, p.name)
         local ok, adv = pcall(Craft.Advise, Craft, p, side, ahead, myLevel)
         out[#out + 1] = { p = p, adv = ok and type(adv) == "table" and adv or nil, ahead = ahead, myLevel = myLevel }
       end

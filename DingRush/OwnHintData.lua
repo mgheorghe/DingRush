@@ -1260,7 +1260,7 @@ DR.OwnHints = {
   [81874] = { objective = "Jamnice is on the far north side of the Ravenwind ruins." },
   [82062] = { objective = "From the Ring of Law take the north bridge to the Domicile; jump on the brazier's railing." },
   [84137] = { objective = "The oil rig is between the two South Seas islands, far south of Tanaris." },
-  [84318] = { objective = "Kill the slack-jawed ghoul near Darrowshire to make Orthas appear." },
+  [84318] = { giver = "Kill a Slack-Jawed Ghoul near Darrowshire: Orthas appears where it dies." },
   [84330] = { objective = "The corpse is near the Undercroft, in the southwest Eastern Plaguelands." },
   [86777] = { objective = "Master Feardred runs a camp a short way south of Korsa." },
   [86799] = { turnin = "Elder Bramblesnap's tent is just northwest of Furze." },

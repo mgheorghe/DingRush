@@ -61,13 +61,14 @@ function Live:MailCandidatesBase()
     if type(k) == "number" then keepID[k] = true
     elseif type(k) == "string" then keepCat[k] = true; keepName[k:lower()] = true end
   end
-  if self:GearStale() then self:ScanGear(GetTime()) end
+  local unread = self:GearStale() -- (#1012: no scan here: gear the job has not read yet is no letter until it lands)
   local rodSent
-  for bag = 0, 4 do
-    for slot = 1, numSlots(bag) do
-      local info = bagInfo(bag, slot)
-      if info and not info.isBound and not keepID[info.itemID] and not classReagent(info.itemID)
-        and not self:KeepTool(info.itemID) and not self:KeepGear(bag, slot) then
+  for _, it in ipairs(DR.Bags(4)) do -- #1021: the shared bags snapshot (the game makes a table per slot read)
+    local bag, slot, info = it.bag, it.slot, it.info
+    do
+      if info.itemID and not info.isBound and not keepID[info.itemID] and not classReagent(info.itemID)
+        and not self:KeepTool(info.itemID) and not self:KeepGear(bag, slot)
+        and not (unread and self:GearUnread(bag, slot, info)) then
         local cats, classID, name = self:ItemCategories(info, bag, slot)
         if classID ~= 12 and not (name and keepName[name:lower()]) then
           local kept = false
@@ -183,6 +184,37 @@ local function openProfession()
   return nil
 end
 
+local EMPTY = {}
+-- two books with the same recipe names, reagents and products (the colors may differ)
+local function sameRecipes(a, b)
+  if type(a) ~= "table" then return false end
+  for name, r in pairs(b) do
+    local o = a[name]
+    if type(o) ~= "table" or o.product ~= r.product then return false end
+    for id, c in pairs(r.reagents) do if o.reagents == nil or o.reagents[id] ~= c then return false end end
+    for id in pairs(o.reagents or {}) do if r.reagents[id] == nil then return false end end
+  end
+  for name in pairs(a) do if b[name] == nil then return false end end
+  return true
+end
+
+-- one recipe of Live's book from a DR.TradeList row
+local function bookRec(row)
+  local reagents = {}
+  if row.slots then
+    for k = 1, row.ns do
+      local item = row.si[k]
+      if item then reagents[item] = row.sq[k] or 1 end
+    end
+  end
+  return { id = row.id, color = DIFF_COLOR[row.rd] or DIFF_NAME[row.df] or "unknown", reagents = reagents,
+    product = row.sch and tonumber(DR.Plain(row.out)) or nil }
+end
+
+-- #1022: the last book read from DR.TradeList: a list update that moved nothing keeps it; moved rows get new tables
+local listed = { book = nil, gen = nil, ver = {} }
+Live._.listed = listed
+
 function Live:RecordRecipes()
   local prof, rank = openProfession()
   local lg = saved()
@@ -191,22 +223,26 @@ function Live:RecordRecipes()
   local n = 0
   local T = C_TradeSkillUI
   if T and T.GetAllRecipeIDs and T.GetRecipeInfo then
-    for _, rid in ipairs(T.GetAllRecipeIDs() or {}) do
-      local ok, ri = pcall(T.GetRecipeInfo, rid)
-      if ok and type(ri) == "table" and ri.name and ri.learned ~= false then
-        local reagents = {}
-        local okS, sch = pcall(function() return T.GetRecipeSchematic and T.GetRecipeSchematic(rid, false) end)
-        if okS and type(sch) == "table" and type(sch.reagentSlotSchematics) == "table" then
-          for _, rs in ipairs(sch.reagentSlotSchematics) do
-            local r = type(rs.reagents) == "table" and rs.reagents[1]
-            if r and r.itemID then reagents[r.itemID] = rs.quantityRequired or 1 end
-          end
-        end
-        book[ri.name] = { id = rid, color = DIFF_COLOR[ri.relativeDifficulty] or DIFF_NAME[ri.difficulty] or "unknown",
-          reagents = reagents, product = okS and type(sch) == "table" and tonumber(DR.Plain(sch.outputItemID)) or nil }
+    local L = DR.TradeList.Read()
+    if not L then return end
+    local cur = type(lg.recipes) == "table" and lg.recipes[prof] or nil
+    if listed.book ~= nil and listed.book == cur and listed.gen == L.gen then
+      lg.recipesRank = lg.recipesRank or {}
+      lg.recipesRank[prof] = rank
+      return
+    end
+    local keep, ver = listed.book == cur and cur or nil, listed.ver
+    for i = 1, L.n do
+      local rid = L.ids[i]
+      local row = L.rows[rid]
+      if row.info and row.name and row.learned then
+        local old = keep and keep[row.name]
+        book[row.name] = (old and old.id == rid and ver[rid] == row.ver) and old or bookRec(row)
+        ver[rid] = row.ver
         n = n + 1
       end
     end
+    if n > 0 then listed.book, listed.gen = book, L.gen end
   elseif GetNumTradeSkills and GetTradeSkillInfo then
     for i = 1, GetNumTradeSkills() or 0 do
       local name, kind = GetTradeSkillInfo(i)
@@ -227,10 +263,24 @@ function Live:RecordRecipes()
   end
   if n == 0 then return end
   lg.recipes = lg.recipes or {}
+  local old = lg.recipes[prof]
   lg.recipes[prof] = book
   lg.recipesRank = lg.recipesRank or {}
   lg.recipesRank[prof] = rank
-  self.reagentIndex, self.productIndex = nil, nil
+  -- #1021: the window re-lists on every cast; the same recipes (reagents, products) keep the indexes, colors patched in.
+  -- recipeVer moves only when a recipe or a color did (the bag census keys on it, not on Gen.skills)
+  if sameRecipes(old, book) then
+    local moved = false
+    for name, r in pairs(book) do if old[name].color ~= r.color then moved = true end end
+    if moved then
+      for _, rows in pairs(self.reagentIndex or EMPTY) do
+        for _, row in ipairs(rows) do if row.prof == prof then row.color = book[row.recipe].color end end
+      end
+      self.chainFor, self.recipeVer = nil, (self.recipeVer or 0) + 1 -- (ChainKeep reads the colors)
+    end
+  else
+    self.reagentIndex, self.productIndex, self.recipeVer = nil, nil, (self.recipeVer or 0) + 1
+  end
 end
 
 function Live:ScheduleRecipes()
@@ -264,7 +314,7 @@ end
 -- bag:slot -> mail reason, cached for 2 s (ItemAdvice is called for every slot)
 function Live:MailSet()
   local now = GetTime()
-  if self.mailSet and now - self.mailSetT < 2 then return self.mailSet, self.mailSetTo, self.mailSetKind or {}, self.mailSetTos or {} end
+  if self.mailSet and now - self.mailSetT < 2 and self.mailSetG == self.gearLanded then return self.mailSet, self.mailSetTo, self.mailSetKind or {}, self.mailSetTos or {} end
   local set, kinds, tos = {}, {}, {}
   -- MailCandidatesBase, not MailCandidates: its routed part asks every slot's advice, which asks this set
   local list, to = self:MailCandidatesBase()
@@ -280,6 +330,7 @@ function Live:MailSet()
     end
   end
   self.mailSet, self.mailSetT, self.mailSetTo, self.mailSetKind, self.mailSetTos = set, now, to, kinds, tos
+  self.mailSetG = self.gearLanded -- (#1012: a scan that lands makes the set again)
   return set, to, kinds, tos
 end
 

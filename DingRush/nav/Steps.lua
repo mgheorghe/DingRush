@@ -186,6 +186,7 @@ function Nav:Satisfied(s, isCurrent, i)
     local played, usual = self:PlayMinutes(), self:UsualSessionMinutes()
     return played ~= nil and usual ~= nil and played < usual * 0.5
   elseif t == "GRIND" then
+    if type(s.rep) == "table" then return DR.Rep.Reached({ key = s.rep[1], target = s.rep[2] }) end -- #841
     -- new #115: a live target is done at that target (the value the row counts down to), before the whole level
     -- a note says ("to level 13.52", "grind to level 13 (+5928 XP)" both read 13), not at the plan's XP quota
     local left = Nav.GrindXPLeft(s)

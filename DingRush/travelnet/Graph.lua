@@ -14,7 +14,7 @@ local function plugin()
   if DR.TRAVEL_PLUGIN == nil and not pluginTried then
     pluginTried = true
     local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
-    if load then pcall(load, "DingRush_Data_Travel") end
+    if load then DR.Perf.Load(load, "DingRush_Data_Travel") end
   end
   local P = DR.TRAVEL_PLUGIN
   return type(P) == "table" and P or nil
@@ -225,6 +225,21 @@ local row -- (below: Dijkstra rows)
 local function stale(D, sig, wp, pd, P)
   return not S.G or S.G.key ~= sig or S.G.wp ~= wp or S.G.pd ~= pd or S.G.data ~= D or S.G.plug ~= P
 end
+-- #1008 (debug counts): which part of what the graph was built for moved (signature()'s parts, in order)
+local SIG_PARTS = { "side", "mount", "run", "path", "taxi", "fly", "trick" }
+local function whyStale(D, sig, P)
+  local G = S.G
+  if not G then return "first" end
+  if G.key ~= sig then
+    local a, b = {}, {}
+    for v in (G.key .. "|"):gmatch("([^|]*)|") do a[#a + 1] = v end
+    for v in (sig .. "|"):gmatch("([^|]*)|") do b[#b + 1] = v end
+    for i = 1, max(#a, #b) do if a[i] ~= b[i] then return SIG_PARTS[i] or "trick" end end
+  end
+  if G.data ~= D then return "data" end
+  if G.plug ~= P then return "plugin" end
+  return "client"
+end
 local function graph()
   local D = DR.TRAVEL_DATA
   if type(D) ~= "table" then return nil end
@@ -240,6 +255,7 @@ local function graph()
       if failedSig ~= sig then J.Want("tngraph", "tngraph", nil, nil, TN.GraphTask) end
       return S.G
     end
+    if J and J.Log() then J.Built("travel", whyStale(D, sig, P)) end
     S.building = here() -- (its walks are priced along the road whatever the plan's A* budget)
     local okB, g
     if J and J.Inside() then

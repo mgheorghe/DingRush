@@ -154,18 +154,19 @@ do
       local N = DR.Nav
       if not N then return end
       if type(DingRushLog) == "table" then DingRushLog.overruled = nil end -- (new #95: a save from before v6 alone)
-      if DR.Only and DR.Only.Active() then DR.Only.Install("login") return end -- #839: the list again, from here
+      local step = DR.Perf.Step -- #1012: each step timed in debug mode ("login: live ...")
+      if DR.Only and DR.Only.Active() then step("live Only.Install", DR.Only.Install, "login") return end -- #839
       if N.route then
         -- v6 (new #95): a planner route or a warm start from Routes.lua never leads; the live router plans over it at
         -- the next tick (LiveTick), held to the plan's stay
         if N.route.source ~= "live" and type(DingRushLog) == "table" then DingRushLog.liveRoute = nil end
         return
       end
-      if self:LiveRestore() then
-        if DR.UI and DR.UI.Refresh then DR.UI:Refresh() end
+      if step("live LiveRestore", self.LiveRestore, self) then
+        if DR.UI and DR.UI.Refresh then step("live UI:Refresh", DR.UI.Refresh, DR.UI) end
         return
       end
-      self:LiveStart("no route yet")
+      step("live LiveStart", self.LiveStart, self, "no route yet")
     end
 
     -- #119: what you do wins over the preferences: joining or leaving a party, going in or out of a dungeon, or a change on
@@ -483,8 +484,7 @@ do
       -- new #115: a batch of accepts waits (see Replan:Settle); anything else asked takes it in
       if self:SettleHeld() then return end
       -- your mount's speed, once you were seen riding (COST.Travel)
-      local v = tonumber(N.moveSpeed)
-      if v and v >= COST.MOUNT_MIN and N.Flag(IsMounted) and v > (COST.mount or 0) then COST.mount = min(COST.MOUNT_MAX, v) end
+      if N.Flag(IsMounted) then Replan.SeenRide(tonumber(N.moveSpeed), DR.Speed()) end
       local r = N.route
       self:V6Tick() -- V6 (new #77): the plan's sync and guard
       local can, miss = self:LiveCan()

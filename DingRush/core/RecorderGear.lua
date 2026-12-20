@@ -109,17 +109,57 @@ function DR.GearHooks()
 end
 DR.GearHooks()
 
+-- The random suffix of an item link or string (#971), 0 for none: the 1.60 client's bonus id (field 13 counts the bonus
+-- ids after it), else the random property of field 7. SUFFIX: the range of data/gear/suffix_bonus.json.
+K.SUFFIX_LO, K.SUFFIX_HI = 12688, 13784
+function DR.RollOf(link)
+  local s = tostring(link or ""):match("item:([%-%d:]+)")
+  if not s then return 0 end
+  local at, n = 0, nil
+  for x in (s .. ":"):gmatch("([^:]*):") do
+    at = at + 1
+    local v = tonumber(x)
+    if at == 7 and v and v ~= 0 then return v end
+    if at == 13 then n = v or 0 end
+    if at > 13 then
+      if at > 13 + n then break end
+      if v and v >= K.SUFFIX_LO and v <= K.SUFFIX_HI then return v end
+    end
+  end
+  return 0
+end
+
 ---------------------------------------------------------------------------
 -- Worn gear: all slots at login and at each level
 ---------------------------------------------------------------------------
+
+-- #1048: what you wear for real: a trinket live/MountSwap.lua swapped out and true, else the slot as the game says.
+local function swapped(slot, id)
+  local s = (slot == 13 or slot == 14) and type(DingRushLog) == "table" and DingRushLog.mountSwap
+  if not (id and type(s) == "table" and type(s.snap) == "table" and (id == s.carrot or id == s.prev)) then return nil end
+  return s.snap[slot] or nil
+end
+function DR.WornId(slot)
+  local id = GetInventoryItemID and tonumber(DR.Plain(GetInventoryItemID("player", slot))) or nil
+  local sn = swapped(slot, id)
+  if sn then return sn.id, true end
+  return id
+end
+function DR.WornLink(slot)
+  local link = GetInventoryItemLink and DR.Plain(GetInventoryItemLink("player", slot)) or nil
+  local sn = link and swapped(slot, tonumber(tostring(link):match("item:(%d+)")))
+  if sn and sn.link then return sn.link, true end
+  return link
+end
 function DR:GearSnapshot(why, level)
   local parts = {}
   for slot = 1, 19 do
-    local id = GetInventoryItemID("player", slot)
+    local id = DR.WornId(slot)
     if id then
-      local link = GetInventoryItemLink("player", slot)
+      local link = DR.WornLink(slot)
       local _, ilvl = getInfo(link or id)
-      parts[#parts + 1] = slot .. ":" .. id .. ":" .. (ilvl or "")
+      local roll = DR.RollOf(link) -- #898 W5
+      parts[#parts + 1] = slot .. ":" .. id .. ":" .. (ilvl or "") .. (roll ~= 0 and (":" .. roll) or "")
     end
   end
   if #parts > 0 then Rec("gs", level or UnitLevel("player"), why, table.concat(parts, ";")) end

@@ -7,5 +7,5 @@
 ## X-DingRush-Kind: atlas-index
 ## X-DingRush-Licence: CC0 (LICENSE-DATA)
 ## X-DingRush-Inputs: tools/atlas.py: the hub blocks of tools/hubs.py cut into parts and simulated again on their merged lines, ordered by DingRush/plan/SearchBeam.lua; IDs and computed numbers only
-## X-DingRush-Build: 195869398
+## X-DingRush-Build: 186306697
 

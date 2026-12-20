@@ -34,8 +34,7 @@ GR.ItemString = itemString
 local function copyKey(str)
   local id = tostring(str or ""):match("^item:(%d+)")
   if not id then return nil end
-  local suffix = tostring(str):match("^item:%d+:[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d+)")
-  return id .. ":" .. ((suffix and suffix ~= "" and suffix ~= "0") and suffix or "0")
+  return id .. ":" .. DR.RollOf(str)
 end
 
 local function idOf(str) return tonumber(tostring(str or ""):match("^item:(%d+)")) end
@@ -77,11 +76,8 @@ local function statsOf(str)
   if not str then return nil end
   local c = statCache[str]
   if c then return c end
-  local f = (C_Item and C_Item.GetItemStats) or _G.GetItemStats
-  if not f then return nil end
-  local ok, t = pcall(f, str)
-  t = ok and plain(t) or nil
-  if type(t) == "table" and next(t) ~= nil then statCache[str] = t return t end
+  local t = DR.ItemStats(str)
+  if t and next(t) ~= nil then statCache[str] = t return t end
   return nil
 end
 GR.StatsOf = statsOf
@@ -108,9 +104,7 @@ local GROUPS = {
   INVTYPE_RANGEDRIGHT = { "ranged", 1, "ranged weapon" }, INVTYPE_THROWN = { "ranged", 1, "ranged weapon" },
   INVTYPE_RELIC = { "ranged", 1, "relic" },
 }
-local SLOT_WORD = { [1] = "head", [2] = "neck", [3] = "shoulders", [5] = "chest", [6] = "belt", [7] = "legs", [8] = "boots",
-  [9] = "wrists", [10] = "gloves", [11] = "ring", [12] = "ring", [13] = "trinket", [14] = "trinket", [15] = "cloak",
-  [16] = "main hand", [17] = "off hand", [18] = "ranged", [4] = "shirt", [19] = "tabard" }
+local SLOT_WORD = DR.Names.INV_WORD
 local function groupOf(loc, cls)
   local g = GROUPS[loc]
   if not g then return nil end
@@ -174,44 +168,9 @@ end
 ---------------------------------------------------------------------------
 -- talent groups and the memory of what each one wore (#385)
 ---------------------------------------------------------------------------
-local function plainCall(fn, ...)
-  if type(fn) ~= "function" then return nil end
-  local ok, v = pcall(fn, ...)
-  if not ok then return nil end
-  return plain(v)
-end
-
-local function numGroups()
-  local n = tonumber(plainCall(_G.GetNumTalentGroups)) or tonumber(plainCall(_G.GetNumSpecGroups)) or 1
-  return max(1, min(2, n))
-end
-
-local function activeGroup()
-  local g = tonumber(plainCall(_G.GetActiveTalentGroup)) or tonumber(plainCall(_G.GetActiveSpecGroup)) or 1
-  if g < 1 or g > 2 then return 1 end
-  return g
-end
-
--- One talent tab of one group: name, points. Same two client shapes as Role.lua.
-local function tabPoints(tab, group)
-  if type(GetTalentTabInfo) ~= "function" then return nil end
-  local res = { pcall(GetTalentTabInfo, tab, false, false, group) }
-  if not res[1] then return nil end
-  for i = 2, #res do res[i] = plain(res[i]) end
-  if type(res[2]) == "number" and type(res[3]) == "string" then return res[3], tonumber(res[6]) or 0 end
-  if type(res[2]) == "string" then return res[2], tonumber(res[4]) or 0 end
-  return nil
-end
-
-local function treeOf(group)
-  local tabs = tonumber(plainCall(GetNumTalentTabs)) or 3
-  local best, pts = nil, 0
-  for tab = 1, min(4, tabs) do
-    local name, p = tabPoints(tab, group)
-    if name and p > pts then best, pts = name, p end
-  end
-  return best
-end
+local function numGroups() return DR.Talents.Groups() end
+local function activeGroup() return DR.Talents.Group() end
+local function treeOf(group) return (DR.Talents.Tree(group)) end
 
 local function roleOfTree(tree)
   local RW = DR.RoleWait
@@ -298,11 +257,9 @@ end
 function GR.NoteWorn(group)
   group = tonumber(group) or activeGroup()
   if group < 1 or group > 2 then return end
-  local linkFn = _G.GetInventoryItemLink
-  if type(linkFn) ~= "function" then return end
   local items = {}
   for slot = 1, 18 do
-    local ok, link = pcall(linkFn, "player", slot)
+    local ok, link = pcall(DR.WornLink, slot)
     local str = ok and itemString(link)
     if str then items[#items + 1] = str end
   end
@@ -334,8 +291,8 @@ local function applyMemory(pieces, res)
 end
 
 -- The other spec
--- {role, label, weights, allowed (the kinds Dungeon's roll table gives that role for this class), cls} or nil
-local function offspec(L)
+-- {role, label, allowed (the kinds Dungeon's roll table gives that role for this class), cls, tag} or nil
+local function offspecWho(L)
   local D = DR.Dungeon
   local R = D and D.ROLL
   local off = offName()
@@ -350,12 +307,19 @@ local function offspec(L)
   for r in pairs(okR and type(rs) == "table" and rs or {}) do role, n = r, (n or 0) + 1 end
   if n ~= 1 then return nil end
   local allowed = R.CLASS[cls or ""] and R.CLASS[cls][role]
-  local base = L.RoleWeights and L.RoleWeights(role, cls)
-  if not (allowed and base) then return nil end
+  if not allowed then return nil end
+  return { role = role, label = (off:gsub("_", " ")), allowed = allowed, cls = cls, tag = "dual spec" }
+end
+GR.OffspecWho = offspecWho
+
+-- The same with its weights: {weights (own or worked out), model (worked out)}
+local function offspec(L)
+  local off = offspecWho(L)
+  if not (off and L.ModelWeights) then return nil end
   local G = gs()
-  local model = G and G.Adjust(base, role) or base
-  return { role = role, label = (off:gsub("_", " ")), weights = G and G.Own(2) or model, model = model, allowed = allowed,
-    cls = cls, tag = "dual spec" }
+  off.model = L.ModelWeights(off.label, off.role, true)
+  off.weights = G and G.Own(2) or off.model
+  return off
 end
 GR.OffspecInfo = offspec
 
@@ -367,12 +331,10 @@ function GR.ExtraInfo(L, mainRole)
   local R = DR.Dungeon and DR.Dungeon.ROLL
   local cls = myClass()
   local allowed = R and R.CLASS[cls or ""] and R.CLASS[cls].dps
-  if not (allowed and L and L.RoleWeights) or mainRole == "dps" then return nil end
-  local off = offspec(L)
+  if not (allowed and L and L.ModelWeights) or mainRole == "dps" then return nil end
+  local off = offspecWho(L)
   if off and off.role == "dps" then return nil end
-  local caster = allowed.caster and not allowed.str and not allowed.agi
-  local w = L.RoleWeights(caster and "caster" or "dps")
-  if not w then return nil end
+  local w = L.ModelWeights(L.ActiveTree and L.ActiveTree() or (L.route and L.route.spec), "dps", true)
   return { role = "dps", label = "damage", weights = w, allowed = allowed, cls = cls, tag = "questing set" }
 end
 
@@ -382,7 +344,7 @@ local function kindOf(stats, shield)
   if not (R and type(stats) == "table") then return nil end
   local s = {}
   for k, v in pairs(stats) do
-    local key = R.STAT_KEY[k]
+    local key = DR.Names.API[k]
     if key and type(v) == "number" then s[key] = (s[key] or 0) + v end
   end
   local p = { shield = shield }
@@ -392,18 +354,16 @@ local function kindOf(stats, shield)
   return "any"
 end
 
-local STAT_WORD = { ITEM_MOD_SPELL_POWER_SHORT = "spell power", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "healing",
-  ITEM_MOD_SPELL_HEALING_DONE = "healing", ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "spell damage",
-  ITEM_MOD_SPELL_DAMAGE_DONE = "spell damage", ITEM_MOD_INTELLECT_SHORT = "Intellect", ITEM_MOD_SPIRIT_SHORT = "Spirit",
-  ITEM_MOD_STRENGTH_SHORT = "Strength", ITEM_MOD_AGILITY_SHORT = "Agility", ITEM_MOD_STAMINA_SHORT = "Stamina",
-  ITEM_MOD_ATTACK_POWER_SHORT = "attack power", ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "Defense",
-  ITEM_MOD_MANA_REGENERATION_SHORT = "mana per 5 sec" }
-
--- "+11 spell power" (the stat that earns it most at these weights; Stamina only when nothing else counts)
+-- "+11 spell power" (the stat that earns it most at these weights; Stamina only when nothing else counts). Not said: its
+-- armor and DPS, the chances in percent
+local function sayStat(k)
+  local stat = DR.Names.API[k]
+  return not DR.Names.RATING[k] and stat ~= "armor" and stat ~= "weapon_dps" and DR.Names.WORD[stat] or nil
+end
 local function bestStats(stats, w)
   local list = {}
   for k, v in pairs(stats) do
-    if type(v) == "number" and v > 0 and w[k] and STAT_WORD[k] then list[#list + 1] = { k = k, c = w[k] * v, v = v } end
+    if type(v) == "number" and v > 0 and w[k] and sayStat(k) then list[#list + 1] = { k = k, c = w[k] * v, v = v } end
   end
   tsort(list, function(a, b) if a.c ~= b.c then return a.c > b.c end return a.k < b.k end)
   local out, sta = {}, nil
@@ -413,7 +373,7 @@ local function bestStats(stats, w)
   end
   if #out == 0 and sta then out[1] = sta end
   local parts = {}
-  for _, e in ipairs(out) do parts[#parts + 1] = format("+%d %s", floor(e.v + 0.5), STAT_WORD[e.k]) end
+  for _, e in ipairs(out) do parts[#parts + 1] = format("+%d %s", floor(e.v + 0.5), sayStat(e.k)) end
   return table.concat(parts, ", ")
 end
 

@@ -62,7 +62,8 @@ Roads.Off = offOf
 
 -- The graph: static data + learned edges. Nodes are map-local (UiMap + percent, world yards wx, wy); portals join maps.
 -- G = { n, m, x, y, wx, wy, inst, adj = { [i] = { j, cost, ... } }, cells = { [m] = { [key] = { i, ... } } },
---   ext = { ["a>b"] = true: a hop }, edits, nearM }
+--   ext = { [a * HOP + b] = true: a hop }, edits, nearM }
+local HOP = 2 ^ 24 -- (G.ext's key of the hop a -> b: a * HOP + b, no string a search)
 local function newGraph()
   return { n = 0, m = {}, x = {}, y = {}, wx = {}, wy = {}, inst = {}, adj = {}, cells = {}, ext = {} }
 end
@@ -209,7 +210,7 @@ function Roads.Build(data, learned, pause)
         local extra = tonumber(p[k + 4]) or 0
         link(G, a, b, extra)
         if G.inst[a] ~= G.inst[b] or nodeDist(G, a, b) > C.JUMP_YD then
-          G.ext[a .. ">" .. b], G.ext[b .. ">" .. a] = true, true -- a hop: no dots along it
+          G.ext[a * HOP + b], G.ext[b * HOP + a] = true, true -- a hop: no dots along it
         end
       end
     end
@@ -246,6 +247,8 @@ function Roads:Graph()
 end
 -- the graph made now (pause: the roads job's); edges learned while a paused build waited go in as it lands
 function Roads:BuildNow(pause)
+  local J = Roads.JOB
+  if J and J.Built then J.Built("roads", self.G and "learned" or "first") end
   local learned = self.data ~= false and Roads.Learned() or nil
   local G = Roads.Build(source(), learned, pause)
   if pause and learned and type(learned.maps) == "table" and (tonumber(learned.seq) or 0) > (G.seq or 0) then
@@ -397,7 +400,7 @@ function Roads.NewSearch()
   end
   local search = 0 -- the search's number (the stamps below)
   local gS, gAt, came, closedAt, exitV, exitAt = {}, {}, {}, {}, {}, {}
-  local startN, startD, goalN, goalD = {}, {}, {}, {}
+  local startN, startD, goalN, goalD, ids = {}, {}, {}, {}, {}
 
     -- The path a -> b on graph G: points, how ("road" or "straight"), cost. Enters and leaves the graph at the nearest
     -- nodes (C.K, C.ENTER_YD); the straight line at the map's off-road price is always a candidate. most: node budget
@@ -472,17 +475,18 @@ function Roads.NewSearch()
       return p, "straight", best
     end
     if costOnly then return nil, "road", best end
-    local ids = {}
-    local n = bestEnd
+    local n, nid = bestEnd, 0
     while n and n ~= 0 do
-      table.insert(ids, 1, n)
+      nid = nid + 1
+      ids[nid] = n
       n = came[n]
     end
     local pts = { { map = a.map, x = a.x, y = a.y } }
-    local prev
-    for _, id in ipairs(ids) do
+    local prev, ext = nil, G.ext
+    for q = nid, 1, -1 do
+      local id = ids[q]
       local p = { map = G.m[id], x = G.x[id], y = G.y[id] }
-      if prev and G.ext[prev .. ">" .. id] then p.gap = true end
+      if prev and ext[prev * HOP + id] then p.gap = true end
       pts[#pts + 1] = p
       prev = id
     end

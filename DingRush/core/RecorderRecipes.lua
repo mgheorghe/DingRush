@@ -24,10 +24,12 @@ end
 local function readTrade()
   local ids, T = {}, C_TradeSkillUI
   if T and T.GetAllRecipeIDs and T.GetRecipeInfo then
-    local ok, all = pcall(T.GetAllRecipeIDs)
-    for _, rid in ipairs(ok and type(all) == "table" and all or {}) do
-      local okI, ri = pcall(T.GetRecipeInfo, rid)
-      if okI and type(ri) == "table" and ri.learned ~= false then ids[tonumber(rid)] = true end
+    local L = DR.TradeList.Read()
+    if not L then return ids end
+    for i = 1, L.n do
+      local rid = L.ids[i]
+      local row = L.rows[rid]
+      if row.info and row.learned then ids[tonumber(rid)] = true end
     end
   elseif GetNumTradeSkills and GetTradeSkillInfo then
     for i = 1, tonumber(GetNumTradeSkills()) or 0 do
@@ -94,11 +96,18 @@ local function snapshot(ids, name, rank)
   return true
 end
 
+-- #1022: a trade list whose learned set did not move since the last snapshot of this profession is not read again
+local skip = {}
 function DR:RecipesSnapshot()
   if not open then return false end
   local name, rank = profName()
+  local T = open ~= "craft" and C_TradeSkillUI
+  local L = T and T.GetAllRecipeIDs and T.GetRecipeInfo and DR.TradeList.Read()
+  if L and name and skip.name == name and skip.gen == L.learnGen and skip.rec == store()[name] then return false end
   local ids = open == "craft" and readCraft() or readTrade()
-  return snapshot(ids, name, rank)
+  local wrote = snapshot(ids, name, rank)
+  if L then skip.name, skip.gen, skip.rec = name, L.learnGen, store()[name] end
+  return wrote
 end
 
 local function later(kind)
@@ -111,7 +120,7 @@ local function later(kind)
   end))
 end
 
-function DR.RecipesReset() open, pending = false, false; mem = {} end
+function DR.RecipesReset() open, pending = false, false; mem = {}; skip = {} end
 DR:On("TRADE_SKILL_SHOW", function() later("trade") end)
 DR:On("TRADE_SKILL_LIST_UPDATE", function() if open == "trade" then later("trade") end end)
 DR:On("TRADE_SKILL_CLOSE", function() if open == "trade" then open = false end end)

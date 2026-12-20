@@ -1,18 +1,22 @@
 -- /dr only, part 2 (#839): the order of the list's steps: least travel time from where you are (nearest neighbour,
--- then 2-opt and or-opt), each step after the ones it needs (a giver before the objectives, the objectives before the hand-in),
--- then the hand-ins at the same NPC or spot together.
+-- then 2-opt and or-opt; a plan code's segment also ends at its anchor, #911), each step after the ones it needs (a
+-- giver before the objectives, the objectives before the hand-in), then the hand-ins at the same NPC or spot together.
 local _, DR = ...
 local Only = DR.Only
 local K = Only.K
 local abs, max = math.abs, math.max
 
--- Nodes 1..n, preds[i] = {j = true} (j comes before i), cost(i, j) the seconds i -> j (i = 0: where you are).
--- -> the order: a list of the nodes
-function Only.Order(n, preds, cost)
-  local m = {} -- m[i][j], i = 0..n
+-- Nodes 1..n, preds[i] = {j = true} (j comes before i), cost(i, j) the seconds i -> j (i = 0: where you are; j = n + 1:
+-- the end the path must reach when anchored, #911, else the path ends anywhere). -> the order: a list of the nodes
+function Only.Order(n, preds, cost, anchored)
+  local m, E = {}, n + 1 -- m[i][j], i = 0..n
   for i = 0, n do
     m[i] = {}
-    for j = 1, n do if i ~= j then m[i][j] = cost(i, j) or K.FAR_SEC end end
+    for j = 1, anchored and E or n do if i ~= j then m[i][j] = cost(i, j) or K.FAR_SEC end end
+  end
+  local function leg(i, j) -- (j nil: past the last step, the anchor or nothing)
+    if j then return m[i][j] end
+    return anchored and m[i][E] or 0
   end
   local placed, order, at = {}, {}, 0
   for _ = 1, n do
@@ -47,8 +51,8 @@ function Only.Order(n, preds, cost)
         fwd = fwd + m[order[b - 1]][y]
         bwd = bwd + m[y][order[b - 1]]
         local nxt = order[b + 1]
-        local old = m[prev][order[a]] + fwd + (nxt and m[y][nxt] or 0)
-        local new = m[prev][y] + bwd + (nxt and m[order[a]][nxt] or 0)
+        local old = m[prev][order[a]] + fwd + leg(y, nxt)
+        local new = m[prev][y] + bwd + leg(order[a], nxt)
         if new + 0.5 < old then
           local i, j = a, b
           while i < j do order[i], order[j] = order[j], order[i]; i, j = i + 1, j - 1 end
@@ -59,28 +63,47 @@ function Only.Order(n, preds, cost)
     end
     return false
   end
-  -- or-opt: move one step to another gap when it is cheaper and it stays after its needs and before what needs it
+  -- or-opt: move a chain of steps (order[k..k+L-1]) to another gap when it is cheaper and it stays after its needs and
+  -- before what needs it
+  local function move(k, L)
+    local len = #order
+    local v, w = order[k], order[k + L - 1]
+    local prev, nxt = k > 1 and order[k - 1] or 0, order[k + L]
+    local gain = m[prev][v] + leg(w, nxt) - leg(prev, nxt)
+    local lo, hi, inside = 0, len, {}
+    for x = k, k + L - 1 do inside[order[x]] = true end
+    for x = k, k + L - 1 do
+      for p in pairs(preds[order[x]] or {}) do if not inside[p] and pos[p] > lo then lo = pos[p] end end
+      for s in pairs(succ[order[x]] or {}) do if not inside[s] and pos[s] - 1 < hi then hi = pos[s] - 1 end end
+    end
+    for g = lo, hi do -- the gap after order[g]
+      if g < k - 1 or g > k + L - 1 then
+        local a, b = g > 0 and order[g] or 0, order[g + 1]
+        local add = m[a][v] + leg(w, b) - leg(a, b)
+        if add + 0.5 < gain then
+          local chain = {}
+          for x = 1, L do chain[x] = table.remove(order, k) end
+          local at = g < k and g + 1 or g - L + 1
+          for x = 1, L do table.insert(order, at + x - 1, chain[x]) end
+          for j = 1, len do pos[order[j]] = j end
+          return true
+        end
+      end
+    end
+    return false
+  end
+  -- one step first (#839), then chains of 2 and 3 and a run at one spot (#911: a quest's steps at one NPC move together)
   local function orOpt()
     local len = #order
-    for k = 1, len do
-      local v = order[k]
-      local prev, nxt = k > 1 and order[k - 1] or 0, order[k + 1]
-      local gain = m[prev][v] + (nxt and (m[v][nxt] - m[prev][nxt]) or 0)
-      local lo, hi = 0, len
-      for p in pairs(preds[v] or {}) do if pos[p] > lo then lo = pos[p] end end
-      for s in pairs(succ[v] or {}) do if pos[s] - 1 < hi then hi = pos[s] - 1 end end
-      for g = lo, hi do -- the gap after order[g]
-        if g ~= k and g ~= k - 1 then
-          local a, b = g > 0 and order[g] or 0, order[g + 1]
-          if b == v then b = order[g + 2] end
-          local add = m[a][v] + (b and (m[v][b] - m[a][b]) or 0)
-          if add + 0.5 < gain then
-            table.remove(order, k)
-            table.insert(order, g < k and g + 1 or g, v)
-            for j = 1, len do pos[order[j]] = j end
-            return true
-          end
+    for L = 1, 4 do
+      for k = 1, len do
+        local n = L
+        if L == 4 then
+          n = 1
+          while k + n <= len and m[order[k + n - 1]][order[k + n]] == 0 do n = n + 1 end
+          if n <= 3 then n = 0 end
         end
+        if n > 0 and k + n - 1 <= len and move(k, n) then return true end
       end
     end
     return false

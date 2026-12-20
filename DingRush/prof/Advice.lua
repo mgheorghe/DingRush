@@ -265,7 +265,7 @@ do
     for _, p in ipairs(Craft.MyProfessions()) do
       if type(p) == "table" and p.name and (num(p.max) or 0) > 0 and not GATHER[p.name]
         and not (DR.ProfWanted and DR.ProfWanted(p.name) == false) and not Craft.Quiet(p.name) then
-        local ahead = stops and (stops[p.name] or false) or nil
+        local ahead = Craft.AheadFor(stops, p.name)
         local ok, adv = pcall(self.Advise, self, p, side, ahead, myLevel, true)
         if ok and type(adv) == "table" then
           for _, w in ipairs(type(adv.errands) == "table" and adv.errands or {}) do out[#out + 1] = w end

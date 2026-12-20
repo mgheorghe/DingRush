@@ -466,9 +466,12 @@ do
       self.skipSeen = h[1]
       why = "a step was skipped"
     end
-    if not why and self.diverge then why, self.diverge = self.diverge, nil end
+    -- #1015: a plan that is building replaces this route: its step's divergences are seen, not asked (a second plan)
+    local Ls = self.LiveState and self:LiveState()
+    local building = Ls and (Ls.co or (Ls.ready and not Ls.ready.show)) and true or false
+    if not why and self.diverge and not building then why, self.diverge = self.diverge, nil end
     local now = GetTime()
-    if why and self.LiveWant and now - (self.lastDiverge or -1e9) >= RD.DIVERGE_GAP then
+    if why and not building and self.LiveWant and now - (self.lastDiverge or -1e9) >= RD.DIVERGE_GAP then
       self.lastDiverge = now
       self:LiveWant(why, true)
     end

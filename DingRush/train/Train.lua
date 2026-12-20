@@ -516,7 +516,7 @@ end
 Train.Book = book
 
 -- Riding and dual spec at the class trainer (the Recorder's tc prices) are milestones of the gold plan
--- (tools/budget.py), not spells: the want list leaves them out.
+-- (tools/budget_costs.py), not spells: the want list leaves them out.
 local function milestone(e)
   local n = type(e) == "table" and e.name
   return type(n) == "string" and (n:find("Riding", 1, true) or n:find("Secondary Talents", 1, true)

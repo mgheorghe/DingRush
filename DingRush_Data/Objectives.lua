@@ -2,7 +2,7 @@
 -- Source: AllTheThings (MIT), --with-att: your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "objectives", made = 1797423536, source = "AllTheThings (MIT), --with-att: your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, {
+DR.Data:Register({ kind = "objectives", made = 1797669291, source = "AllTheThings (MIT), --with-att: your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, {
   [6] = {  o = { [1] = { k = "item", t = 182, at = { { 1429, 57.4, 48.6 } } } } },
   [8] = { it = 7628, o = { [1] = { k = "kill", t = 5688, at = { { 1420, 61.7, 52.1 } } } } },
   [10] = {  o = { [1] = { k = "item", t = 8593, at = { { 1446, 56, 71 } } } } },

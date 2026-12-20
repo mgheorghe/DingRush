@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: DingRush Gear Items Weapon
+## Notes: The item catalog's weapon, loaded when DingRush scores such an item.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
+## X-DingRush-Kind: items
+## X-DingRush-Items: WEAPON
+
+Items.lua

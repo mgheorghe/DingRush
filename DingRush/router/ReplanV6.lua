@@ -60,6 +60,7 @@ do
       campMemo[npc] = l
       return l
     end
+    V6.CampsOf = campsOf
     -- npc's camp on map: {map, x, y}, or nil when it has no spawn there
     function V6.Camp(npc, map)
       local pts = spawnsByMap(npc)[map]

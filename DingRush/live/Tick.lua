@@ -186,6 +186,10 @@ do
     end
     if not enabled() then
       Live.MemoClear()
+      if DR.XPBuff then
+        DR.XPBuff.offer = nil
+        DR.XPBuff:Scan(now) -- the recorder's XP buffs; its parts run in pcall
+      end
       -- a Here row or a profession row you clicked still gets its arrow with the live hints off
       local okP, pk = pcall(self.TickPick, self, DR.Pos())
       if not (okP and pk) and DR.Craft and DR.Craft.Waypoint then
@@ -494,8 +498,8 @@ DR.commands.live = function(rest)
   Live.skillsT = nil
   Live:Tick()
   local gm = GM()
-  say(format("live: %s  GatherMate2 %s  data %s", enabled() and "on" or "off (/dr live on)",
-    gm and "ok" or "missing", _G.GatherMateData2MineDB and "loaded" or tostring(Live.status.gatherData or "no")))
+  say(format("live: %s  GatherMate2 %s  node spots %s", enabled() and "on" or "off (/dr live on)",
+    gm and "ok" or "missing", _G.GatherMateData2MineDB and "GatherMate2_Data" or tostring(Live.status.gatherData or "none")))
   local parts = {}
   for k, s in pairs(Live.skills) do parts[#parts + 1] = format("%s %s/%s", k, tostring(s.rank), tostring(s.max)) end
   say("skills: " .. (#parts > 0 and table.concat(parts, ", ") or tostring(Live.status.skills)))
@@ -504,8 +508,8 @@ DR.commands.live = function(rest)
     for _, prof in ipairs(GATHER) do
       local c = Live:Nodes(prof, map)
       if c.n > 0 then
-        say(format("%s spots on %s: %d (own %d, confirmed blips %d, GatherMate2_Data %d)", prof.key, mapName(map),
-          c.n, c.count.own or 0, c.count.adhoc or 0, c.count.dump or 0))
+        say(format("%s spots on %s: %d (own %d, confirmed blips %d, GatherMate2_Data %d, DingRush's %d)", prof.key, mapName(map),
+          c.n, c.count.own or 0, c.count.adhoc or 0, c.count.dump or 0, c.count.shipped or 0))
       end
     end
   end

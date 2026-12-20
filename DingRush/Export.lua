@@ -1,8 +1,68 @@
--- DingRush export: copies the quest facts the planner needs out of QuestieDB into DingRushLog.export, per
--- character (written on /reload or logout): the band's quests, their NPCs, objects and items at spawn coordinates,
+-- DingRush export: copies the quest facts the planner needs out of QuestieDB into DingRushExport, per character
+-- (written on /reload or logout): the band's quests, their NPCs, objects and items at spawn coordinates,
 -- Questie's Forever XP and the map bounds. `/dr export [min max] [mine]` (1-60, your faction), `/dr export clear`.
 
 local _, DR = ...
+
+-- #1026: the export lives in the LoadOnDemand addon DingRush_Export (saved variable DingRushExport), so a login
+-- that does not use it neither parses nor writes it; DingRushLog keeps only its summary (exportInfo, at = ADDON).
+-- Without that addon the export stays in DingRushLog.export, as before.
+local ES = { ADDON = "DingRush_Export" }
+DR.ExportStore = ES
+
+local function addonApi(name)
+  local C = _G.C_AddOns
+  return (type(C) == "table" and C[name]) or _G[name]
+end
+
+-- True when DingRush_Export is loaded (now or before), so DingRushExport is this character's saved table.
+function ES.Load()
+  local isLoaded, load = addonApi("IsAddOnLoaded"), addonApi("LoadAddOn")
+  if isLoaded and isLoaded(ES.ADDON) then return true end
+  if not load then return false end
+  local ok, loaded = DR.Perf.Load(load, ES.ADDON)
+  return ok and loaded and true or false
+end
+
+local function summary(ex, at)
+  return { made = ex.made, scope = ex.scope, min = ex.min, max = ex.max, at = at,
+    quests = ex.counts and ex.counts.quests, npcs = ex.counts and ex.counts.npcs }
+end
+
+-- The export table (loads the addon), or nil.
+function ES.Get()
+  if type(DingRushLog) == "table" and type(DingRushLog.export) == "table" then return DingRushLog.export end
+  if not ES.Load() then return nil end
+  return type(DingRushExport) == "table" and DingRushExport or nil
+end
+
+-- Keep a new export; true when it went to DingRush_Export, false when it stayed in DingRushLog (no such addon).
+function ES.Put(ex)
+  if not ES.Load() then
+    DingRushLog.export = ex
+    return false
+  end
+  DingRushExport = ex
+  DingRushLog.export, DingRushLog.exportInfo = nil, summary(ex, ES.ADDON)
+  return true
+end
+
+function ES.Clear()
+  if ES.Load() then DingRushExport = nil end
+  DingRushLog.export, DingRushLog.exportInfo = nil, nil
+end
+
+-- Once per character (at login): DingRushLog.export moves to DingRushExport; the newer of the two is kept when both
+-- hold one. Returns true when it moved; nothing is loaded when DingRushLog holds no export.
+function ES.Migrate()
+  local old = type(DingRushLog) == "table" and DingRushLog.export
+  if type(old) ~= "table" or not ES.Load() then return false end
+  local have = DingRushExport
+  local keep = (type(have) == "table" and (tonumber(have.made) or 0) > (tonumber(old.made) or 0)) and have or old
+  DingRushExport = keep
+  DingRushLog.export, DingRushLog.exportInfo = nil, summary(keep, ES.ADDON)
+  return true
+end
 
 local band = bit.band
 -- Common mobs have 50-150 spawn points per zone; a lower cap hides the density the planner's hunt areas need.
@@ -254,16 +314,16 @@ local function run(minL, maxL, mine)
   for area in pairs(areaSet) do out.maps[area] = mapInfo(area) end
 
   out.counts = { quests = nQ, npcs = nN, objects = nO, items = nI, recipes = nR }
-  DingRushLog.export = out -- per character: each one has its own race, class and quests
-  DR.Print(string.format("export done: %d quests, %d NPCs, %d objects, %d items. /reload to write it to disk.",
-    nQ, nN, nO, nI))
+  local own = ES.Put(out) -- per character: each one has its own race, class and quests
+  DR.Print(string.format("export done: %d quests, %d NPCs, %d objects, %d items%s. /reload to write it to disk.",
+    nQ, nN, nO, nI, own and "" or " (in DingRush.lua: the DingRush_Export addon is not installed)"))
 end
 
 local runner
 DR.commands.export = function(rest)
   rest = rest:lower()
   if rest == "clear" then
-    DingRushLog.export = nil
+    ES.Clear()
     DR.Print("export cleared; /reload to shrink the saved file")
     return
   end

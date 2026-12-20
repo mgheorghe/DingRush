@@ -284,23 +284,65 @@ local function nodeName(gm, prof, id)
   return NODE_NAME[id] or ("node " .. tostring(id))
 end
 
+local function addNode(c, coord, id, key, src)
+  local n = c.n + 1
+  c.n = n
+  -- GatherMate2:DecodeLoc
+  c.x[n], c.y[n] = floor(coord / 1000000) / 10000, floor(coord % 1000000 / 100) / 10000
+  c.id[n], c.key[n], c.src[n] = id, key, src
+  c.count[src] = (c.count[src] or 0) + 1
+end
+
 local function addNodes(c, seen, tbl, src)
   if type(tbl) ~= "table" then return end
   for coord, id in pairs(tbl) do
     if type(coord) == "number" and type(id) == "number" and not seen[coord] then
       seen[coord] = true
-      local n = c.n + 1
-      c.n = n
-      -- GatherMate2:DecodeLoc
-      c.x[n], c.y[n] = floor(coord / 1000000) / 10000, floor(coord % 1000000 / 100) / 10000
-      c.id[n], c.key[n], c.src[n] = id, coord, src
-      c.count[src] = (c.count[src] or 0) + 1
+      addNode(c, coord, id, coord, src)
     end
   end
 end
 
+-- DingRush_Nodes' text of a map: a node id, then its spots as xxxxyyyy. A point several veins share is one spot each:
+-- the key's last two digits (GatherMate2 leaves them 0) tell them apart.
+local function addShipped(c, seen, text)
+  local mine, id = {}, nil
+  for w in text:gmatch("%d+") do
+    if #w < 8 then id = tonumber(w)
+    else
+      local coord = tonumber(w:sub(1, 4)) * 1000000 + tonumber(w:sub(5)) * 100
+      if id and not seen[coord] then
+        local k = mine[coord] or 0
+        mine[coord] = k + 1
+        addNode(c, coord, id, coord + k, "shipped")
+      end
+    end
+  end
+end
+
+-- DingRush_Nodes' text for a map ("" = a Classic zone without one); nil: not loaded, or a zone new in Forever.
+function Live.ShippedNodes(prof, map)
+  local t = type(DR.NodeData) == "table" and DR.NodeData[prof.gm]
+  local text = type(t) == "table" and t[map]
+  return type(text) == "string" and text or nil
+end
+
+-- Whether some node data speaks for this map: no spots there then means none, not "can't tell".
+function Live.HasNodeMap(prof, map)
+  return type(_G[prof.data]) == "table" or Live.ShippedNodes(prof, map) ~= nil
+end
+
+-- Why a map has no node data, for the player.
+function Live.NoNodeMap()
+  if DR.NodeData then return "No node map for this zone: DingRush's own spots cover the Classic zones, not the new ones." end
+  if settings().liveGatherData == false then
+    return "No node map for this zone: \"Load mining and herb spots\" is off in the settings."
+  end
+  return "No node map for this zone: the DingRush Data addon has the Classic zones' spots (or use GatherMate2 with its data)."
+end
+
 -- Sources, in order: "own" (your GatherMate2 DB: spots you actually saw), "adhoc" (minimap
--- blips DingRush confirmed where GatherMate2 has nothing), "dump" (GatherMate2_Data).
+-- blips DingRush confirmed where GatherMate2 has nothing), "dump" (GatherMate2_Data), else "shipped" (DingRush_Nodes).
 function Live:Nodes(prof, map)
   local ck = prof.gm .. map
   local c = nodeCache[ck]
@@ -319,17 +361,19 @@ function Live:Nodes(prof, map)
   local ad = self.adhoc[prof.gm]
   if ad then addNodes(c, seen, ad[map], "adhoc") end
   local data = _G[prof.data]
-  if type(data) == "table" then addNodes(c, seen, data[map], "dump") end
+  local dump = type(data) == "table" and data[map]
+  local text = not dump and Live.ShippedNodes(prof, map)
+  if dump then addNodes(c, seen, dump, "dump") elseif text then addShipped(c, seen, text) end
   nodeCache[ck] = c
   return c
 end
 
--- GatherMate2_Data is load-on-demand; loading it only defines its tables (GatherMateData2MineDB ...), GatherMate2's
--- own DB is untouched. new #108: the load costs one frame (22 ms, 3.5 MB measured): only with Mining or Herbalism (a
--- skill learned later loads it then), never in a fight or resting in town (the login frames): retried 10 s later.
+-- The node data, with Mining or Herbalism only (a skill learned later loads it then), never in a fight: GatherMate2_Data
+-- (its tables only; new #108: a frame of 22 ms, 3.5 MB, so not while resting in town either: retried 10 s later), else
+-- DingRush_Nodes, our own spots (about 150 KB), tried once; not installed: as without data.
 function Live:LoadGatherData()
   if settings().liveGatherData == false then return end
-  if _G.GatherMateData2MineDB or not GM() then return end
+  if _G.GatherMateData2MineDB or DR.NodeData or self.shippedTried then return end
   if not (C_AddOns and C_AddOns.LoadAddOn) then return end
   if not self.skillsT then pcall(self.ReadSkills, self) end
   local sk = type(self.skills) == "table" and self.skills or {}
@@ -338,12 +382,19 @@ function Live:LoadGatherData()
     return
   end
   self.gatherWait = nil
-  if inCombat() or (IsResting and IsResting()) then
+  local gm = GM()
+  if inCombat() or (gm and IsResting and IsResting()) then
     C_Timer.After(10, DR.Safe("live gather data", function() Live:LoadGatherData() end))
     return
   end
-  local ok, loaded, reason = pcall(C_AddOns.LoadAddOn, "GatherMate2_Data")
-  self.status.gatherData = (ok and loaded) and "loaded" or ("not loaded: " .. tostring(ok and reason or loaded))
+  local ok, loaded, reason
+  if gm then ok, loaded, reason = DR.Perf.Load(C_AddOns.LoadAddOn, "GatherMate2_Data") end
+  if ok and loaded then self.status.gatherData = "GatherMate2_Data"
+  else
+    self.shippedTried = true
+    ok, loaded, reason = DR.Perf.Load(C_AddOns.LoadAddOn, "DingRush_Nodes")
+    self.status.gatherData = (ok and loaded) and "DingRush's own" or ("none (" .. tostring(ok and reason or loaded) .. ")")
+  end
   for k in pairs(nodeCache) do nodeCache[k] = nil end
 end
 

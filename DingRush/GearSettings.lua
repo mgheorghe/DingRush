@@ -15,15 +15,24 @@ GS.DEFS = {
     tip = "The talent set you do not play now: the best pieces you own for it are kept, never offered for sale." },
   { key = "extra", kind = "check", default = false, label = "Keep a damage set for questing alone", cmd = "extra",
     tip = "A third set: the best damage pieces are kept too, for a tank or a healer who quests alone." },
+  { key = "showPve", kind = "check", default = true, cmd = "showpve", label = "Show the PvE score",
+    tip = "The item tooltip shows the PvE score (questing, dungeons or raids, as set above)." },
+  { key = "showPvp", kind = "check", default = true, cmd = "showpvp", label = "Show the PvP score",
+    tip = "The item tooltip shows the PvP score under the PvE score." },
+  { key = "pvpType", kind = "choice", default = "bg", cmd = "pvptype", label = "PvP type",
+    options = { { value = "bg", label = "Battlegrounds" }, { value = "duel", label = "Duels" }, { value = "world", label = "World PvP" } },
+    tip = "The kind of PvP the PvP score is worked out for." },
+  { key = "keepPvp", kind = "check", default = false, cmd = "keeppvp", label = "Keep my best PvP pieces",
+    tip = "The best PvP pieces you own are kept, never offered for sale." },
   { key = "tank", kind = "number", default = 70, lo = 0, hi = 100, steps = { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 },
     label = "Tank: staying alive, in % (the rest is threat)", cmd = "tank",
-    tip = "100: only what keeps you standing counts (Stamina, Defense, armor, Agility). 0: only threat (Strength, attack power, weapon DPS)." },
+    tip = "How the one gear score weighs a tank's set for dungeons and raids. 100: only how long you stand counts. 0: only threat. 70 is the usual mix. The website uses yours for your uploaded character." },
   { key = "healer", kind = "number", default = 50, lo = 0, hi = 100, steps = { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 },
     label = "Healer: healing per second, in % (the rest is lasting)", cmd = "healer",
-    tip = "100: only healing and spell power count. 0: only what makes the mana last (Intellect, Spirit)." },
+    tip = "How the one gear score weighs a healer's set for dungeons and raids. 100: only healing per second counts. 0: only the healing the mana lasts for. 50 is the usual mix. The website uses yours for your uploaded character." },
   { key = "priority", kind = "choice", default = "questing", cmd = "priority", label = "Score gear for",
     options = { { value = "questing", label = "Questing" }, { value = "dungeon", label = "Dungeons" }, { value = "raid", label = "Raids" } },
-    tip = "What every upgrade verdict is scored for (#824). Dungeons and raids score your spec's role: tank, healer or damage." },
+    tip = "What every upgrade verdict is scored for. Dungeons and raids score your spec's role: tank, healer or damage." },
   { key = "questMix", kind = "number", default = 0, lo = 0, hi = 100, steps = { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 },
     label = "Questing in the mix, in % (the rest is dungeons or raids)", cmd = "questmix",
     tip = "With Dungeons or Raids: 70 scores 70% questing and 30% the group content. 0: the group content only." },
@@ -46,10 +55,14 @@ GS.DEFS = {
   { key = "margin", kind = "number", default = 10, lo = 0, hi = 50, steps = { 0, 5, 10, 15, 20, 30, 40, 50 },
     label = "A piece must beat what you wear by (%)", cmd = "margin",
     tip = "Below it a new piece is no upgrade: a tie or a sidegrade takes a bag slot and adds nothing." },
-  { key = "itemTip", kind = "check", default = true, cmd = "itemtip", label = "Item tooltips: item level and a score per spec",
-    tip = "Weapons and armor show their item level and what they score for each spec of your class (the same scores the sell advice uses)." },
+  { key = "itemTip", kind = "check", default = true, cmd = "itemtip", label = "Item tooltips: item level and the gear score per spec",
+    tip = "Weapons and armor show their item level and, for each spec of your class, how much better or worse they are than what you wear, in percent: the score the advice and the website use." },
   { key = "mountSwap", kind = "check", default = true, cmd = "mountswap", label = "Swap in a mount-speed trinket while riding",
-    tip = "Mounted and out of combat, a mount-speed trinket (Carrot on a Stick) takes the weaker trinket's slot; on dismount that trinket goes back (after the fight, if you are in one)." },
+    tip = "Mounted and out of combat, a mount-speed trinket (Carrot on a Stick) takes the weaker trinket's slot; on dismount that trinket goes back (after the fight, if you are in one). Skipped while you know a skill whose mount speed doesn't stack with it (Pursuit of Justice)." },
+  { key = "dawnSwap", kind = "check", default = true, cmd = "dawnswap", label = "Swap in the Argent Dawn Commission in the Plaguelands",
+    tip = "In the Western and Eastern Plaguelands, out of combat, the Argent Dawn Commission (or the Seal or Rune of the Dawn) takes the weaker trinket's slot, so the undead drop Scourgestones; when you leave that trinket goes back. Change a trinket by hand and it stays off until you enter the next place." },
+  { key = "dawnDungeon", kind = "check", default = true, cmd = "dawndungeon", label = "Also in Scholomance and Stratholme",
+    tip = "The same swap inside Scholomance and Stratholme. Nearly every undead boss there drops a Corruptor's Scourgestone, one full turn-in. Off: you keep both combat trinkets inside." },
 }
 GS.byKey = {}
 for _, d in ipairs(GS.DEFS) do GS.byKey[d.key] = d end
@@ -71,43 +84,51 @@ function GS.Get(key)
 end
 function GS.On(key) return GS.Get(key) == true end
 function GS.Rule(key) return GS.Get(key) ~= false end
+-- Readers for the tooltip and the sell advice (#950): a bad stored value reads as the default.
+function GS.ShowPve() return GS.Get("showPve") ~= false end
+function GS.ShowPvp() return GS.Get("showPvp") ~= false end
+function GS.KeepPvp() return GS.Get("keepPvp") == true end
+function GS.PvpType()
+  local v = GS.Get("pvpType")
+  for _, o in ipairs(GS.byKey.pvpType.options) do if o.value == v then return v end end
+  return GS.byKey.pvpType.default
+end
 function GS.SpecKept(n) return n == 1 or GS.Get("spec2") ~= false end
 function GS.Margin() return 1 + (tonumber(GS.Get("margin")) or 10) / 100 end
 
 -- What each stat is and costs in item budget. keys: the GetItemStats keys one row stands for; side: the slider that moves it; pawn: the stat's name in a Pawn scale.
+local K, W, L = DR.Names.KEY, DR.Names.WORD, DR.Names.LABEL
 GS.STATS = {
-  { keys = { "ITEM_MOD_STAMINA_SHORT" }, name = "Stamina", pawn = "Stamina", cost = 1, side = "life",
+  { keys = { K.sta }, name = W.sta, pawn = "Stamina", cost = 1,
     why = "10 health a point: the tank's buffer, everyone's margin." },
-  { keys = { "ITEM_MOD_STRENGTH_SHORT" }, name = "Strength", pawn = "Strength", cost = 1, side = "threat",
+  { keys = { K.str }, name = W.str, pawn = "Strength", cost = 1,
     why = "Attack power (2 a point for a warrior or paladin) and block value." },
-  { keys = { "ITEM_MOD_AGILITY_SHORT" }, name = "Agility", pawn = "Agility", cost = 1, side = "life",
+  { keys = { K.agi }, name = W.agi, pawn = "Agility", cost = 1,
     why = "Crit and dodge, armor; attack power for a rogue or hunter." },
-  { keys = { "ITEM_MOD_INTELLECT_SHORT" }, name = "Intellect", pawn = "Intellect", cost = 1, side = "mana",
+  { keys = { K.int }, name = W.int, pawn = "Intellect", cost = 1,
     why = "15 mana a point and spell crit." },
-  { keys = { "ITEM_MOD_SPIRIT_SHORT" }, name = "Spirit", pawn = "Spirit", cost = 1, side = "mana",
+  { keys = { K.spi }, name = W.spi, pawn = "Spirit", cost = 1,
     why = "Mana and health back out of the fight." },
-  { keys = { "ITEM_MOD_ATTACK_POWER_SHORT" }, name = "Attack power", pawn = "Ap", cost = 0.5, side = "threat",
+  { keys = { K.ap }, name = L.ap, pawn = "Ap", cost = 0.5,
     why = "Melee and ranged damage: 14 points are 1 weapon DPS." },
-  { keys = { "ITEM_MOD_SPELL_POWER_SHORT" }, name = "Spell power", pawn = "SpellDamage", cost = 0.86, side = "heal",
+  { keys = { K.sp }, name = L.sp, pawn = "SpellDamage", cost = 0.86,
     why = "The damage and the healing of every spell, seals and shocks included." },
-  { keys = { "ITEM_MOD_SPELL_HEALING_DONE_SHORT", "ITEM_MOD_SPELL_HEALING_DONE" }, name = "Healing", pawn = "Healing",
-    cost = 0.45, side = "heal", why = "Healing done by spells only." },
-  { keys = { "ITEM_MOD_MANA_REGENERATION_SHORT" }, name = "Mana per 5", pawn = "Mp5", cost = 2.5, side = "mana",
+  { keys = { K.healing, "ITEM_MOD_SPELL_HEALING_DONE" }, name = L.healing, pawn = "Healing",
+    cost = 0.45, why = "Healing done by spells only." },
+  { keys = { K.mp5 }, name = L.mp5, pawn = "Mp5", cost = 2.5,
     why = "Mana back every 5 seconds, casting or not." },
-  { keys = { "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT" }, name = "Defense", pawn = "DefenseRating", cost = 1.5, side = "life",
+  { keys = { K.defense }, name = W.defense, pawn = "DefenseRating", cost = 1.5,
     why = "Fewer hits and no crits against you, 0.04% a point." },
-  { keys = { "RESISTANCE0_NAME" }, name = "Armor", pawn = "Armor", cost = 0.1, side = "life",
+  { keys = { K.armor }, name = L.armor, pawn = "Armor", cost = 0.1,
     why = "Less physical damage taken." },
-  { keys = { "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" }, name = "Weapon DPS", pawn = "Dps", cost = 7, side = "threat",
+  { keys = { K.weapon_dps }, name = L.weapon_dps, pawn = "Dps", cost = 7,
     why = "Every swing and strike of the weapon; a point is worth 14 attack power." },
 }
 local NAMES = {}
-for _, s in ipairs(GS.STATS) do NAMES[s.name:lower():gsub("[^%a%d]", "")] = s end
-for alias, name in pairs({ ap = "attackpower", sp = "spellpower", heal = "healing", def = "defense", dps = "weapondps",
-  weapon = "weapondps", armour = "armor", sta = "stamina", str = "strength", agi = "agility", int = "intellect",
-  spi = "spirit" }) do
-  NAMES[alias] = NAMES[name]
+for _, s in ipairs(GS.STATS) do
+  NAMES[s.name:lower():gsub("[^%a%d]", "")], NAMES[DR.Names.API[s.keys[1]]] = s, s -- "Attack power" and "ap"
 end
+NAMES.heal, NAMES.def, NAMES.dps, NAMES.weapon, NAMES.armour = NAMES.healing, NAMES.defense, NAMES.weapondps, NAMES.weapondps, NAMES.armor
 
 local function weightNum(v)
   local t = format("%.3f", v):gsub("0+$", ""):gsub("%.$", "")
@@ -159,35 +180,11 @@ end
 ---------------------------------------------------------------------------
 -- The weights the advisor uses
 ---------------------------------------------------------------------------
-local TANK_DEFAULT, HEALER_DEFAULT = 0.7, 0.5
-local SIDE_OF = {}
-for _, s in ipairs(GS.STATS) do for _, k in ipairs(s.keys) do SIDE_OF[k] = s.side end end
 
-local cache = setmetatable({}, { __mode = "k" })
--- The base table of a role with the tank or healer slider applied: at the default slider the base itself, else a copy
--- with the stats of the side that gains scaled up and the other side's down (both 1 at the default).
-function GS.Adjust(base, role)
-  if type(base) ~= "table" then return base end
-  local up, down, mu, md
-  if role == "tank" then
-    local a = (tonumber(GS.Get("tank")) or 70) / 100
-    up, down, mu, md = "life", "threat", a / TANK_DEFAULT, (1 - a) / (1 - TANK_DEFAULT)
-  elseif role == "healer" then
-    local h = (tonumber(GS.Get("healer")) or 50) / 100
-    up, down, mu, md = "heal", "mana", h / HEALER_DEFAULT, (1 - h) / (1 - HEALER_DEFAULT)
-  else
-    return base
-  end
-  if mu == 1 and md == 1 then return base end
-  local c = cache[base]
-  if c and c.gen == GS.gen and c.role == role then return c.out end
-  local out = {}
-  for k, v in pairs(base) do
-    local side = SIDE_OF[k]
-    out[k] = side == up and v * mu or side == down and v * md or v
-  end
-  cache[base] = { gen = GS.gen, role = role, out = out }
-  return out
+-- #1047: the sliders as the model's shares (gear/Model.lua SliderK), nil while both are at their default: the model's own
+function GS.ModelK()
+  local M = DR.GearMath
+  return M and M.SliderK and (M.SliderK(GS.Get("tank"), GS.Get("healer"))) or nil
 end
 
 -- #824: what the verdicts are scored for, {{priority, w}} with the shares adding to 1, and its words.
@@ -224,11 +221,6 @@ function GS.Own(n)
   return w
 end
 
--- What the advisor weighs for kept spec n: own numbers, else base at the sliders.
-function GS.Weights(n, base, role)
-  return (n and GS.Own(n)) or GS.Adjust(base, role)
-end
-
 -- The rows of a weights table for the page: {name, weight, per (weight per budget point), tier, why}, best first. Tier by
 -- #375: main at least half of the best weight per budget point, secondary a fifth, minor a twentieth, else no use.
 function GS.Rows(w)
@@ -238,7 +230,7 @@ function GS.Rows(w)
     if v and v > 0 then
       local per = v / s.cost
       if per > best then best = per end
-      rows[#rows + 1] = { name = s.name, weight = v, per = per, why = s.why, side = s.side }
+      rows[#rows + 1] = { name = s.name, weight = v, per = per, why = s.why }
     end
   end
   for _, r in ipairs(rows) do

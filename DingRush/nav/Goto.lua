@@ -300,7 +300,10 @@ local function questDef(kind, q, why, ref)
   local a = { type = kind, q = q, name = questName(q), note = why }
   if kind == "ACCEPT" then
     local g = Nav.QuestieStart(q)
-    if g then a.npc, a.object, a.map, a.x, a.y = g.npc, g.object, g.map, g.x, g.y end
+    if g then
+      a.npc, a.object, a.map, a.x, a.y = g.npc, g.object, g.map, g.x, g.y
+      if g.inside then a.note = format("%s; inside %s", tostring(why), g.inside) end -- #899
+    end
   elseif kind == "COMPLETE" then
     local t = Goto.Talk and Goto.Talk(q, ref) -- #839: kill credit on a friendly NPC is a talk at its spawn
     local p = not t and objectiveSpot(q, ref)
@@ -310,7 +313,10 @@ local function questDef(kind, q, why, ref)
     elseif p then a.map, a.x, a.y, a.radius = p.map, p.x, p.y, HUNT_YD end
   elseif kind == "TURNIN" then -- #839: the finisher's nearest spawn (NPC or object)
     local t = Nav.QuestieTurnin and Nav.QuestieTurnin(q)
-    if t then a.npc, a.object, a.map, a.x, a.y = t.npc, t.object, t.map, t.x, t.y end
+    if t then
+      a.npc, a.object, a.map, a.x, a.y = t.npc, t.object, t.map, t.x, t.y
+      if t.inside then a.note = format("%s; inside %s", tostring(why), t.inside) end -- #899
+    end
   end
   if not hasPos(a) and Goto.NoPos then Goto.NoPos(a) end -- #218: an item's giver, no spawn data (GotoMore.lua)
   return a

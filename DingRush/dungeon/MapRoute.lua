@@ -1,27 +1,19 @@
 -- Dungeon walking route (#849): shortest paths on the walk graph (DR.DungeonWalk, WalkData.lua) from your position
--- (#847) or the entrance to the next boss, then boss to boss in the run's order, drawn as dotted lines over the map.
+-- (#847) or the entrance to the next boss, then boss to boss in the run's order, drawn as marching dots (#1003).
 local _, DR = ...
 local D = DR.Dungeon
 
-local sqrt, huge, floor, max, ipairs, type, tonumber, pcall = math.sqrt, math.huge, math.floor, math.max, ipairs, type,
-  tonumber, pcall
-local bridgeSet
+local sqrt, huge, floor, max, min, ipairs, pairs, type, tonumber, pcall = math.sqrt, math.huge, math.floor, math.max, math.min,
+  ipairs, pairs, type, tonumber, pcall
+local atan2 = math.atan2 or math.atan
 
--- Dots per leg kind: colour, alpha, size and spacing in pixels; a bridge (a jump the spawns don't trace) gets SPARSE x spacing.
-D.ROUTE_DOT = { next = { 1, 0.82, 0, 1, 6, 9 }, later = { 0.95, 0.95, 0.95, 0.55, 4, 12 },
-  down = { 0.5, 0.5, 0.5, 0.45, 4, 12 }, SPARSE = 2.5, MAX = 600, TEX = "Interface\\COMMON\\Indicator-Gray" }
-local DOT = D.ROUTE_DOT
+-- Legs per kind (#1003): r, g, b, alpha, dot px, gap px (x the zoom factor); "down" legs are not drawn. The next leg's
+-- every CHEVRON-th dot is a chevron; dots on another plan level x OTHER_A; MARCH px/s toward the goal (0: still).
+D.ROUTE = { next = { 1, 0.85, 0.1, 1, 5, 9 }, later = { 0.8, 0.8, 0.82, 0.6, 3, 15 }, CHEVRON = 4, ARROW_SIZE = 11,
+  OTHER_A = 0.35, MARCH = 6, MAX = 500, MAX_DOTS = 400, MAX_ARROWS = 60, SHOW = 3,
+  DOT_TEX = "Interface\\AddOns\\DingRush\\media\\MapDot", ARROW_TEX = "Interface\\AddOns\\DingRush\\media\\MapArrow" }
+local RS = D.ROUTE
 local MAX_SOURCES = 64 -- shortest-path trees kept per map (bosses, entrances and your last starts)
-
-local bridges = {} -- [map] = {g, set = {["a:b"] = true}}
-bridgeSet = function(map, g)
-  local b = bridges[map]
-  if b and b.g == g and b.x == g.x then return b.set end
-  local set, x = {}, g.x or {}
-  for k = 1, #x - 1, 2 do set[x[k] .. ":" .. x[k + 1]] = true end
-  bridges[map] = { g = g, x = g.x, set = set }
-  return set
-end
 
 local graphs = {} -- [map] = {g, adj = {[node] = {j, yards, ...}}, trees = {[source] = {dist, prev}}, n = trees kept}
 
@@ -107,6 +99,33 @@ function D.WalkPath(map, a, b)
   return path, yd
 end
 
+-- #901: a boss with no spawn or walk node (b.area, a sub-zone of AreaData.lua) stands at the centre of its largest box.
+function D.BossAnchor(map, b)
+  local bx = type(b) == "table" and b.area and D.MapAreaBoxes and D.MapAreaBoxes(map, b.area)
+  if not bx then return nil end
+  local at, big = 1, -1
+  for i = 1, #bx - 3, 4 do
+    local a = (bx[i + 2] - bx[i]) * (bx[i + 3] - bx[i + 1])
+    if a > big then at, big = i, a end
+  end
+  return (bx[at] + bx[at + 2]) / 2, (bx[at + 1] + bx[at + 3]) / 2
+end
+
+-- #901: boss b's mark spot {x, y, z} on art a of map: its spawn, else its anchor at its sub-zone's level (D.ArtLevel).
+function D.BossSpot(a, map, b)
+  local spot = b.npc and a.bosses and a.bosses[b.npc]
+  if spot then return spot end
+  local x, y = D.BossAnchor(map, b)
+  if not x then return nil end
+  return { x, y, D.ArtLevel and D.ArtLevel(a, D.MapAreaBoxes(map, b.area), nil, map, x, y) or nil }
+end
+
+-- #1059: true when map's walk graph places boss npc by its room only (WalkData ap), so its mark and yards are rough.
+function D.WalkApprox(map, npc)
+  local g = DR.DungeonWalk and DR.DungeonWalk[tonumber(map)]
+  return (npc and g and g.ap and g.ap[npc]) and true or false
+end
+
 -- st.route = {map, legs = {{nodes, yd, kind = "next" | "later" | "down", boss}}, nextYd}: the run's legs in boss order;
 -- the next boss's leg starts at your position (D.MapPos), else at the previous boss or the entrance. nil without a graph.
 function D.RoutePlan(st)
@@ -116,82 +135,225 @@ function D.RoutePlan(st)
   if not s or st.outer then return nil end
   local g = s.g
   local bn, seq = g.b or {}, {}
+  local to = {} -- #901: only the bosses D:NextBoss names (plan); no spawn node: the node nearest the anchor
   for _, b in ipairs(st.bosses or {}) do
-    if b.npc and bn[b.npc] then seq[#seq + 1] = b end
+    local n = b.plan and (bn[b.npc] or D.WalkNearest(map, D.BossAnchor(map, b)))
+    if n then seq[#seq + 1] = b; to[#seq] = n end
   end
   if #seq == 0 then return nil end
   local ok, px, py = pcall(D.MapPos or function() end)
   local here = ok and px and D.WalkNearest(map, px, py) or nil
-  local first, en, best = bn[seq[1].npc], nil, huge
+  local first, en, best = to[1], nil, huge
   for _, e in ipairs(g.en or {}) do
     local t = tree(s, e)
     if (t.dist[first] or huge) < best then en, best = e, t.dist[first] end
   end
   local legs, nextYd, from = {}, nil, en or first
-  for _, b in ipairs(seq) do
-    local to = bn[b.npc]
+  for k, b in ipairs(seq) do
     local kind = b.down and "down" or (b.next and "next" or "later")
     local a = (kind == "next" and here) or from
-    local path, yd = D.WalkPath(map, a, to)
+    local path, yd = D.WalkPath(map, a, to[k])
     if path then
       legs[#legs + 1] = { nodes = path, yd = yd, kind = kind, boss = b }
       if kind == "next" then nextYd = yd end
     end
-    from = to
+    from = to[k]
   end
   st.route = { map = map, legs = legs, nextYd = nextYd }
   return st.route
 end
 
--- Dots of route r into frame c with toPx(x, y) -> px, py (world yards to pixels from c's top-left), w x h pixels:
--- an even spacing along each leg, kept across its bends; textures pooled in c.routePool. Returns the dot count.
-function D.RouteDots(c, r, toPx, w, h)
-  local list = rawget(c, "routeDots") or {}
-  local pool = rawget(c, "routePool") or {}
-  c.routeDots, c.routePool = list, pool
-  local k = 0
+-- Liang-Barsky: the part t0..t1 of segment (x1, y1)-(x2, y2) inside 0..w x 0..h, nil when none.
+local function edge(p, q, t0, t1)
+  if p == 0 then if q < 0 then return nil end return t0, t1 end
+  local r = q / p
+  if p < 0 then if r > t1 then return nil end return max(t0, r), t1 end
+  if r < t0 then return nil end
+  return t0, min(t1, r)
+end
+local function clip(x1, y1, x2, y2, w, h)
+  local dx, dy = x2 - x1, y2 - y1
+  local t0, t1 = edge(-dx, x1, 0, 1)
+  if t0 then t0, t1 = edge(dx, w - x1, t0, t1) end
+  if t0 then t0, t1 = edge(-dy, y1, t0, t1) end
+  if t0 then t0, t1 = edge(dy, h - y1, t0, t1) end
+  if t0 and t1 > t0 then return t0, t1 end
+end
+
+-- D.RouteDashes(pos, len, on, per) -> {d1, e1, d2, e2, ...}: the drawn spans of a piece len long starting pos along its
+-- leg, dashes on of every per (per nil: one span); the phase is carried, never re-derived by %, so it always ends (#881).
+function D.RouteDashes(pos, len, on, per)
+  if not (len and len > 0) then return {} end
+  if not per or per <= 0 or not on or on >= per then return { 0, len } end
+  local out, d, ph, n = {}, 0, pos % per, 0
+  while d < len and n < 10000 do
+    n = n + 1
+    local e
+    if ph < on - 1e-9 then
+      e = min(len, d + max(on - ph, 1e-6))
+      out[#out + 1] = d; out[#out + 1] = e
+    else
+      e = min(len, d + max(per - ph, 1e-6))
+    end
+    ph, d = ph + (e - d), e
+    if ph >= per - 1e-9 then ph = 0 end
+  end
+  return out
+end
+
+-- The plan level of walk node i (cached per plan; nil without a plan).
+local nodeLv = { plan = false }
+local function levelOf(plan, g, i)
+  if not plan then return nil end
+  if nodeLv.plan ~= plan or nodeLv.g ~= g then
+    for k in pairs(nodeLv) do nodeLv[k] = nil end
+    nodeLv.plan, nodeLv.g = plan, g
+  end
+  local L = nodeLv[i]
+  if L == nil then
+    L = D.PlanLevelAt and D.PlanLevelAt(plan, g.n[2 * i - 1], g.n[2 * i], g.z and g.z[i]) or false
+    nodeLv[i] = L
+  end
+  return L or nil
+end
+
+-- Pooled record r of list (k-th) or a new one.
+local function slot(list, k)
+  local r = list[k]
+  if not r then r = {}; list[k] = r end
+  return r
+end
+
+-- A dot (kind's style, alpha al) at x, y.
+local function dot(c, S, x, y, st, size, al, other)
+  local k = S.nd + 1
+  local t = S.dotPool[k]
+  if not t then t = c:CreateTexture(nil, "ARTWORK", nil, 5); t:SetTexture(RS.DOT_TEX); S.dotPool[k] = t end
+  S.nd = k
+  t:SetSize(size, size); t:SetVertexColor(st[1], st[2], st[3], al)
+  t:ClearAllPoints(); t:SetPoint("CENTER", c, "TOPLEFT", x, -y); t:Show()
+  local r = slot(S.dots, k)
+  r[1], r[2], r[3], r[4], r[5], r[6] = x, y, S.kind, size, al, other
+end
+
+-- A chevron (MapArrow points right at angle 0) at x, y turned to angle (radians, counter-clockwise).
+local function chevron(c, S, x, y, angle, size, st, al)
+  local k = S.na + 1
+  local t = S.arrowPool[k]
+  if not t then t = c:CreateTexture(nil, "ARTWORK", nil, 6); t:SetTexture(RS.ARROW_TEX); S.arrowPool[k] = t end
+  S.na = k
+  t:SetSize(size, size); t:SetVertexColor(st[1], st[2], st[3], al)
+  t:ClearAllPoints(); t:SetPoint("CENTER", c, "TOPLEFT", x, -y)
+  local turn = DR.Map and DR.Map.Turn
+  if turn then turn(t, angle) elseif t.SetRotation then t:SetRotation(angle) end
+  t:Show()
+  local r = slot(S.arrows, k)
+  r[1], r[2], r[3], r[4], r[5] = x, y, angle, S.kind, size
+end
+
+-- One leg as dots every gap px (screen) from the march phase, the next leg's every CHEVRON-th a chevron; dots off your
+-- plan level (or band without a plan) dimmed; S.lines records the clipped path pieces.
+local function legDraw(c, S, leg, g, toPx, w, h, z)
+  local st = RS[leg.kind]
+  if not st then return end
+  S.kind = leg.kind
+  local n, p, pos, gz = g.n, leg.nodes, 0, g.z
+  local gap, size = st[6] * z, st[5] * z
+  local at, cnt, chev = S.phase % gap, 0, leg.kind == "next" and RS.CHEVRON or nil
+  for q = 1, #p - 1 do
+    local a, b = p[q], p[q + 1]
+    local x1, y1 = toPx(n[2 * a - 1], n[2 * a], gz and gz[a])
+    local x2, y2 = toPx(n[2 * b - 1], n[2 * b], gz and gz[b])
+    if not (x1 and x2) then return end
+    local dx, dy = x2 - x1, y2 - y1
+    local len = sqrt(dx * dx + dy * dy)
+    local la, lb, band = levelOf(S.plan, g, a), levelOf(S.plan, g, b), 0
+    if S.plan then
+      band = (la == S.active or lb == S.active) and 0 or 1
+    elseif gz and D.ArtBand then
+      band = D.ArtBand(((gz[a] or 0) + (gz[b] or 0)) / 2, S.lz)
+    end
+    local al = st[4] * (band == 0 and 1 or RS.OTHER_A)
+    local t0, t1 = clip(x1, y1, x2, y2, w, h)
+    if t0 and S.k < RS.MAX then
+      S.k = S.k + 1
+      local r = slot(S.lines, S.k)
+      r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9] = x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1,
+        S.kind, size, al, band, leg.boss and leg.boss.npc
+    end
+    local ang = atan2(-dy, dx)
+    while len > 0 and at <= pos + len and S.nd < RS.MAX_DOTS do
+      local t = (at - pos) / len
+      local x, y = x1 + dx * t, y1 + dy * t
+      cnt = cnt + 1
+      if x >= 0 and y >= 0 and x <= w and y <= h then
+        if chev and cnt % chev == 0 and S.na < RS.MAX_ARROWS then
+          chevron(c, S, x, y, ang, RS.ARROW_SIZE * z, st, al)
+        else
+          dot(c, S, x, y, st, size, al, band ~= 0)
+        end
+      end
+      at = at + gap
+    end
+    pos = pos + len
+  end
+end
+
+-- The canvas's reused draw state (no garbage per repaint).
+local function stateOf(c)
+  local S = rawget(c, "routeS")
+  if S then return S end
+  S = { dotPool = {}, arrowPool = {}, lines = {}, dots = {}, arrows = {}, phase = 0, drawn = 0 }
+  c.routeS, c.routeDotPool, c.routeArrowPool, c.routeLines, c.routeDots, c.routeArrows = S, S.dotPool, S.arrowPool,
+    S.lines, S.dots, S.arrows
+  return S
+end
+
+-- Route r into c by toPx(x, y, z) in w x h px at zoom z; records c.routeLines {x1, y1, x2, y2, kind, dot size, alpha,
+-- band, npc}, c.routeDots {x, y, kind, size, alpha, other} and c.routeArrows {x, y, angle, kind, size}; lz, plan, active
+-- place the dimmed dots; hover the npc whose leg shows past SHOW (#902). Returns the path pieces drawn.
+function D.RouteDraw(c, r, toPx, w, h, z, lz, hover, plan, active)
+  local S = stateOf(c)
+  S.k, S.nd, S.na, S.lz, S.plan, S.active = 0, 0, 0, lz, plan, active
+  S.r, S.toPx, S.w, S.h, S.z, S.hover, S.drawn = r, toPx, w, h, z, hover, S.phase
   local g = r and DR.DungeonWalk and DR.DungeonWalk[r.map]
   if g and toPx then
-    local n, br = g.n, bridgeSet(r.map, g)
     for pass = 1, 2 do -- the next leg last, on top
       for _, leg in ipairs(r.legs) do
-        if (leg.kind == "next") == (pass == 2) and k < DOT.MAX then
-          local st, p, carry = DOT[leg.kind], leg.nodes, 0
-          for q = 1, #p - 1 do
-            local a, b = p[q], p[q + 1]
-            local x1, y1 = toPx(n[2 * a - 1], n[2 * a])
-            local x2, y2 = toPx(n[2 * b - 1], n[2 * b])
-            if not (x1 and x2) then break end
-            local gap = st[6] * ((br[a .. ":" .. b] or br[b .. ":" .. a]) and DOT.SPARSE or 1)
-            local len = sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
-            local t = carry
-            while t <= len and k < DOT.MAX do
-              local x, y = x1 + (x2 - x1) * t / max(len, 1e-9), y1 + (y2 - y1) * t / max(len, 1e-9)
-              if x >= 0 and y >= 0 and x <= w and y <= h then
-                k = k + 1
-                local tx = pool[k]
-                if not tx then tx = c:CreateTexture(nil, "ARTWORK"); tx:SetTexture(DOT.TEX); pool[k] = tx end
-                tx:SetVertexColor(st[1], st[2], st[3], st[4])
-                tx:SetSize(st[5], st[5])
-                tx:ClearAllPoints(); tx:SetPoint("CENTER", c, "TOPLEFT", x, -y); tx:Show()
-                local d = list[k] or {}
-                list[k] = d
-                d[1], d[2], d[3] = x, y, leg.kind
-              end
-              t = t + gap
-            end
-            carry = t - len
-          end
-        end
+        local b = leg.boss
+        local shown = not (b and b.order and b.order > RS.SHOW) or (hover ~= nil and b.npc == hover)
+        if shown and (leg.kind == "next") == (pass == 2) then legDraw(c, S, leg, g, toPx, w, h, z or 1) end
       end
     end
   end
-  for i = k + 1, #list do list[i] = nil end
-  for i = k + 1, #pool do pool[i]:Hide() end
-  return k
+  for i = S.k + 1, #S.lines do S.lines[i] = nil end
+  for i = S.nd + 1, #S.dots do S.dots[i] = nil end
+  for i = S.na + 1, #S.arrows do S.arrows[i] = nil end
+  for i = S.nd + 1, #S.dotPool do S.dotPool[i]:Hide() end
+  for i = S.na + 1, #S.arrowPool do S.arrowPool[i]:Hide() end
+  return S.k
 end
 
--- The route on the art canvas c at view v (D.ArtLayout calls it, so pan and zoom move the dots).
+-- The march: while c is shown the phase grows MARCH px/s and the dots are redrawn each whole pixel.
+local function marcher(c)
+  if rawget(c, "routeMarch") or type(CreateFrame) ~= "function" then return end
+  local f = CreateFrame("Frame", nil, c)
+  c.routeMarch = f
+  if not f.SetScript then return end
+  f:SetScript("OnUpdate", function(_, dt)
+    local S = rawget(c, "routeS")
+    if not (S and S.r and RS.MARCH > 0) then return end
+    S.phase = S.phase + (dt or 0) * RS.MARCH
+    if S.phase - S.drawn >= 1 then
+      D.RouteDraw(c, S.r, S.toPx, S.w, S.h, S.z, S.lz, S.hover, S.plan, S.active)
+    end
+  end)
+end
+
+-- The route on the art canvas c at view v (D.ArtLayout calls it, so pan and zoom move it; sizes follow the zoom).
 function D.RouteLayout(c, v)
-  return D.RouteDots(c, v and rawget(c, "route"), D.MapToPx, v and v.w or 0, v and v.h or 0)
+  local hv = rawget(c, "hover")
+  marcher(c)
+  return D.RouteDraw(c, v and rawget(c, "route"), D.MapToPx, v and v.w or 0, v and v.h or 0, D.ArtScale and D.ArtScale(v) or 1,
+    v and v.lz, hv and hv.npc, v and v.plan, v and v.active)
 end

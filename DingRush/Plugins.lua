@@ -293,7 +293,7 @@ end)
 do
   local NEEDS_POS = { ACCEPT = true, TURNIN = true, COMPLETE = true, GRIND = true, TRAIN = true, BIND = true,
     LOGOFF = true, GETFP = true, FLY = true, RUN = true }
-  local NO_POS = "no map position: install Questie (or the DingRush_Data addons) for it"
+  local NO_POS = "no map position: install Questie for it"
   local NO_DOCK = "no map position: this boat's docks are not in DingRush's travel data yet"
   local MAX_PTS = 400      -- spawn points looked at per ID
   local AREA_YD = 120      -- the spawns around the chosen one that make a hunt area's centre
@@ -599,7 +599,7 @@ function Plugins:Missing()
   local D = DR.Data
   local src = D and D.source
   if src == "none" or (src == nil and not (D and D.HasQuestie and D.HasQuestie())) then
-    out[#out + 1] = "quest data: install Questie or the DingRush data plugin (DingRush_Data) so the live router can plan"
+    out[#out + 1] = "quest data: install Questie so the live router can plan (DingRush_Data alone has no quest data)"
   end
   if not next(self.kinds.seed) then
     out[#out + 1] = "no warm starts: DingRush_Seeds and the DingRush_Warm_* addons are not installed"

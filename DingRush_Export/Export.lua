@@ -1,0 +1,2 @@
+-- DingRush Export (#1026): no code. The client reads and writes DingRushExport (the /dr export table) only in a
+-- session that loaded this addon; DingRush's Export.lua (DR.ExportStore) loads it when the export is needed.

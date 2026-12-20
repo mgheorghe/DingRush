@@ -52,12 +52,7 @@ end
 local myLevel = DR.U.level
 
 -- An armour or weapon slot's inventory slots. Candidates: the missing pieces of the sets you collect, bind on equip, priced on the AH.
-local EQUIP = { INVTYPE_HEAD = { 1 }, INVTYPE_NECK = { 2 }, INVTYPE_SHOULDER = { 3 }, INVTYPE_CHEST = { 5 },
-  INVTYPE_ROBE = { 5 }, INVTYPE_WAIST = { 6 }, INVTYPE_LEGS = { 7 }, INVTYPE_FEET = { 8 }, INVTYPE_WRIST = { 9 },
-  INVTYPE_HAND = { 10 }, INVTYPE_FINGER = { 11, 12 }, INVTYPE_TRINKET = { 13, 14 }, INVTYPE_CLOAK = { 15 },
-  INVTYPE_WEAPON = { 16, 17 }, INVTYPE_2HWEAPON = { 16 }, INVTYPE_WEAPONMAINHAND = { 16 }, INVTYPE_SHIELD = { 17 },
-  INVTYPE_WEAPONOFFHAND = { 17 }, INVTYPE_HOLDABLE = { 17 }, INVTYPE_RANGED = { 18 }, INVTYPE_RANGEDRIGHT = { 18 },
-  INVTYPE_THROWN = { 18 }, INVTYPE_RELIC = { 18 } }
+local EQUIP = DR.Names.LOC_SLOTS
 M.EQUIP = EQUIP
 
 local function scoreOf(link)
@@ -612,7 +607,7 @@ end
 function M.Report()
   local lines = {}
   local function add(t) lines[#lines + 1] = t end
-  if not priced() then add("market: no price source (TSM, Auctionator or Naowh): nothing to sell or buy on the AH") end
+  if not priced() then add("market: no price source (TSM, Auctionator, Naowh, or /dr ahscan at an auction house): nothing to sell or buy on the AH") end
   local list, V = M.SalesCached()
   if list == nil then add("sell: the bags are not read yet")
   elseif #list == 0 then add("sell: nothing the auction house pays more for than a vendor")

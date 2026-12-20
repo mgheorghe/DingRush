@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.62.0
+## Version: 0.7.291.0
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -24,8 +24,12 @@
 
 Version.lua
 core\Core.lua
+gear\Names.lua
+core\ItemStats.lua
+core\PerfLogin.lua
 core\Saved.lua
 core\SavedPrefs.lua
+core\Recs.lua
 core\Auras.lua
 Data.lua
 Plugins.lua
@@ -33,6 +37,7 @@ Place.lua
 Geo.lua
 Value.lua
 core\Talents.lua
+core\TradeList.lua
 core\Recorder.lua
 core\RecorderAdvice.lua
 core\RecorderEcon.lua
@@ -59,6 +64,8 @@ text\Codec.lua
 text\Columns.lua
 text\Play.lua
 text\Upload.lua
+text\UploadAck.lua
+text\UploadNote.lua
 share\Facts.lua
 share\Share.lua
 share\Report.lua
@@ -131,7 +138,7 @@ CaveData.lua
 Caves.lua
 HintData.lua
 OwnHintData.lua
-RepData.lua
+GiverFixData.lua
 Hints.lua
 nav\Core.lua
 nav\Steps.lua
@@ -151,7 +158,12 @@ nav\GotoItems.lua
 nav\Only.lua
 nav\OnlyOrder.lua
 nav\Rep.lua
+nav\PlanCode.lua
+nav\PlanCodeAdapt.lua
+nav\PlanCodeStore.lua
+nav\PlanCodeStays.lua
 Actions.lua
+ActionsDrop.lua
 train\Train.lua
 train\TrainDue.lua
 TrainRules.lua
@@ -162,6 +174,7 @@ live\Objective.lua
 live\SkillUp.lua
 live\HuntGone.lua
 live\Radar.lua
+live\RadarPin.lua
 live\RadarSkin.lua
 live\RadarContest.lua
 live\Escort.lua
@@ -170,6 +183,7 @@ live\Town.lua
 live\Errands.lua
 live\ErrandsTick.lua
 live\Gear.lua
+live\GearScan.lua
 live\Bags.lua
 live\BagsAdvice.lua
 live\BagsSell.lua
@@ -193,6 +207,7 @@ supply\Merchant.lua
 supply\ProfGate.lua
 prof\Core.lua
 prof\Recipes.lua
+prof\Disenchant.lua
 prof\Score.lua
 prof\Sources.lua
 prof\Advice.lua
@@ -223,22 +238,33 @@ DungeonData.lua
 dungeon\Core.lua
 dungeon\Pick.lua
 dungeon\Modes.lua
+dungeon\Loot.lua
 dungeon\Inside.lua
+dungeon\SetRoll.lua
 dungeon\Quests.lua
 dungeon\QuestTile.lua
 dungeon\ClassMode.lua
+dungeon\Memo.lua
 dungeon\Events.lua
 dungeon\MapData.lua
 dungeon\MapArtData.lua
+dungeon\GroundData.lua
 dungeon\AreaData.lua
 dungeon\Map.lua
 dungeon\SpawnData.lua
 dungeon\Pos.lua
+dungeon\PosDoor.lua
 dungeon\PosProbe.lua
 dungeon\MapArt.lua
+dungeon\Plan.lua
+dungeon\PlanDraw.lua
+dungeon\PlanGround.lua
 dungeon\WalkData.lua
 dungeon\MapRoute.lua
+dungeon\PlanView.lua
 dungeon\MapUi.lua
+dungeon\MapRun.lua
+dungeon\MapGuide.lua
 FishSpots.lua
 prof\Fishing.lua
 prof\FishingSkill.lua
@@ -253,6 +279,8 @@ account\Need.lua
 account\Mail.lua
 account\Craft.lua
 gear\Rank.lua
+gear\SituationalData.lua
+gear\Situational.lua
 GearReview.lua
 gear\Review.lua
 GearSettings.lua
@@ -269,6 +297,7 @@ ui\BuildRows.lua
 ui\Frame.lua
 ui\Create.lua
 ui\Refresh.lua
+ui\WindowSig.lua
 ui\Prof.lua
 ui\ProfSmart.lua
 ui\ProfMenus.lua
@@ -301,6 +330,9 @@ ui\ProfPage.lua
 ui\ProfPageView.lua
 ui\DataPage.lua
 ui\DataPageView.lua
+ui\PlanCodeView.lua
+ui\PlansPage.lua
+ui\PlansPageView.lua
 ui\AboutPage.lua
 ui\AboutPageView.lua
 ui\GearPage.lua
@@ -319,13 +351,24 @@ gear\Table.lua
 gear\World.lua
 gear\Load.lua
 gear\Effects.lua
+gear\Ability.lua
+gear\EffectData.lua
 gear\Sheet.lua
 gear\Energy.lua
+gear\Rotation.lua
 gear\Cast.lua
+gear\CastGoal.lua
+gear\CastPvP.lua
 gear\Model.lua
+gear\Catalog.lua
+gear\Known.lua
 gear\Live.lua
+gear\StandIn.lua
 gear\Advise.lua
 gear\Tip.lua
+gear\SetLabelData.lua
+gear\SetLabel.lua
+gear\Pair.lua
 gear\SetData.lua
 gear\Sets.lua
 scan\ScanIdsData.lua

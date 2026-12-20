@@ -550,6 +550,9 @@ function UI.BuildRows(Nav)
     UI.DungeonNowRows(rows, dnv)
   end
   rows.tip, rows.tipColor, rows.tipIsAnswer = T("rows: tip", tipText, Nav, urgent, liveRest, hearthTip, pushed, howTip)
+  if UI._.posT.on then -- (#1009 g: the window's signature asks the tip line again with these)
+    UI._.tipBuilt = { rows.tip, rows.tipColor, rows.tipIsAnswer, args = { urgent, liveRest, hearthTip, pushed, howTip } }
+  end
   if rows.tipIsAnswer == "how" then
     rows.howRow = "tip"
     rows.tips.tip = howTip.tips

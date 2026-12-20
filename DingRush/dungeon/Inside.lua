@@ -63,6 +63,27 @@ local function needsBoss(b)
   end
   return nil
 end
+D.NeedsBoss = needsBoss -- #902: the map's run list tags these
+
+-- #901: one-of rows (b.one: the Ring of Law's announcer and its six bosses): one of a group down marks all of it down.
+function D.OneDown(list, killed)
+  local grp
+  for _, b in ipairs(list) do
+    if b.one and b.npc and killed[b.npc] then grp = grp or {}; grp[b.one] = true end
+  end
+  if not grp then return killed end
+  local out = {}
+  for k, v in pairs(killed) do out[k] = v end
+  for _, b in ipairs(list) do if b.one and b.npc and grp[b.one] then out[b.npc] = true end end
+  return out
+end
+
+-- #901: whether D:NextBoss names boss b (index i, from = D.LastDown) once it is the first alive; the route's bosses.
+function D.WillName(b, i, from)
+  if b.trash or b.rare or questBossDown(b) then return false end
+  local need = needsBoss(b) ~= nil
+  return (not b.optional or need) and (i > (from or 0) or need)
+end
 
 -- The index of the last plain boss you killed (0 when none): the ones before it that are still alive were skipped.
 function D.LastDown(list, killed)
@@ -77,14 +98,13 @@ end
 function D:NextBoss(e)
   e = e or self:Here() or self:Active()
   if not e then return nil end
-  local killed = D.RunKilled(e)
   local list = type(e.bosses) == "table" and e.bosses or {}
+  local killed = D.OneDown(list, D.RunKilled(e))
   -- new #115: a later boss down means the ones before it were skipped (a fast group), unless a quest of yours
   -- still needs them
   local from = D.LastDown(list, killed)
   for i, b in ipairs(list) do
-    if not b.trash and not b.rare and (not b.optional or needsBoss(b)) and not (b.npc and killed[b.npc])
-      and not questBossDown(b) and (i > from or needsBoss(b)) then
+    if not (b.npc and killed[b.npc]) and D.WillName(b, i, from) then
       return b, i
     end
   end
@@ -224,40 +244,10 @@ do
   end
 end
 
--- Per item of a boss: {item, name, chance, roll, why, up, et} (#175: et, the roll etiquette's verdict)
--- #845: inside a tile build (D.Memo, D.scope set) the advice is the kept one (D.Advised). lazy: only what is kept;
--- out.pending counts the items left out, whose advice D.AdviceWarm makes over the next frames.
-function D.BossLoot(b, lazy)
-  local out = {}
-  local keep = D.scope ~= nil
-  for _, l in ipairs(type(b) == "table" and type(b.loot) == "table" and b.loot or {}) do
-    local item, ch = tonumber(l[1]), tonumber(l[2]) or 0
-    if item then
-      local a = keep and D.Advised(item, lazy) or nil
-      if a then
-        out[#out + 1] = { item = item, name = D.ItemName(item), chance = ch, roll = a.roll, why = a.why, up = a.up, et = a.et }
-      elseif keep and lazy then
-        out.pending = (out.pending or 0) + 1
-      else
-        local roll, why, up, et = D.RollAdvice(item)
-        out[#out + 1] = { item = item, name = D.ItemName(item), chance = ch, roll = roll, why = why, up = up, et = et }
-      end
-    end
-  end
-  return out
-end
-
--- #175: an item's hover line: "Spidertank Oilrag (40%): Greed: ..."; a 0 % (unknown) chance is left out.
-function D.LootLine(l)
-  local et = l.et
-  local say = et and et.why and (et.why .. (et.more and (" " .. et.more) or "")) or tostring(l.why or "")
-  local pct = floor((tonumber(l.chance) or 0) + 0.5)
-  if pct > 0 then return format("%s (%d%%): %s", tostring(l.name), pct, say) end
-  return format("%s: %s", tostring(l.name), say)
-end
-
-local function bossLine(e, b)
-  local loot = D.BossLoot(b)
+-- D.BossLoot, D.LootLine, D.LootTip: dungeon/Loot.lua (#890)
+-- lazy: the advice is still being made over frames (#845): the line names the boss alone until it is in.
+local function bossLine(e, b, lazy)
+  local loot = D.BossLoot(b, lazy)
   local need = {}
   for _, l in ipairs(loot) do if l.roll == "NEED" then need[#need + 1] = l end end
   tsort(need, function(a, c) return (a.up and a.up.gain or 0) > (c.up and c.up.gain or 0) end)
@@ -269,7 +259,7 @@ local function bossLine(e, b)
     local u = need[1].up
     text = format("%s - drops %s (upgrade: +%s for %s) - roll NEED on %s, GREED on the rest", head, need[1].name,
       fmtGain(u.gain), slotLabel(u.slot), need[1].name)
-  elseif #loot > 0 then
+  elseif #loot > 0 and not loot.pending then
     text = format("%s - no upgrade for you: roll GREED", head)
   else
     text = head
@@ -278,14 +268,12 @@ local function bossLine(e, b)
     .. (need[1] and (" - NEED " .. need[1].name) or "") }
   local tip = { { title = (qname and "Kill " or "Next boss: ") .. tostring(b.name) } }
   if qname then tip[#tip + 1] = "For your quest " .. qname end
-  for _, l in ipairs(loot) do
-    tip[#tip + 1] = D.LootLine(l)
-  end
-  if #loot == 0 then tip[#tip + 1] = "No loot listed" end
+  D.LootTip(tip, loot)
+  if loot.pending then tip[#tip + 1] = "Reading its loot" elseif #loot == 0 then tip[#tip + 1] = "No loot listed" end
   for _, rb in ipairs(type(e.bosses) == "table" and e.bosses or {}) do
     if rb.rare then
       local up
-      for _, l in ipairs(D.BossLoot(rb)) do if l.roll == "NEED" then up = l break end end
+      for _, l in ipairs(D.BossLoot(rb, lazy)) do if l.roll == "NEED" then up = l break end end
       tip[#tip + 1] = format("Rare %s (if it's up)%s", tostring(rb.name), up and (": NEED " .. up.name) or "")
     end
   end
@@ -299,7 +287,7 @@ end
 do
   local function killedSet(e)
     local r = run()
-    if type(r) == "table" and (r.key == nil or r.key == e.key) and type(r.killed) == "table" then return r.killed end
+    if type(r) == "table" and (r.key == nil or r.key == e.key) and type(r.killed) == "table" then return D.OneDown(e.bosses, r.killed) end
     return {}
   end
 
@@ -375,12 +363,14 @@ do
         local tip = { name .. (mark and (" (" .. mark .. ")") or "") ..
           (state == "next" and " - next boss" or (state == "done" and " - down" or "")) }
         for _, l in ipairs(summon and DR.Goto.NeedLines(summon) or {}) do tip[#tip + 1] = l end
-        for _, l in ipairs(ups) do tip[#tip + 1] = D.LootLine(l) end
+        local isUp = {}
+        for _, l in ipairs(ups) do isUp[l] = true; tip[#tip + 1] = D.LootLine(l) end
+        D.LootTip(tip, loot, isUp) -- #890: own drops, then the world drops as one line
         if loot.pending then tip[#tip + 1] = "Checking the loot..."
-        elseif #loot == 0 then tip[#tip + 1] = "No loot listed"
-        elseif #ups == 0 then tip[#tip + 1] = "Nothing here is an upgrade for you" end
+        elseif #loot == 0 then tip[#tip + 1] = "No loot listed" end
+        local drops = type(b.loot) == "table" and #b.loot or 0 -- #887: the tile's dim count when no upgrade shows
         tip[#tip + 1] = "Advice only: DingRush never rolls for you."
-        bosses[#bosses + 1] = { name = name, mark = mark, state = state, tip = tip, boss = b, items = items, more = more }
+        bosses[#bosses + 1] = { name = name, mark = mark, state = state, tip = tip, boss = b, items = items, more = more, drops = drops }
       end
     end
     -- #294: outside it, the way in (the entrance, its source, the door) and what it still needs
@@ -431,6 +421,7 @@ do
 
   -- what you own of an item: Account.Owned, else this character alone
   function D.OwnedRows(item)
+    D.bagAsk[tonumber(item) or 0] = true -- #915
     local A = DR.Account
     if A and A.Owned then
       local ok, rows = pcall(A.Owned, item, equippedSet()) -- the worn items read once per build (D.scope)
@@ -442,7 +433,7 @@ do
   -- The state of a set, worked out once per set inside a D.Memo build (every card row asks).
   function D.SetState(id)
     local info = D.SetInfo(id)
-    if not info then return nil end
+    if not info or D.ForeignSet(id) then return nil end -- #1040: another class's set is never yours
     local sc = D.scope
     id = tonumber(id)
     if sc then
@@ -816,16 +807,16 @@ do
     return out
   end
 
-  -- The NEED item with the biggest gain for a boss, else nil (the GEAR tile has the rest)
-  local function needItem(b)
+  -- The NEED item with the biggest gain for a boss, else nil (the GEAR tile has the rest). lazy: from the kept advice (#845)
+  local function needItem(b, lazy)
     local best
-    for _, l in ipairs(D.BossLoot(b)) do
+    for _, l in ipairs(D.BossLoot(b, lazy)) do
       if l.roll == "NEED" and l.up and (not best or (l.up.gain or 0) > (best.up.gain or 0)) then best = l end
     end
     return best
   end
 
-  function D.HudBuild()
+  function D.HudBuild(lazy)
     local e = D:Here()
     local hold = D.Hold()
     if not e then
@@ -839,7 +830,7 @@ do
     else
       local b, i = D:NextBoss(e)
       if b then
-        local need = needItem(b)
+        local need = needItem(b, lazy)
         local total, at = 0, 0
         for k, x in ipairs(e.bosses or {}) do
           if not x.trash and not x.rare and not x.optional then
@@ -874,7 +865,7 @@ do
     return view
   end
   function D.HudView()
-    if D.Memo then return (D.Memo("hud", D.HudBuild)) end
+    if D.Memo then return (D.Memo("hud", D.HudBuild, D.AdviceWarm and D.AdviceWarm())) end
     return D.HudBuild()
   end
 

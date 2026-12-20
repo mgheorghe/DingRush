@@ -150,7 +150,6 @@ R("Nodes", DR.Nodes.K, {
   GRIND_MIN = "x|a grind camp must pay at least this times the level's usual rate|",
   GRIND_YD = "yd|the grind block's camp is this close to where the plan ends|",
   HOLD_CAP_SEC = "s|the value of holding counts this much at most|",
-  HYBRID_SP = "x|a paladin's or shaman's spell power where the gear weights leave it out|ESTIMATE",
   IDX_AHEAD = "levels|weapons beyond the bags: required level at most this far above you|",
   IDX_BEHIND = "levels|... and at most this far below you|",
   LOOT_COPPER = "copper|a loot lost to full bags is worth this much a level|",
@@ -333,6 +332,7 @@ R("Cost", DR.Replan.COST, {
   LOOT = "s|looting a kill|",
   MOUNT_MAX = "yd/s|a seen riding speed counts up to this|",
   MOUNT_MIN = "yd/s|a seen riding speed at least this is a mount|",
+  MOUNT_SETTLE = "yd/s|the smoothed speed this close to the client's is the speed you ride (#1008)|",
   MOUNT_YD = "yd|a leg longer than this is ridden|",
   PARTY_EFF = "share|a party's efficiency|ESTIMATE",
   PATH_FAR = "x|a straight line times this is the walk, far off|",
@@ -433,5 +433,14 @@ R("TownRules", DR.Live.TOWN_RULES, {
 R("Rep", DR.Rep.K, {
   QUEST_SEC = "s|one rep quest of the list, travel and objectives, in the estimate|ESTIMATE",
   KILL_SEC = "s|one kill of a rep mob at its camp, in the estimate|ESTIMATE",
-  SHOW_KILLS = "mobs|the rep mobs named in the list|",
+  SHOW_KILLS = "rows|the rep mobs and the turn-ins still short of items named in the list|",
+  LEVELS_UP = "levels|a rep mob or rep quest may be this far above you|ESTIMATE",
+  JOIN_YD = "yd|rep mobs whose camps are this close are one camp|ESTIMATE",
+})
+
+-- Known items (gear/Known.lua, #1046): when the game's reading of one differs from its catalog row.
+R("GearKnown", DR.GearKnown.K, {
+  NOTED_MAX = "items|records ix a character keeps for one client build; past it none is added|",
+  STAT_OFF = "points|a stat the game reads this much off its row is a difference, or a suffix's extra (chances have one decimal)|",
+  DAMAGE_OFF = "points|the same for armor, block and weapon damage|",
 })

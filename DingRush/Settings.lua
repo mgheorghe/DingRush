@@ -47,7 +47,7 @@ S.DUNGEON_MODE_LABEL = { pay = "When they pay", once = "Every one once", off = "
 S.ACCOUNT = {
   { key = "arrow", label = "Arrow", kind = "cycle", values = { "auto", "journeys", "tomtom", "both" },
     names = { auto = "Auto", journeys = "Journeys pin", tomtom = "TomTom arrow", both = "Both" },
-    tip = "Auto uses the Journeys pin when Naowh Forever Utilities is loaded, else TomTom's arrow.",
+    tip = "Auto: the Journeys pin with Naowh Forever Utilities, else TomTom's arrow, else the game's own waypoint (no addon needed).",
     get = function() return st().arrow or "auto" end,
     set = function(v) if DR.commands.arrow then DR.commands.arrow(v) else st().arrow = v end end },
   { key = "autoQuest", label = "Accept and hand in route quests", kind = "check",
@@ -59,21 +59,21 @@ S.ACCOUNT = {
     get = function() return st().autoReroute ~= false end,
     set = function(v) st().autoReroute = v and true or false end },
   { key = "mapRoute", label = "Route on the world map", kind = "check",
-    tip = "#121: lines for the next legs and a pin at each stop, the alternative route fainter (/dr map).",
+    tip = "Lines for the next legs and a pin at each stop, the alternative route fainter (/dr map).",
     get = function() return st().mapRoute ~= false end,
     set = function(v)
       if DR.commands.map then DR.commands.map(v and "on" or "off") else st().mapRoute = v and true or false end
     end },
   { key = "mapArrows", label = "Map direction arrows", kind = "cycle", values = { "small", "off" },
     names = { small = "Small", off = "Off" },
-    tip = "#155: a small chevron and number on each leg of the world-map route; Off keeps the coloured dots only.",
+    tip = "A small chevron and number on each leg of the world-map route; Off keeps the coloured dots only.",
     get = function() return st().mapArrows == "off" and "off" or "small" end,
     set = function(v)
       st().mapArrows = v == "off" and "off" or nil -- nil = small
       if DR.Map and DR.Map.Mark then DR.Map:Mark() end -- redraw on the next map pass
     end },
   { key = "minimapRoute", label = "Minimap route dots", kind = "check",
-    tip = "#162: the leg you are on and the next two as small dots on the minimap, in the world map's leg colours, along the roads (Naowh Journeys' walking maps when installed).",
+    tip = "The leg you are on and the next two as small dots on the minimap, in the world map's leg colours, along the roads (Naowh Journeys' walking maps when installed).",
     get = function() return st().minimapRoute ~= false end,
     set = function(v)
       if v then st().minimapRoute = nil else st().minimapRoute = false end -- nil = on
@@ -98,6 +98,13 @@ S.ACCOUNT = {
       if DR.commands.skin then DR.commands.skin(v and "on" or "off")
       elseif v then st().skin = nil else st().skin = false end -- nil = on ("x and false or nil" is always nil)
     end },
+  { key = "uploadNote", label = "Chat notice to upload your play", kind = "check",
+    tip = "A line in chat once a day while recorded play is not reaching the website (/dr uploadnote). Off: /dr status and the Data page still show it; a warning that play was dropped still shows.",
+    get = function() return st().uploadNote ~= false end,
+    set = function(v)
+      if DR.commands.uploadnote then DR.commands.uploadnote(v and "on" or "off")
+      elseif v then st().uploadNote = nil else st().uploadNote = false end -- nil = on
+    end },
   { key = "questieFocus", label = "Questie shows only the current quest", kind = "check",
     get = function() return st().questieFocus ~= false end,
     set = function(v)
@@ -115,7 +122,7 @@ S.ACCOUNT = {
       if UI and UI.SetProfSmart then UI:SetProfSmart(v) end
     end },
   { key = "radarSkull", label = "Radar: skull button on a sighting", kind = "check",
-    tip = "#156: a skull at the end of the \"Seen:\" title. Click it to target the mob and mark it; the game lets only your click put a mark on, so the radar never marks by itself.",
+    tip = "A skull at the end of the \"Seen:\" title. Click it to target the mob and mark it; the game lets only your click put a mark on, so the radar never marks by itself.",
     get = function() return st().radarSkull ~= false end,
     set = function(v)
       if DR.commands.radar then DR.commands.radar("skull " .. (v and "on" or "off"))
@@ -132,7 +139,7 @@ S.ACCOUNT = {
       end
     end },
   { key = "minimapButton", label = "Minimap button", kind = "check",
-    tip = "#154: a button on the minimap ring: click for these settings, right click for a menu.",
+    tip = "A button on the minimap ring: click for these settings, right click for a menu.",
     get = function() return not (DR.Minimap and DR.Minimap.Hidden()) end,
     set = function(v) if DR.Minimap then DR.Minimap.SetHidden(not v) end end },
   -- #172: the bank alt of this realm and faction (DingRushDB.bank.alts, DR.Bank)
@@ -195,6 +202,7 @@ function S.Set(key, v, on)
   local e = S.byKey[key]
   if not e then return false end
   e.set(v, on)
+  S.ver = (S.ver or 0) + 1 -- (the bag census's kept judgements read it, #1021)
   if DR.RecUI then DR:RecUI("settings", key) end
   S:Refresh()
   return true

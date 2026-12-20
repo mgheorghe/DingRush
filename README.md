@@ -29,7 +29,11 @@ WowUp installs all the DingRush folders at once and updates them when a new vers
 To update, delete the old `DingRush*` folders from `Interface\AddOns` and copy in the new ones.
 
 Most folders are plans and data that load only for the race and class you play, so keeping them all costs nothing.
-Questie is optional: with it installed, DingRush reads its quest data; without it, DingRush uses its own.
+Other addons are optional. Questie is the one that adds the most: with it DingRush can plan the way again from where you
+stand, without it DingRush follows the plan it came with. TomTom, GatherMate2 and TradeSkillMaster are used when they are
+there, and DingRush has its own arrow, gathering spots and auction prices (`/dr ahscan`) when they are not.
+
+After an update that adds folders, restart the game: `/reload` does not find new folders.
 
 ## First steps in the game
 
@@ -79,8 +83,8 @@ happens every time. Add a screenshot if it helps.
 ## Licences
 
 The code is MIT ([LICENSE](LICENSE); the bundled LibDeflate keeps its zlib licence). The plans DingRush computes are
-CC0 ([LICENSE-DATA](LICENSE-DATA)). The `DingRush_Data*` and `DingRush_Gear_*` folders hold cMaNGOS classic-db
-data under GPL-3.0, with their own `LICENSE`, `COPYRIGHT.md` and `CREDITS.md`.
+CC0 ([LICENSE-DATA](LICENSE-DATA)). The `DingRush_Data*`, `DingRush_Gear_*` and `DingRush_Nodes` folders hold cMaNGOS
+classic-db data under GPL-3.0, with their own `LICENSE`, `COPYRIGHT.md` and `CREDITS.md`.
 
 World of Warcraft content belongs to Blizzard. DingRush is a fan-made addon, not affiliated with Blizzard or WoW
 Forever.

@@ -299,7 +299,7 @@ function Hubs.Load()
   if not (A and A.GetAddOnInfo and A.LoadAddOn) then return end
   local ok, name = pcall(A.GetAddOnInfo, "DingRush_Hubs")
   if ok and name and not (A.IsAddOnLoaded and A.IsAddOnLoaded("DingRush_Hubs")) then
-    pcall(A.LoadAddOn, "DingRush_Hubs")
+    DR.Perf.Load(A.LoadAddOn, "DingRush_Hubs")
   end
 end
 -- The faction's blocks {[id] = b}, par (k XP/h by level) and run speed, with byLevel[L] = {ids whose band holds L}; nil without a

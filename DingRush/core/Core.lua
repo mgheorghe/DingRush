@@ -827,7 +827,7 @@ do
   end
 end
 
-frame:SetScript("OnEvent", function(_, event, ...)
+local function dispatch(_, event, ...)
   local list = handlers[event]
   if not list then return end
   -- #180: in debug mode the whole dispatch of an event is timed ("event: NAME"); off, one Perf.On() call
@@ -845,7 +845,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if t1 then Perf.Add("event: " .. event, t1 - t0, m0 and m1 and (m1 - m0) or nil) end
   end
   if timed then Perf.Leave(outer) end
-end)
+end
+frame:SetScript("OnEvent", dispatch)
+-- Runs an event's handlers as if the client had fired it (#967: a trait event stands in for PLAYER_TALENT_UPDATE).
+function DR.Emit(event, ...) dispatch(frame, event, ...) end
 
 -- Player position: mapID, x, y (x and y in percent). Always three values, so DR.Pos() can go last in an argument list.
 function DR.Pos()

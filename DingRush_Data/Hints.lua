@@ -5,7 +5,7 @@
 -- Source: your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "hints", made = 1797423536, source = "your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, {
+DR.Data:Register({ kind = "hints", made = 1797669291, source = "your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, {
   npc = {
     [54] = "Next to the anvil",
     [74] = "Next to the anvil",

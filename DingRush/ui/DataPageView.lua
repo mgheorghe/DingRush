@@ -114,6 +114,7 @@ DP.view = V
 function V.UpdateExport()
   if not V.info then return end
   local lines = DP.PreviewLines()
+  lines[#lines + 1] = DP.UploadLine()
   V.info:SetText(concat(lines, "\n"))
   if V.age then V.age:SetText(DP.CommunityLine()) end
   local busy = DP.job ~= nil

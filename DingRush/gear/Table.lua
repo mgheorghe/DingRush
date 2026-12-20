@@ -1,4 +1,4 @@
--- The attack-table caps (#393). The numbers are the Classic table (the same formulas as tools/geartable.py).
+-- The attack-table caps (#393). The numbers are the Classic table.
 -- Which taunt rolls spell hit is from SpellCategories on Forever build 1.60.1.71309, not a guess.
 -- The Gear page reads Lines at show time. Caps() is the same math on a sheet the tests pass in.
 local _, DR = ...
@@ -14,6 +14,8 @@ local TAUNT = {
   WARRIOR = "Taunt (spell 355)",
   DRUID = "Growl (spell 6795)",
 }
+
+function GT.Taunt(class) return TAUNT[class] end
 
 local function K()
   return (DR.GearMath and DR.GearMath.K) or {}
@@ -92,7 +94,7 @@ function GT.Mob(sh, mob, k)
   local gap = skill - sh.defense
   local per = k.DEFENSE_PER_POINT
   local miss = max(0, k.MOB_MISS_BASE - per * gap)
-  -- parry_base / block_base match the Python sheet; parry / block are the same numbers from the client.
+  -- parry_base / block_base are the computed sheet's; parry / block are the same numbers from the client.
   local parry0 = sh.parry_base or sh.parry or 0
   local block0 = sh.block_base or sh.block or 0
   local dodge = max(0, (sh.dodge or 0) - per * gap)
@@ -231,7 +233,7 @@ function GT.Caps(sh)
   return GT.Lines(sh)
 end
 
--- A cast's seconds when landed hits (rate a second) push it back, as tools/gearmath_fight.py `pushed` (#564).
+-- A cast's seconds when landed hits (rate a second) push it back (#564).
 function GT.Pushed(c, rate, k)
   local p = k.PUSHBACK_S or 0
   if c <= 0 or rate <= 0 or p <= 0 then return c end
@@ -239,11 +241,15 @@ function GT.Pushed(c, rate, k)
   return c / (1 - min(each * rate, 0.5))
 end
 
+-- The casts in the order they go out; a bolt is a cast-time spell with a number of uses
+local FIGHT_GROUPS = { "dot", "cd", "bolt", "filler" }
+local FIGHT_ROLE = { dot = true, cd = true, bolt = true, filler = true }
+
 -- The cast row the push back costs most: the mob runs in during its unpushed cast (#564).
 function GT.Opener(meta)
   local best
   for _, m in ipairs(meta) do
-    if (m.role == "dot" or m.role == "cd" or m.role == "filler") and m.c and m.c > 0 then
+    if FIGHT_ROLE[m.role or ""] and m.c and m.c > 0 then
       if not best or m.c - (m.c_raw or m.c) > best.c - (best.c_raw or best.c) then best = m end
     end
   end
@@ -257,11 +263,12 @@ function GT.Away(meta, root)
   return (m.c_raw or m.c) / max(1 - (m.slow or 0), 0.1) + (root or 0)
 end
 
--- Casts are not pushed back while the mob is away (#564, #591); a root takes a global cooldown.
-function GT.Pull(meta, root, k, t)
-  local m = GT.Opener(meta)
+-- Casts are not pushed back while the mob is away (#564, #591); a root takes a global cooldown. m: GT.Opener's, when known.
+function GT.Pull(meta, root, k, t, m)
+  m = m or GT.Opener(meta)
   if not m then return 0 end
-  local raw, run = m.c_raw or m.c, GT.Away(meta, 0)
+  local raw = m.c_raw or m.c
+  local run = raw / max(1 - (m.slow or 0), 0.1) -- GT.Away without a root
   root = root or 0
   if t and t <= run then root = 0 end
   local window = run + root
@@ -271,9 +278,9 @@ function GT.Pull(meta, root, k, t)
   return gain
 end
 
--- A caster's leveling fight as a timeline (#441), as tools/gearmath_fight.py: DoTs, cooldown spells, then the
--- filler while the mana lasts and a spell beats the wand once its mana is drunk back; the wand fills the rest.
-local FIGHT_GROUPS, BISECT, HI_S = { "dot", "cd", "filler" }, 48, 3600
+-- A caster's leveling fight as a timeline (#441): DoTs, cooldown spells, a bolt, then the
+-- filler while the mana lasts; the wand or the swings fill the rest. skip: the rows not cast ({[index] = true}).
+local BISECT, HI_S = 48, 3600
 
 local function clip(m, n, t)
   local dot = m.dot_s or 0
@@ -282,13 +289,8 @@ local function clip(m, n, t)
   return (1 - s) + s * min(1, t / (max(n, 1) * dot))
 end
 
-local function worth(m, t, wand, drink)
-  local secs = m.c + (drink > 0 and m.cost / drink or 0)
-  return secs <= 0 or m.each * clip(m, 1, t) / secs > wand
-end
-
-local function fight_plan(meta, t, mana, mp5, wand, drink, root, k)
-  local gain = GT.Pull(meta, root, k, t)
+local function fight_plan(meta, t, mana, mp5, root, k, skip, opener)
+  local gain = GT.Pull(meta, root, k, t, opener)
   local leftT, leftM, casts = t + gain, mana + mp5 / 5 * t, {}
   for _, group in ipairs(FIGHT_GROUPS) do
     for i, m in ipairs(meta) do
@@ -296,7 +298,7 @@ local function fight_plan(meta, t, mana, mp5, wand, drink, root, k)
         local cap = m.c > 0 and leftT / m.c or HI_S
         if m.cost > 0 then cap = min(cap, max(leftM, 0) / m.cost) end
         local want = group == "filler" and cap or max(1, t * m.per)
-        if not worth(m, t, wand, drink) then want = 0 end
+        if skip and skip[i] then want = 0 end
         local n = max(0, min(want, cap))
         casts[i], leftT, leftM = n, leftT - n * m.c, leftM - n * m.cost
       end
@@ -308,10 +310,9 @@ local function fight_plan(meta, t, mana, mp5, wand, drink, root, k)
   return casts, max(min(leftT, t), 0)
 end
 
-local function fight_dealt(rows, meta, t, mana, mp5, drink, root, k, every)
-  local wand, total = 0, 0
-  for _, m in ipairs(meta) do if m.role == "white" then wand = wand + m.base end end
-  local casts, free = fight_plan(meta, t, mana, mp5, every and 0 or wand, drink, root, k)
+local function fight_dealt(rows, meta, t, mana, mp5, root, k, skip, opener)
+  local total = 0
+  local casts, free = fight_plan(meta, t, mana, mp5, root, k, skip, opener)
   for i, m in ipairs(meta) do
     if casts[i] then total = total + casts[i] * m.each * clip(m, casts[i], t)
     elseif m.role == "white" then total = total + m.base * free
@@ -320,18 +321,17 @@ local function fight_dealt(rows, meta, t, mana, mp5, drink, root, k, every)
   return total, casts, free
 end
 
--- every: cast every spell time and mana allow, none left to the wand for its worth (#604).
-function GT.Timeline(rows, meta, hp, mana, mp5, drink, root, k, every)
+function GT.Timeline(rows, meta, hp, mana, mp5, root, k, skip)
   local any = false
-  for _, m in ipairs(meta) do if m.role == "dot" or m.role == "cd" or m.role == "filler" then any = true end end
+  for _, m in ipairs(meta) do if FIGHT_ROLE[m.role or ""] then any = true end end
   if hp <= 0 or not any then return nil end
-  local lo, hi = 0, HI_S
+  local lo, hi, opener = 0, HI_S, GT.Opener(meta)
   for _ = 1, BISECT do
     local mid = (lo + hi) / 2
-    if fight_dealt(rows, meta, mid, mana, mp5, drink, root, k, every) >= hp then hi = mid else lo = mid end
+    if fight_dealt(rows, meta, mid, mana, mp5, root, k, skip, opener) >= hp then hi = mid else lo = mid end
   end
   local t = hi
-  local _, casts, free = fight_dealt(rows, meta, t, mana, mp5, drink, root, k, every)
+  local _, casts, free = fight_dealt(rows, meta, t, mana, mp5, root, k, skip, opener)
   for i, m in ipairs(meta) do
     local row, dps, mps = rows[i], nil, nil
     if casts[i] then dps, mps = casts[i] * m.each * clip(m, casts[i], t) / t, casts[i] * m.cost / t
@@ -339,6 +339,49 @@ function GT.Timeline(rows, meta, hp, mana, mp5, drink, root, k, every)
     if dps then row.dps, row.mps, row.threat = dps, mps, dps * m.tmult end
   end
   return t
+end
+
+-- The seconds away of the shortest kill cycle (`cycle(br)`), its rates left in `rows`: over every
+-- choice of the spells cast, so a better wand (#604) or more spell damage (#898) never makes it longer; a caster spec without
+-- a wand keeps its cast-time spell in every choice, and may spend no more than the level's bare mana. br: the fixed fields.
+function GT.Shortest(sh, rows, meta, hp, root, k, caster, br, cycle)
+  local keep, spells, wand, swung, held, best, awayS = {}, {}, false, false, false, nil, 0
+  for _, m in ipairs(meta) do if m.role == "white" then wand, swung = wand or m.base > 0, swung or m.swung end end
+  for i, m in ipairs(meta) do
+    if swung and m.nuke then held = true
+    elseif m.role and m.role ~= "white" then spells[#spells + 1] = i end
+  end
+  br.abilities = rows
+  local plans = wand and 2 ^ #spells or 1
+  for n = 0, (held and 2 or 1) * plans - 1 do -- the bits of n: the spells left out, the last one lowest; then with the bare mana
+    local skip = {}
+    for j, i in ipairs(spells) do skip[i] = floor(n / 2 ^ (#spells - j)) % 2 == 1 end
+    local all = n < plans
+    local t, away = GT.Timeline(rows, meta, hp, all and sh.mana or min(sh.mana_bare, sh.mana), all and sh.mp5 or 0, root, k, skip), 0
+    if not t then break end
+    if caster then away = min(t, GT.Away(meta, t > GT.Away(meta, 0) and root or 0)) end
+    br.dps, br.hps, br.mps, br.away_s = 0, 0, 0, away
+    for _, r in ipairs(rows) do br.dps, br.hps, br.mps = br.dps + r.dps, br.hps + r.hps, br.mps + r.mps end
+    local secs = cycle(br)
+    if not best or secs <= best then
+      best, awayS = secs, away
+      for i, r in ipairs(rows) do keep[i] = { r.dps, r.mps, r.threat } end
+    end
+  end
+  for i, r in ipairs(best and rows or {}) do r.dps, r.mps, r.threat = keep[i][1], keep[i][2], keep[i][3] end
+  return awayS
+end
+
+-- #898: Life Tap, mana a point of health and health a cast at the rank of the level; 0, 0 without it.
+function GT.LifeTap(abilities, level)
+  for _, a in ipairs(abilities) do
+    local best
+    if a.kind == "mana_from_health" then
+      for _, r in ipairs(a.tap_ranks or {}) do if level >= r[1] then best = r end end
+    end
+    if best then return tonumber(a.ratio) or 1, best[2] + (tonumber(a.per_level) or 0) * (level - best[1]) end
+  end
+  return 0, 0
 end
 
 -- The share of a fight the pet holds the mob (#569): a voidwalker or a hunter's pet from its `holds` level.

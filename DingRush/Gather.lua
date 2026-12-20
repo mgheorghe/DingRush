@@ -317,8 +317,8 @@ function G.Compute(g, rank, maxRank, map, x, y, now, opts)
   local w, h = size(map)
   if not (w and h and L and L.Band and V) then res.nodata = true return res end
   if not s then
-    -- GatherInfo's rule (Live's): no node map only without the dump's table; else this map has no spot
-    if type(_G[g.data]) == "table" then res.none = true else res.nodata = true end
+    -- GatherInfo's rule (Live's): no node map only without node data for it; else this map has no spot
+    if L.HasNodeMap(g, map) then res.none = true else res.nodata = true end
     return res
   end
   res.total = s.n
@@ -608,7 +608,7 @@ function G.Lines(res)
   if type(res) ~= "table" or res.none then return {} end
   local out = {}
   if res.nodata then
-    out[1] = "No node map for this zone (GatherMate2 with its data shows where the nodes are)."
+    out[1] = Live().NoNodeMap()
     return out
   end
   out[#out + 1] = format("Where on this map (%d spots that give skill at %d, of %d):", res.useful, res.rank, res.total)

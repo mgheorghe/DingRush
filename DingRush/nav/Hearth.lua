@@ -507,26 +507,34 @@ do
 
   -- A logged session's end (epoch): start + the newest record's time ("kind,t,..." strings, in order).
   function LO.sessionEnd(s)
-    local recs = type(s.recs) == "table" and s.recs or {}
-    local r = recs[#recs]
+    local r = DR.Recs.Last(s)
     local t = type(r) == "string" and tonumber(r:match("^[^,]*,([%d%.]+)"))
       or (type(r) == "table" and tonumber(r[2])) or 0
     return s.start + t
   end
 
-  -- Play sessions from DingRushLog.sessions: { {start, stop}, ... }, the current one last.
+  -- Play sessions from DingRushLog.sessions and the freed ones' summaries (#1026): { {start, stop}, ... }, by start.
   function Nav:PlaySessions()
-    local list = DingRushLog and DingRushLog.sessions
-    local out = {}
+    local log = DingRushLog
+    local spans = {}
+    local sent = type(log) == "table" and type(log.sent) == "table" and type(log.sent.list) == "table" and log.sent.list
+    for _, e in ipairs(sent or {}) do
+      if type(e) == "table" and tonumber(e.start) and tonumber(e.stop) then spans[#spans + 1] = { e.start, e.stop } end
+    end
+    local list = type(log) == "table" and log.sessions
     for _, s in ipairs(type(list) == "table" and list or {}) do
       if type(s) == "table" and tonumber(s.start) then
-        local stop = s == DR.session and time() or LO.sessionEnd(s)
-        local cur = out[#out]
-        if cur and s.start - cur[2] < LO.JOIN then
-          cur[2] = max(cur[2], stop)
-        else
-          out[#out + 1] = { s.start, stop }
-        end
+        spans[#spans + 1] = { s.start, s == DR.session and time() or LO.sessionEnd(s) }
+      end
+    end
+    table.sort(spans, function(a, b) return a[1] < b[1] end)
+    local out = {}
+    for _, sp in ipairs(spans) do
+      local cur = out[#out]
+      if cur and sp[1] - cur[2] < LO.JOIN then
+        cur[2] = max(cur[2], sp[2])
+      else
+        out[#out + 1] = { sp[1], sp[2] }
       end
     end
     return out

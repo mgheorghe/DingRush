@@ -128,10 +128,22 @@ function UI.GearTileShown()
   return t ~= nil and t.IsShown ~= nil and t:IsShown() and not settings().dungeonCardFolded
 end
 
+-- #1009: the gear goals' first build (6 to 10 client-ms a rebuild, far more with the GearQuest index cold) in Craft.JOBS,
+-- not inside the tip row: no gear tips until it is done (Gear.lastGoals moves the window's signature)
+local function gearTips()
+  local G = DR.Gear
+  if not G then return nil end
+  local J = DR.Craft and DR.Craft.JOBS
+  if not (G.cache or G.lastGoals) and J and J.On() and not J.Inside() and G.GoalsJob then
+    if not J.byKey["gear goals"] then J.Add("gear goals", G.GoalsJob, { G, n = 1 }) end
+    return nil
+  end
+  return G:Tips()
+end
 -- Live hints and route tips, rotating every TIP_ROTATE s: text, colour, isAnswer. how: a quest tip that couldn't have
 -- the next row.
 local function tipText(Nav, urgent, liveRest, hearth, extra, how)
-  UI.offerKey, UI.offerKind = nil, nil
+  UI.offerKey, UI.offerKind, UI.tipRotates = nil, nil, false
   local O = DR.Only
   if O and O.Active() then -- #839: /dr only: no offer, advice or rotation; how to do the step, else the list
     if Nav.answer then return "Claude: " .. tostring(Nav.answer.a or "") .. "  (click to hide)", "80ff80", true end
@@ -254,7 +266,7 @@ local function tipText(Nav, urgent, liveRest, hearth, extra, how)
   if extra and extra ~= "" then pool[#pool + 1] = { extra, "9a9a9a" } end -- the Next row an errand took
   for _, a in ipairs(decisions) do pool[#pool + 1] = { a, "ffb060" } end
   for _, a in ipairs(UI.ProfTips(Nav)) do pool[#pool + 1] = { a, "ffa040" } end
-  local okG, gt = pcall(function() return DR.Gear and DR.Gear:Tips() end) -- #44: gear goal, variant, crates
+  local okG, gt = pcall(gearTips) -- #44: gear goal, variant, crates
   for _, a in ipairs(okG and type(gt) == "table" and gt or {}) do pool[#pool + 1] = { a, "ff9020" } end
   for _, a in ipairs(Nav.adjust or {}) do pool[#pool + 1] = { a, "ffa040" } end
   for _, l in ipairs(liveRest or {}) do pool[#pool + 1] = { l, "d8d0a0" } end
@@ -274,6 +286,7 @@ local function tipText(Nav, urgent, liveRest, hearth, extra, how)
   if okA and al then pool[#pool + 1] = { al .. " - click", "80c0ff", "alt" } end
   if #pool == 0 then return "", "9a9a9a" end
   local pick = pool[floor(GetTime() / TIP_ROTATE) % #pool + 1]
+  UI.tipRotates = #pool > 1 -- (#1009: the line moves with the clock)
   if pick[3] == "xpfood" then UI.foodTip = pick[4] end
   if pick[3] == "dungeon" then UI.dungeonTip = pick[4] end
   return pick[1], pick[2], pick[3]

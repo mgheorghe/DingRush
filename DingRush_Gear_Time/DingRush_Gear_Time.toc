@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: DingRush Gear Time
+## Notes: The minutes to get an item (dungeon runs, quest lines, reputation), as the website counts them. Loaded on demand.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
+
+TimeData.lua

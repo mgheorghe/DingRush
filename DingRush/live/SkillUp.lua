@@ -86,7 +86,7 @@ do
     local x, y = px / 100, py / 100
     return cached(prof.key, rank, maxRank, map, x, y, now or GetTime(), function()
       local c = self:Nodes(prof, map)
-      if c.n == 0 and type(_G[prof.data]) ~= "table" then return nil end -- no node data: can't tell
+      if c.n == 0 and not Live.HasNodeMap(prof, map) then return nil end -- no node data: can't tell
       local reqs, gm, by, info = REQ[prof.gm], GM(), {}, { prof = prof.key, verb = prof.verb, types = {}, rank = rank }
       for i = 1, c.n do
         local id = c.id[i]

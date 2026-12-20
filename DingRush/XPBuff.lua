@@ -41,6 +41,20 @@ XB.slots = {}     -- itemID -> {bag, slot}
 XB.dismissed = {} -- itemID -> GetTime() until which no nudge
 XB.aurasOk = false
 
+-- A food's buff is always "Well Fed". Older versions tied whatever aura came up after a meal to the food (Righteous Fury,
+-- Find Minerals), and learned recipes as food; the saved link credited that aura with the food's bonus ever after.
+local healed
+local function heal(s)
+  healed = s
+  for id, rec in pairs(s) do
+    if type(rec) ~= "table" or XB.IsRecipe(nil, rec.name) then s[id] = nil
+    elseif rec.kind == "food" and rec.aura ~= nil and rec.aura ~= "Well Fed" then
+      rec.spell, rec.aura, rec.left = nil, nil, nil
+      if type(rec.src) == "table" and rec.src.dur == "aura" then rec.dur, rec.src.dur = nil, nil end
+    end
+  end
+end
+
 -- DingRushLog.live.xpBuffs[itemID] = {name, item, kind, spell, aura, pct (at full stacks), scope ("kills" | "all"),
 -- dur, stacks, setup, cd, count (in the bags), left (seconds still up at logout), raw (#78), seen,
 -- src = {field = "tooltip" | "aura" | "known" | "seen"}}.
@@ -49,6 +63,7 @@ local function store()
   local l = DingRushLog.live
   if type(l) ~= "table" then l = {}; DingRushLog.live = l end
   l.xpBuffs = type(l.xpBuffs) == "table" and l.xpBuffs or {}
+  if healed ~= l.xpBuffs then heal(l.xpBuffs) end
   return l.xpBuffs
 end
 XB.Store = store
@@ -175,6 +190,25 @@ function XB:Learn(id, name, parsed, src)
 end
 
 -- Bags
+-- #1021: the raw lists' size (a list changed in place moves it), the same food -> list tables, a kept raw count
+local function listsLen(t) local n = 0; for _, l in pairs(t) do n = n + 1 + #l end return n end
+local function sameLists(a, b, bLen)
+  if type(b) ~= "table" or listsLen(a) ~= bLen then return false end
+  for k, v in pairs(a) do if b[k] ~= v then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+local function sameRaw(r, list, rawN)
+  if type(r) ~= "table" then return false end
+  for _, ri in ipairs(list) do if r[ri] ~= (rawN[ri] or 0) then return false end end
+  for k in pairs(r) do
+    local inList = false
+    for _, ri in ipairs(list) do if ri == k then inList = true break end end
+    if not inList then return false end
+  end
+  return true
+end
+
 function XB:ScanBags()
   if inCombat() then return end
   local info = C_Container and C_Container.GetContainerItemInfo
@@ -183,12 +217,16 @@ function XB:ScanBags()
   local spellOf = (C_Item and C_Item.GetItemSpell) or GetItemSpell
   local counts, slots = {}, {}
   local rawOf, rawN = XB.RawLists(), {}   -- #78: what each XP food is cooked from
-  local rawSet = {}
-  for _, list in pairs(rawOf) do for _, r in ipairs(list) do rawSet[r] = true end end
-  for bag = 0, 4 do
-    for slot = 1, (nslots(bag) or 0) do
-      local ok, it = pcall(info, bag, slot)
-      local id = ok and type(it) == "table" and P(it.itemID) or nil
+  local rawSet = sameLists(rawOf, self.rawOf, self.rawLen) and self.rawSet or nil -- #1021: kept while the lists are
+  if not rawSet then
+    rawSet = {}
+    for _, list in pairs(rawOf) do for _, r in ipairs(list) do rawSet[r] = true end end
+  end
+  self.rawOf, self.rawLen = rawOf, listsLen(rawOf)
+  for _, e in ipairs(DR.Bags(4)) do -- #1021: the shared bags snapshot (a slot read makes a table)
+    local bag, slot, it = e.bag, e.slot, e.info
+    do
+      local id = type(it) == "table" and P(it.itemID) or nil
       if id and rawSet[id] then rawN[id] = (rawN[id] or 0) + (P(it.stackCount) or 1) end
       if id then
         local c = self.cache[id]
@@ -221,7 +259,7 @@ function XB:ScanBags()
   for id, rec in pairs(s or {}) do
     rec.count = counts[id] or 0
     local list = rawOf[id]
-    if list then -- #78: the raw this food is cooked from, as counted now (the planner's "cook from the bags")
+    if list and not sameRaw(rec.raw, list, rawN) then -- #78: the raw this food is cooked from, as counted now
       local r = {}
       for _, ri in ipairs(list) do r[ri] = rawN[ri] or 0 end
       rec.raw = r

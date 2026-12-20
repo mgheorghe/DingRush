@@ -166,9 +166,40 @@ R("ProfModeZone", DR.ProfModeZone.K, {
   MAPS_PER_TICK = "maps|other maps scanned a tick|",
   PRICED = "maps|the best other maps by rate whose trip is priced|",
 })
--- #824: the gear page's Raids priority (the rest of GearMath is in TunablesReg2.lua and TunablesRegB.lua).
+-- #824: the Raids gear priority; #893: an absorb's Stamina (the rest of GearMath: TunablesReg2.lua, TunablesRegB.lua).
 R("GearMath", DR.GearMath.K, {
   RAID_FROM = "level|the Raids gear priority scores raid targets (USE_RAID) from this level (#824)|",
+  ABSORB_STA_S = "s|seconds alive an absorb a second is worth in the stat-table score: x it / HEALTH_PER_STA = Stamina (#893)|ESTIMATE",
+})
+-- #947: the PvP gear model (gear/K.lua K_PVP, docs/gear/pvp.md); a type's own value wins over GearPvP.
+R("GearPvP", DR.GearMath.K_PVP, {
+  PVP_KILL_SHARE = "x|burst against staying alive in the pvp goals: the power of the burst|ESTIMATE",
+  PVP_BURST_S = "s|the kill window|ESTIMATE",
+  PVP_FIGHT_S = "s|how long the mana must last|ESTIMATE",
+  PVP_FOCUS_S = "s|the focus on you deals a typical player's health in this long, before any defense|ESTIMATE",
+  PVP_PHYS_SHARE = "x|the physical part of the focus; the rest is spells|ESTIMATE",
+  PVP_ENEMY_CRIT = "%|an enemy player's crit chance|ESTIMATE",
+  PVP_SPELL_MISS = "%|the focus's spells that miss you|classic",
+  PVP_CLOTH = "x|cloth targets, a share beside leather, mail and plate|ESTIMATE",
+  PVP_LEATHER = "x|leather targets, a share|ESTIMATE",
+  PVP_MAIL = "x|mail targets, a share|ESTIMATE",
+  PVP_PLATE = "x|plate targets, a share|ESTIMATE",
+  PVP_FC_KILL_SHARE = "x|PVP_KILL_SHARE of a flag carrier (a tank spec in a battleground)|ESTIMATE",
+  PVP_HEAL_OTHERS = "switch|a healing spec's burst is healing (1) or its own damage (0)|",
+  PVP_SELF_HEAL = "x|a healing spec's time on itself when alone|ESTIMATE",
+})
+R("GearPvPDuel", DR.GearMath.PVP_TYPES.duel, {
+  PVP_BURST_S = "s|the kill window in a duel|ESTIMATE",
+  PVP_FOCUS_S = "s|the focus on you in a duel: one enemy|ESTIMATE",
+  PVP_HEAL_OTHERS = "switch|in a duel a healing spec has nobody else to heal|",
+})
+R("GearPvPWorld", DR.GearMath.PVP_TYPES.world, {
+  PVP_KILL_SHARE = "x|burst against staying alive in world PvP: not dying is already a win|ESTIMATE",
+  PVP_BURST_S = "s|the kill window in world PvP|ESTIMATE",
+  PVP_FIGHT_S = "s|how long the mana must last in world PvP: you start without a full bar|ESTIMATE",
+  PVP_FOCUS_S = "s|the focus on you in world PvP: one or a few enemies|ESTIMATE",
+  PVP_LEATHER = "x|leather targets in world PvP: rogues and druids out of stealth|ESTIMATE",
+  PVP_HEAL_OTHERS = "switch|in world PvP a healing spec has nobody else to heal|",
 })
 -- #839: /dr only (nav/Only.lua, nav/OnlyOrder.lua): the list's size and the order of its steps.
 R("Only", DR.Only.K, {
@@ -178,4 +209,50 @@ R("Only", DR.Only.K, {
   NOPOS_SEC = "s|a leg to or from a step the data places nowhere|ESTIMATE",
   RUN_YDS = "yd/s|a leg on one map the travel net can't price is walked at this|ESTIMATE",
   SAME_YD = "yd|hand-ins this close (or at one NPC) are one stop, done together|",
+})
+-- #857: plan codes (nav/PlanCode.lua): the steps one install holds, the router-ordered part, the paste's size.
+R("PlanCode", DR.PlanCode.K, {
+  WINDOW = "steps|route steps one install of a plan code holds; the next part goes in when the route runs out|",
+  ROUTER_MAX = "steps|route steps of a window the router orders at most (every code but order given), the rest kept in order|",
+  MAX_CHARS = "characters|a pasted plan code longer than this is refused before it is unpacked|",
+  HINT_SEC = "s|#911: a code's fly or hearth step that adds more than this to the router's own way from where you are is passed|ESTIMATE",
+  HEARTH_SEC = "s|#911: the Hearthstone's cast, when a code's hearth step is priced against the router's way|ESTIMATE",
+})
+
+-- #1036: our own auction scan as a price source (prof/Recipes.lua); more of Craft.K, merged with RegB.
+R("Craft", DR.Craft.K, {
+  SCAN_MAX_AGE = "s|our own auction scan's price counts for this long (7 days)|ESTIMATE",
+  DE_RARE_PCT = "%|a disenchanting material without a price counts as nothing under this chance: only the 0.5% crystal of a high blue is|ESTIMATE",
+})
+
+-- #1027: a set of a Model constant empties the kill memo (ModelGold.lua); Register keeps the docs given in RegB.
+R("Model", DR.Model.K, {
+  PATH = "x|a straight line times this is the walk: RouterDefaults.pathFactor, PlanSearch.path and Death.PATH start from it|",
+  TALK_SEC = "s|a pick-up's talk: Live.TALK_SEC starts from it|",
+  HANDIN_SEC = "s|a turn-in's talk: Live.HANDIN_SEC starts from it|",
+}, DR.Model.Forget)
+
+-- text/UploadNote.lua (#1026): the "please upload" notice when recorded play does not reach the website.
+R("UploadNote", DR.UploadNote.K, {
+  RATE = "records/h|records an hour of play at most (the largest real save), so the hours never overstate|",
+  FIRST_HOURS = "h|unsent play before any notice|",
+  STALE_DAYS = "days|this character's last upload this old, with FIRST_HOURS unsent: a stopped upload|",
+  REPEAT = "s|between two chat lines of one reason for a character|",
+  DELAY = "s|after login before the chat line|",
+  AFTER_FIGHT = "s|after a fight before a held line|",
+})
+
+-- core/Recs.lua (#1026): closed sessions packed into a few text blocks (Lua 5.1's constants limit a chunk).
+R("Recs", DR.Recs.K, {
+  BLOCK = "bytes|a packed block at most (one string in the saved file)|",
+  PACK_SLICE = "records|records packed a frame after login|",
+  PLAY_BYTES = "bytes|the play records kept in the saved file (sessions + upload field); past it the oldest go|",
+  KEEP = "sessions|the newest sessions the budget never drops|",
+  ARRAY_MAX = "records|closed records in arrays past this drop oldest first (packing failed; Lua 5.1 constants)|",
+})
+
+-- ui/Bags.lua (#1021): the open bags' repaint after a bag change
+R("UIBags", DR.UI.BagsK, {
+  SLICE_MS = "ms|the repaint paints item buttons for this long a frame (debugprofilestop's clock)|",
+  WAIT_MAX = "tries|the repaint waits for the gear scan's job at most this many 0.1 s tries, then paints with what it has|",
 })

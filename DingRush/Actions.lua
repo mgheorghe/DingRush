@@ -322,6 +322,7 @@ end
 
 -- The quest item of quest q to use, in your bags: its sourceItemId, else one of its requiredSourceItems, with a Use
 -- spell or named by the quest's text ("Use the Tallstrider Call", #740). -> item id or nil
+local doneObjItems = {}
 function Actions.UseItem(q)
   local QDB = DR.Data.Quests()
   if not (QDB and QDB.Get) then return nil end
@@ -332,11 +333,20 @@ function Actions.UseItem(q)
   local open = DR.Live and DR.Live.logOpen and DR.Live.logOpen[q]
   local QL = C_QuestLog
   if open and #open > 0 and QL and QL.GetQuestObjectives then
-    local ok, objs = pcall(QL.GetQuestObjectives, q)
-    for _, o in ipairs(ok and type(objs) == "table" and objs or {}) do
-      local id = o.type == "item" and (o.finished or (tonumber(o.numFulfilled) or 0) >= (tonumber(o.numRequired) or 1))
-        and tonumber(o.objectID)
-      if id and itemCount(id) > 0 and hasSpell(id) then return id end
+    local c = doneObjItems[q]
+    local gq = (DR.Gen or {}).quest
+    if not (c and gq and c.quest == gq and c.n == #open) then -- one objectives read per scan, not per tick (#179)
+      c = { quest = gq, n = #open }
+      doneObjItems[q] = c
+      local ok, objs = pcall(QL.GetQuestObjectives, q)
+      for _, o in ipairs(ok and type(objs) == "table" and objs or {}) do
+        local id = o.type == "item" and (o.finished or (tonumber(o.numFulfilled) or 0) >= (tonumber(o.numRequired) or 1))
+          and tonumber(o.objectID)
+        if id then c[#c + 1] = id end
+      end
+    end
+    for _, id in ipairs(c) do
+      if itemCount(id) > 0 and hasSpell(id) then return id end
     end
   end
   return nil
@@ -465,6 +475,7 @@ local function useQuests()
 end
 
 Actions.UseQuests = useQuests -- -> how many log quests have a use item in your bags
+function Actions.UseQuestAt(i) return withUse[i] end -- #883: quest i of UseQuests' list
 
 -- The quest of a COMPLETE step (its actions are built with the step), else nil.
 function Actions.NowQuest(step)

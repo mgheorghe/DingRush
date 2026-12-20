@@ -8,6 +8,8 @@ local max, min, sqrt = math.max, math.min, math.sqrt
 local function on(v)
   return not (v == nil or v == false or v == 0 or v == "")
 end
+local flat, rank_of, casts_spell, by_level = G.flat, G.rank_of, G.casts_spell, G.by_level -- gear/Rotation.lua
+local replaced, apply_edits, rotation = G.replaced, G.apply_edits, G.rotation
 
 local function clamp_level(level)
   return max(1, min(63, math.floor(tonumber(level) or 1)))
@@ -24,7 +26,13 @@ local function mob_dps(level, k)
   return swing / mobs.swing_s * k.MOB_DPS_SCALE
 end
 
+-- TARGET_PLAYER is set only in a PvP run's k (gear/CastPvP.lua), so a PvE run has none of the G.Pvp hooks below.
+local function versus_player(k)
+  return (k.TARGET_PLAYER or 0) >= 0.5
+end
+
 local function mob_armor(level, k)
+  if versus_player(k) then return k.TARGET_ARMOR end
   local armor = G.mobs.armor
   local i = max(1, min(math.floor(tonumber(level) or 1), #armor))
   return (armor[i] or 0) * k.MOB_ARMOR_SCALE
@@ -37,8 +45,8 @@ local function armor_reduction(armor, attacker, k)
   return min(armor / den, k.ARMOR_CAP or 0.75)
 end
 
--- The player's swing, the same formulas as tools/combat.py and tools/geartable.py (#393). A mob's block
--- keeps about half the swing; that 0.5 is geartable's _BLOCK_KEPT.
+-- The player's swing, the same formulas as tools/combat.py (#393). A mob's block
+-- keeps about half the swing.
 local BLOCK_KEPT = 0.5
 
 local function player_table(level, target, crit, hit, skill, behind)
@@ -79,7 +87,7 @@ local function melee_row(level, target, crit, hit, skill, extra, behind, white)
 end
 
 local function melee_factor(level, target, crit, hit, skill, extra, white, k)
-  local t, missV, glance = melee_row(level, target, crit, hit, skill, extra or 0, false, white ~= false)
+  local t, missV, glance = melee_row(level, target, crit, hit, skill, extra or 0, false, white ~= false and not versus_player(k))
   local room = max(0, 100 - missV - t.dodge - t.parry - glance - t.block)
   local c = min(t.crit, room)
   local bonus = (k and k.CRIT_BONUS) or 1
@@ -167,10 +175,6 @@ local function hand(sh, weapon, target, k, offhand)
   return hit * factor / speed, landF / speed, speed
 end
 
-local function flat(ab, sh)
-  return (tonumber(ab.flat) or 0) + (tonumber(ab.flat_per_level) or 0) * sh.level
-end
-
 -- Attack power an imbue adds (#709): ap_ranks {learned, at learning, at 60} grows with the level.
 local function rank_ap(ab, level)
   local got = 0
@@ -186,121 +190,19 @@ local function cost(ab, sh)
   return (tonumber(ab.cost) or 0) + (tonumber(ab.cost_per_level) or 0) * sh.level
 end
 
--- The client's rank of this level (#379): flat and the coefficient replace flat_per_level when present.
-local function rank_of(doc, ab, level)
-  local bag = doc and doc.abilities
-  if not bag then return nil end
-  local ranks = bag[ab.rank_of or ab.name]
-  if not ranks then return nil end
-  local best
-  for _, r in ipairs(ranks) do
-    local learned = tonumber(r.level) or 0
-    if learned <= level then
-      if not best or learned > (tonumber(best.level) or 0)
-          or (learned == (tonumber(best.level) or 0) and (tonumber(r.rank) or 0) > (tonumber(best.rank) or 0)) then
-        best = r
-      end
-    end
-  end
-  return best
-end
-
-local function pick_effect(rank, kind)
-  local effects = rank and rank.effects
-  if not effects then return nil end
-  if kind == "per_swing" then
-    for _, e in ipairs(effects) do if e.part == "per_swing" then return e end end
-  elseif kind == "spell" then
-    for _, e in ipairs(effects) do if e.kind == "damage" then return e end end
-  elseif kind == "on_block" then
-    for _, e in ipairs(effects) do if e.kind == "proc_damage" then return e end end
-  elseif kind == "heal" then
-    for _, e in ipairs(effects) do if e.kind == "heal" then return e end end
-  end
-  return nil
-end
-
-local function scaled_flat(e, rank, level)
-  local lo, hi = tonumber(e.min) or 0, tonumber(e.max) or 0
-  local per = tonumber(e.per_level) or 0
-  if per ~= 0 then
-    local base = tonumber(rank.level) or 0
-    local cap = tonumber(rank.client_max_level) or tonumber(rank.max_level) or level
-    local span = max(0, min(level, cap) - base)
-    lo, hi = lo + per * span, hi + per * span
-  end
-  return (lo + hi) / 2
-end
-
--- The lowest rank's damage at its own level: the floor of a flat_per_level guess (#564).
-local function first_flat(doc, ab)
-  local ranks = doc and doc.abilities and doc.abilities[ab.rank_of or ab.name]
-  for _, r in ipairs(ranks or {}) do
-    local e = pick_effect(r, ab.kind)
-    if e then return scaled_flat(e, r, tonumber(r.level) or 0) end
-  end
-  return nil
-end
-
-local function with_rank(char, sh, ab)
-  local doc = M.Ensure(char.class)
-  local rank = rank_of(doc, ab, sh.level)
-  local e = pick_effect(rank, ab.kind)
-  local out = {}
-  for k, v in pairs(ab) do out[k] = v end
-  if not e then
-    local low = ab.flat_per_level and first_flat(doc, ab)
-    if not low or flat(ab, sh) >= low then return ab end
-    out.flat_per_level, out.flat = nil, low
-    return out
-  end
-  out.flat_per_level = nil
-  local n = e.kind == "damage" and tonumber(e.ticks) or 1 -- a channel: one hit a tick (#596)
-  out.flat = scaled_flat(e, rank, sh.level) * n
-  local sp = (tonumber(e.sp_coef) or 0) * n
-  if ab.kind == "heal" then
-    if sp ~= 0 then out.healing_coeff = sp end
-  elseif sp ~= 0 then
-    out.sp_coeff = sp
-  end
-  out.src, out.rank_flat = rank.classic and "classic" or "game", true
-  local cd = tonumber(rank.client_cooldown_s) or tonumber(rank.cooldown_s) or (n > 1 and n * (tonumber(e.every_s) or 1))
-  if cd and (ab.kind == "spell" or ab.kind == "on_block") then out.cooldown = cd end
-  return out
-end
-
--- A `dot` row (#441): its ticks from the rank, else the row's flat over `dot` seconds, spell power duration / 15 at most 1.
-local function with_dot(char, sh, ab, k)
-  if not ab.dot or ab.kind ~= "spell" then return ab end
-  local out, direct = {}, false
-  for key, v in pairs(ab) do out[key] = v end
-  local rank = rank_of(M.Ensure(char.class), ab, sh.level)
-  local e
-  for _, x in ipairs((rank and rank.effects) or {}) do
-    if x.kind == "periodic_damage" and on(x.ticks) and not e then e = x end
-    if x.kind == "damage" then direct = true end
-  end
-  if e then
-    local ticks = tonumber(e.ticks)
-    out.dot_flat, out.dot_sp = scaled_flat(e, rank, sh.level) * ticks, (tonumber(e.sp_coef) or 0) * ticks
-    out.dot_s = tonumber(e.duration_s) or tonumber(ab.dot)
-  else
-    local dur = tonumber(ab.dot)
-    out.dot_flat, out.dot_s, direct = flat(ab, sh), dur, false
-    out.dot_sp = ab.sp_coeff ~= nil and tonumber(ab.sp_coeff) or min(1, dur / k.DOT_SP_SPAN_S)
-  end
-  if not direct or not out.rank_flat then out.flat, out.flat_per_level, out.sp_coeff = 0, 0, 0 end
-  return out
-end
-
 local function physical(school)
   return (school or "physical") == "physical"
+end
+
+-- general spell power, the ability's own school's spell damage (#898 B1) and an item's for this ability (#961)
+local function spellPower(sh, ab)
+  return (sh.sp or 0) + ((sh.sp_school or {})[ab.school or "physical"] or 0) + (ab.sp_add or 0)
 end
 
 local function dealt(amount, ab, target, sh, k)
   if not amount or amount == 0 then return 0 end
   if ab.armor == "ignore" or not physical(ab.school) then return amount end
-  local armor = mob_armor(target, k) * max(0, 1 - (sh.armor_ignore or 0))
+  local armor = max(0, mob_armor(target, k) - (sh.target_armor or 0)) * max(0, 1 - (sh.armor_ignore or 0))
   return amount * (1 - armor_reduction(armor, sh.level, k))
 end
 
@@ -340,7 +242,7 @@ local function per_swing(sh, weapons, ab, target, k)
       local skip = (off and hands ~= "off" and hands ~= "both") or (not off and hands == "off")
       if not skip then
         local _, landed = hand(sh, weapon, target, k, off)
-        local amount = flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * sh.sp
+        local amount = flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * spellPower(sh, ab)
           + rank_ap(ab, sh.level) / k.AP_PER_DPS * tonumber(weapon.speed) -- Rockbiter (#709)
         if ab.per_speed then amount = amount * tonumber(weapon.speed) / k.SEAL_REF_SPEED_S end -- a seal's hit (#558)
         local crit = (ab.crit == nil or ab.crit) and sh.melee_crit or 0
@@ -363,7 +265,7 @@ local function weapon_proc(sh, weapons, ab, target, k)
   if ab.swings then -- Windfury: extra white swings roll the attack table, crit and glance included (#709)
     return tonumber(ab.swings) * hit * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, true, k) * per
   end
-  local amount = (tonumber(ab.weapon_coeff) or 0) * hit + flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * sh.sp
+  local amount = (tonumber(ab.weapon_coeff) or 0) * hit + flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * spellPower(sh, ab)
   local crit = ab.crit and sh.melee_crit or 0
   return expect(amount, 1, crit, k) * per
 end
@@ -394,16 +296,18 @@ local function cast(sh, weapons, ab, target, k, purpose)
   elseif ab.kind == "strike" then
     local ranged = ab.hands == "ranged"
     local ap = ranged and sh.rap or sh.ap
-    local hit = swing(ranged and weapons.ranged or weapons.main, ap, k, false)
+    local weapon = weapons.main
+    if ranged then weapon = weapons.ranged end -- no bow, no shot: never the melee weapon
+    local hit = swing(weapon, ap, k, false)
     amount = (tonumber(ab.weapon_coeff) or 0) * hit + (tonumber(ab.ap_coeff) or 0) * ap
-      + (tonumber(ab.sp_coeff) or 0) * sh.sp + flat(ab, sh)
+      + (tonumber(ab.sp_coeff) or 0) * spellPower(sh, ab) + flat(ab, sh)
     spellish = spellish and not on(ab.weapon_coeff)
   else
-    amount = flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * sh.sp
+    amount = flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * spellPower(sh, ab)
   end
   local mana = per * cost(ab, sh)
   local which = table_of(ab, spellish)
-  local dot = (tonumber(ab.dot_flat) or 0) + (tonumber(ab.dot_sp) or 0) * sh.sp
+  local dot = (tonumber(ab.dot_flat) or 0) + (tonumber(ab.dot_sp) or 0) * spellPower(sh, ab)
   if which == "spell" then
     local land = spell_land(sh.level, target, sh.spell_hit) -- a DoT's ticks do not crit in Classic
     return (expect(amount, land, sh.spell_crit, k, "SPELL_CRIT_BONUS") + dot * land) * per, mana
@@ -418,13 +322,14 @@ local function cast(sh, weapons, ab, target, k, purpose)
     return expect(amount, 1, crit, k, spellish and "SPELL_CRIT_BONUS" or "CRIT_BONUS") * per, mana
   end
   local skill = weapon_skill(sh, weapons.main)
-  return amount * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, false, k) * per, mana
+  local crit = ab.crit == false and 0 or sh.melee_crit -- a bleed's ticks do not crit (#898)
+  return amount * melee_factor(sh.level, target, crit, sh.hit, skill, 0, false, k) * per, mana
 end
 
 local function heal(sh, ab, purpose, k)
   local per = uses(ab, purpose) / 60
   if per <= 0 then return 0, 0 end
-  local amount = flat(ab, sh) + (tonumber(ab.healing_coeff) or 0) * sh.healing
+  local amount = flat(ab, sh) + (tonumber(ab.healing_coeff) or 0) * (sh.healing + (ab.sp_add or 0))
   amount = amount + (tonumber(ab.sp_coeff) or 0) * sh.sp
   return expect(amount, 1, sh.spell_crit, k, "SPELL_CRIT_BONUS") * per, per * (tonumber(ab.cost) or 0)
 end
@@ -444,6 +349,7 @@ local function fight_levels(level, k)
 end
 
 local function defense_mob(sh, purpose, k)
+  if versus_player(k) then return G.Pvp.foe(sh, k) end
   local pack, boss = fight_levels(sh.level, k)
   if purpose == "tank" then return one_mob(pack, k, true, k.PACK_SIZE, false) end
   if purpose == "group" then return one_mob(boss, k, false, 1, true) end
@@ -464,7 +370,7 @@ end
 local function incoming(sh, mob, k)
   local taken = mob.dps * mob.count * mob_factor(sh, mob, k) * (1 - armor_reduction(sh.armor, mob.level, k))
   taken = taken * (sh.self_taken or 1) * (sh.stopped or 1) -- stuns and slows on the mob (#693)
-  taken = taken - min(sh.shield_ps or 0, taken * 0.8) -- an item's absorb or heal, never most of the hits
+  taken = taken - min(M.absorbed(sh, mob, k), taken * 0.8) -- an item's absorb or heal, never most of the hits
   return max(taken, 0)
 end
 
@@ -475,7 +381,7 @@ local function on_block(sh, ab, purpose, k)
   local tab = GT and GT.Mob and GT.Mob(sh, mob.level, k) or { block = 0 }
   local block = (tab.block or 0) / 100
   local swings = mob.count / mob.swing
-  local amount = flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * sh.sp
+  local amount = flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * spellPower(sh, ab)
   local per = swings * max(block, 0) -- max_per_s: charges that run out (Holy Shield, #378)
   return expect(amount, 1, sh.spell_crit, k, "SPELL_CRIT_BONUS") * min(per, tonumber(ab.max_per_s) or per)
 end
@@ -502,29 +408,42 @@ local function item_proc(sh, proc, weapon, target, k)
   return avg * per
 end
 
-local function apply_edits(abilities, edits, enabled)
-  local out = {}
-  for _, raw in ipairs(abilities) do
-    if not (raw.enabled == false and not enabled[raw.name]) then
-      local ab = {}
-      for k, v in pairs(raw) do ab[k] = v end
-      for _, e in ipairs(edits) do
-        if e[1] == ab.name then
-          local field, mode, amount = e[2], e[3], e[4]
-          local has = ab[field] ~= nil
-          local cur = tonumber(ab[field]) or 0
-          if mode == "mult" then
-            local base = 1
-            if has then base = cur end
-            ab[field] = base * (1 + amount)
-          elseif mode == "add" then ab[field] = cur + amount end
-        end
-      end
-      if enabled[ab.name] then ab.enabled = true end
-      out[#out + 1] = ab
+-- Blows a second that land on the character, off the tank a share of them (#775).
+local function hits_taken(sh, purpose, k)
+  local mob = defense_mob(sh, purpose, k)
+  local off = (purpose == "heal" or purpose == "group") and not versus_player(k) and k.STRUCK_OFF_TANK or 1
+  return mob.count / mob.swing * M.landed(sh, mob.level, k) * off
+end
+
+-- The damage (and healing) a second of one item's row by id (#962). `own`: the
+-- wearer's damage a second, which the time a channelled or cast use takes costs.
+local function own_row(sh, row, item, target, k, purpose, own)
+  local w = item.weapon or sh.weapons.main
+  local skill = w and weapon_skill(sh, w) or sh.level * 5
+  local scale, taken = M.Effects.Share(row, k, purpose), (row.refl or row.on == "struck") and hits_taken(sh, purpose, k) or 0
+  if row.refl then -- a proc's thorns for its uptime; standing ones always
+    local up = 1
+    if row.on ~= "equip" then
+      local per = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, 1, M.Effects.StruckPerS(versus_player(k) and "pvp" or purpose, k))
+      up = row.on == "use" and M.Effects.UseUp(row, k) or min(1, per * (row.dur or 0))
     end
+    return row.refl * taken * up * scale, 0
   end
-  return out
+  local rate = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, melee_land(sh.level, target, sh.hit, skill), taken) * scale
+  if row.on == "use" and versus_player(k) then rate = rate * k.USE_SITUATIONAL end -- gear_pvp_effects.retime
+  if row.att then
+    if not w then return 0, 0 end
+    return row.att * swing(w, sh.ap, k) * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, true, k) * rate, 0
+  end
+  if row.hl then return 0, row.hl * rate end -- healing done to the party
+  local avg = row.dmg + (row.sp or 0) * spellPower(sh, { school = row.s })
+  if row.b then avg = max(0, avg - own * row.b) end
+  if row.on == "block" then return on_block(sh, { flat = avg }, purpose, k) * scale, 0 end
+  if row.hits and w then
+    local one = swing(w, sh.ap, k) + avg / row.hits
+    return one * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, false, k) * row.hits * rate, 0
+  end
+  return avg * rate, avg * rate * (row.back or 0)
 end
 
 -- One ability as the talents see it (#378): crit, hit and crit damage by school, its own multipliers, refunds.
@@ -575,39 +494,6 @@ local function view(sh, ab, k)
   return shx, kx, out, keep
 end
 
-local COSTED = { spell = true, heal = true, per_swing = true, on_block = true }
-
--- Before the talent edits, so they apply (#441): rows not learned yet are dropped, cast "rank" takes the rank's
--- cast time, cost "rank" its mana; a costed kind takes the client's cost when read.
-local function by_level(doc, abilities, level)
-  local out = {}
-  for _, raw in ipairs(abilities) do
-    if (tonumber(raw.level) or 0) <= level then
-      local ab, rank = {}, rank_of(doc, raw, level)
-      for key, v in pairs(raw) do ab[key] = v end
-      local secs = raw.cast == "rank" and rank and tonumber(rank.cast_s)
-      if secs and secs > 0 then ab.cooldown = secs end
-      if raw.cost == "rank" then
-        ab.cost = rank and (tonumber(rank.client_cost) or tonumber(rank.mana)) or 0
-      elseif rank and rank.client_cost ~= nil and COSTED[raw.kind] then
-        ab.cost = rank.client_cost
-      end
-      out[#out + 1] = ab
-    end
-  end
-  return out
-end
-
--- After the talent edits: `before` X is off once X is on, `needs` X is on only while X is (#441).
-local function replaced(abilities)
-  local names, out = {}, {}
-  for _, a in ipairs(abilities) do names[a.name or ""] = true end
-  for _, a in ipairs(abilities) do
-    if not ((a.before and names[a.before]) or (a.needs and not names[a.needs])) then out[#out + 1] = a end
-  end
-  return out
-end
-
 -- The class's classic spirit regeneration, mana a second while not casting (#432)
 local function spirit_regen(sh, k)
   local row = sh.spirit_regen or {}
@@ -622,21 +508,15 @@ local function food_rate(level, tbl)
   return best[2] / best[3]
 end
 
--- A spell the caster stands and casts; a leveling fight with a cast-time one is a timeline (#441).
-local function casts_spell(ab)
-  return ab.kind == "spell" and ab.hands ~= "ranged"
-end
-
 -- A spell's place in the caster's fight: damage and mana a cast, its cast time, and a DoT's share.
 local function fight_row(m, row, ab, doc, sh, caster, k, cast_dps, rate)
   local per = uses(ab, "leveling") / 60
   local castsIt = caster and casts_spell(ab)
   if per <= 0 or not (on(ab.dot_s) or castsIt) then return end
   m.per, m.each, m.cost = per, row.dps / per, row.mps / per
-  local u = type(ab.uses) == "table" and ab.uses.leveling
+  local u = type(ab.uses) == "table" and ab.uses.leveling or nil -- false is not nil: no uses table is a filler (#898 M1)
   if on(ab.dot_s) then m.role = "dot"
-  elseif ab.cast == "rank" and u == nil then m.role = "filler"
-  else m.role = "cd" end
+  else m.role = ab.cast ~= "rank" and "cd" or u == nil and "filler" or "bolt" end
   if not castsIt then m.c = 0 -- an instant shot beside the auto shot takes none of its time
   else
     local raw
@@ -658,28 +538,27 @@ local function fight_row(m, row, ab, doc, sh, caster, k, cast_dps, rate)
   end
 end
 
-local cycle_s -- the kill cycle's seconds, below
-
 local function breakdown(char, sh, ctx, purpose, target)
   local doc = M.Ensure(char.class)
   local _, spec = G.spec_row(doc, char.spec)
   spec = (ctx and ctx.spec) or spec
   if not spec then error("no spec " .. tostring(char.spec)) end
-  local learned = by_level(doc, spec.abilities or {}, sh.level)
-  local abilities = replaced(apply_edits(learned, sh.edits or {}, sh.enabled or {}))
   local k = G.kn(ctx)
+  local set = rotation(char, sh, doc, spec, k)
+  local abilities = set.all
   local threatMult = (tonumber(spec.threat_mult) or 1) * (sh.threat_mult or 1)
   local rows, meta, bySchool = {}, {}, {}
-  local caster = false
-  if purpose == "leveling" then
-    for _, a in ipairs(abilities) do if casts_spell(a) and a.cast == "rank" then caster = true end end
+  local caster = purpose == "leveling" and set.cast
+  local nukes = false -- a caster spec: a wand, or a cast-time spell that is no stopgap (`before`), as a Feral druid's Wrath is
+  for _, a in ipairs(caster and spec.abilities or {}) do
+    if a.kind == "white" and a.hands == "ranged" or casts_spell(a) and a.cast == "rank" and not a.before then nukes = true end
   end
-  local hold = DR.GearTable.PetHold(abilities, sh.level, k)
-  abilities = DR.GearEnergy.Rotate(doc, DR.GearTable.Alone(abilities, hold, k), sh.level, k)
+  local hold, tap = set.hold, set.tap
   local hitRate = caster and DR.GearTable.MobLand(sh, target, k) / k.MOB_SWING_S * (1 - hold) or 0
   local function add(ab, dps, hps, mps, threat, scale)
     scale = scale or 1
-    dps, hps = (dps or 0) * scale, (hps or 0) * scale
+    dps, hps = (dps or 0) * scale * (sh.done_mult or 1), (hps or 0) * scale
+    if not physical(ab.school) then dps = dps * (sh.spell_done or 1) end
     if threat ~= nil and ab.kind == "heal" then threat = threat * scale end
     local dealtD = dealt(dps, ab, target, sh, k)
     if threat == nil then threat = dealtD * (tonumber(ab.threat_mult) or 1) * threatMult end
@@ -689,8 +568,7 @@ local function breakdown(char, sh, ctx, purpose, target)
     meta[#meta + 1] = { school = school, tmult = (tonumber(ab.threat_mult) or 1) * threatMult }
   end
   local weapons = sh.weapons
-  for _, raw in ipairs(abilities) do
-    local ab = with_dot(char, sh, with_rank(char, sh, raw), k)
+  for _, ab in ipairs(set.dealing) do
     local kind = ab.kind
     if not G.KINDS[kind] then error("ability " .. tostring(ab.name) .. " has kind " .. tostring(kind)) end
     local shx, kx, scale, keep = view(sh, ab, k)
@@ -701,18 +579,22 @@ local function breakdown(char, sh, ctx, purpose, target)
       if caster then
         local base = ab
         if ab.hands == "ranged" and not weapons.ranged then base = { hands = "main", school = "physical" } end
-        meta[#meta].role = "white" -- the weapon's swings before a wand
-        meta[#meta].base = dealt(white(shx, weapons, base, target, kx) * scale, base, target, sh, k)
+        meta[#meta].role, meta[#meta].swung = "white", base ~= ab or ab.hands ~= "ranged" -- the weapon's swings before a wand
+        local mult = scale * (sh.done_mult or 1) * (physical(base.school) and 1 or sh.spell_done or 1)
+        meta[#meta].base = dealt(white(shx, weapons, base, target, kx) * mult, base, target, sh, k)
       end
-    elseif kind == "per_swing" then add(ab, per_swing(shx, weapons, ab, target, kx), 0, recast, nil, scale)
+    elseif kind == "per_swing" then add(ab, per_swing(shx, weapons, ab, target, kx) * share(ab, purpose), 0, recast, nil, scale)
     elseif kind == "weapon_proc" then add(ab, weapon_proc(shx, weapons, ab, target, kx), 0, recast, nil, scale)
     elseif kind == "strike" or kind == "ap" or kind == "spell" then
       local dps, mps = cast(shx, weapons, ab, target, kx, purpose)
       add(ab, dps, 0, mps * keep, nil, scale)
       meta[#meta].energy = ab.energy and true or false
+      meta[#meta].open = tonumber(ab.open) -- an opener's pool energy (#898)
+      if versus_player(k) then meta[#meta].ready = G.Pvp.ready(ab, uses(ab, purpose) / 60) end
       if purpose == "leveling" then
         fight_row(meta[#meta], rows[#rows], ab, doc, sh, caster, k,
           function(x) return (cast(shx, weapons, x, target, kx, purpose)) end, hitRate)
+        meta[#meta].nuke = nukes and ab.cast == "rank"
       end
     elseif kind == "threat_only" then
       local per = uses(ab, purpose) / 60 * (tonumber(ab.threat) or 0) * threatMult * threat_land(shx, ab, target)
@@ -734,6 +616,10 @@ local function breakdown(char, sh, ctx, purpose, target)
       add(ab, on_block(shx, ab, purpose, kx), 0, recast, nil, scale)
     end
   end
+  local swung = purpose == "solo" and 0 or 1 -- a healing spec alone gets its weapon's procs only while it swings (#954)
+  if swung == 0 then
+    for _, ab in ipairs(abilities) do if ab.kind == "white" then swung = min(1, swung + share(ab, purpose)) end end
+  end
   for _, row in ipairs(sh.procs or {}) do
     local proc, weapon, src = row[1], row[2], row[3]
     if not (proc.stat or proc.kind == "stat") then
@@ -743,36 +629,32 @@ local function breakdown(char, sh, ctx, purpose, target)
       if proc.on == "block" then -- the sheet's blocks a second (#775)
         dps = on_block(sh, { flat = mid }, purpose, k)
       elseif proc.on == "struck" then
-        dps = mid * (tonumber(proc.chance) or 0) / 100 * M.Effects.StruckPerS(purpose, k)
-      else dps = item_proc(sh, proc, weapon, target, k) end
+        dps = mid * (tonumber(proc.chance) or 0) / 100 * M.Effects.StruckPerS(versus_player(k) and "pvp" or purpose, k)
+      else dps = item_proc(sh, proc, weapon, target, k) * swung end
       add(ab, dps, 0, 0)
+    end
+  end
+  local own = 0
+  for _, r in ipairs(rows) do own = own + r.dps end
+  for _, pair in ipairs(sh.own_rows or {}) do -- #962
+    for _, row in ipairs(pair[1]) do
+      if row.dmg or row.refl or row.att or row.hl then
+        local dps, hps = own_row(sh, row, pair[2], target, k, purpose, own)
+        if row.on == "hit" and pair[2].weapon and not row.g then dps, hps = dps * swung, hps * swung end
+        add({ name = row.n or "Proc", school = row.s or "physical", src = "classic", threat_mult = 1 }, dps, hps, 0)
+      end
     end
   end
   local awayS = 0
   if purpose == "leveling" then
-    local drink = sh.mp5 / 5 + spirit_regen(sh, k) + food_rate(sh.level, G.mobs.drink) * k.REST_FOOD_SCALE
     -- a caster's root (Frost Nova) keeps the mob off ROOT_AWAY_S once a fight, from its level (#591)
     local root = (caster and spec.root and sh.level >= (tonumber(spec.root.level) or 1)) and k.ROOT_AWAY_S or 0
-    -- the wand takes a spell's time only when that gives the shorter kill cycle (#604)
-    local GT, hp = DR.GearTable, mob_hp(target, k)
+    local hp = mob_hp(target, k)
     DR.GearEnergy.Pooled(rows, meta, hp, k)
-    local function once(every)
-      local t, away = GT.Timeline(rows, meta, hp, sh.mana, sh.mp5, drink, root, k, every), 0
-      if caster and t then away = min(t, GT.Away(meta, t > GT.Away(meta, 0) and root or 0)) end
-      local br = { abilities = rows, dps = 0, hps = 0, mps = 0, pet_hold = hold, away_s = away }
-      for _, r in ipairs(rows) do br.dps, br.hps, br.mps = br.dps + r.dps, br.hps + r.hps, br.mps + r.mps end
-      return t, away, t and cycle_s(sh, br, k) or 0
-    end
-    local tE, awayE, cE = once(true)
-    local keep = {}
-    for i, r in ipairs(rows) do keep[i] = { r.dps, r.mps, r.threat } end
-    local _, awayW, cW = once(false)
-    awayS = awayW
-    if tE and cE < cW then
-      awayS = awayE
-      for i, r in ipairs(rows) do r.dps, r.mps, r.threat = keep[i][1], keep[i][2], keep[i][3] end
-    end
+    awayS = DR.GearTable.Shortest(sh, rows, meta, hp, root, k, caster, { pet_hold = hold, tap = tap },
+      function(br) return G.cycle_s(sh, br, k) end)
   end
+  if versus_player(k) then G.Pvp.opening(rows, meta, k) end
   for i, r in ipairs(rows) do
     local school = meta[i].school
     if r.dps ~= 0 then bySchool[school] = (bySchool[school] or 0) + r.dps end
@@ -783,155 +665,49 @@ local function breakdown(char, sh, ctx, purpose, target)
     if r.free then dFree, tFree = dFree + r.dps, tFree + r.threat end
   end
   return { abilities = rows, dps = dps, tps = tps, hps = hps, mps = mps, by_school = bySchool,
-    dps_free = dFree, tps_free = tFree, pet_hold = hold, away_s = awayS }
+    dps_free = dFree, tps_free = tFree, pet_hold = hold, away_s = awayS, tap = tap }
 end
 
-local function hp_regen(sh, k)
-  return max(0.5, k.HP_REGEN_BASE + sh.spi * k.HP_REGEN_PER_SPI)
-end
 
-local function mana_regen(sh, k)
-  return sh.mp5 / 5 + spirit_regen(sh, k)
-end
-
--- E[(X - cut)+] for X ~ N(mean, sd), the normal share by Abramowitz-Stegun 26.2.17 as tools/gearmath.py (#430).
-local function over(mean, sd, cut)
-  if sd <= 1e-9 then return max(0, mean - cut) end
-  local z = (mean - cut) / sd
-  local pdf = math.exp(-0.5 * z * z) / sqrt(2 * math.pi)
-  local t = 1 / (1 + 0.2316419 * math.abs(z))
-  local tail = pdf * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
-  return (mean - cut) * (z >= 0 and 1 - tail or tail) + sd * pdf
-end
-
--- Eat and drink at the level's vendor rate, or heal with the spec's own heal and drink it back (#430).
--- Eating runs beside drinking: health costs time past the drink, q a second; a pull's damage spreads (REST_SPREAD).
-local function rest(sh, br, k, lost, spent)
-  local hpR, manaR, walk = hp_regen(sh, k), mana_regen(sh, k), k.TRAVEL_S
-  spent = max(0, spent - (sh.mp5 / 5 * walk + spirit_regen(sh, k) * max(0, walk - k.REGEN_PAUSE_S)))
-  local eat = hpR + food_rate(sh.level, G.mobs.food) * k.REST_FOOD_SCALE
-  local drink = max(manaR + food_rate(sh.level, G.mobs.drink) * k.REST_FOOD_SCALE, 0.5)
-  local q = 1
-  for _, row in ipairs(br.abilities) do
-    if row.hps > 0 and row.mps > 0 and (row.each or 0) > 0 then
-      local cast = (on(row.cast_s) and row.cast_s or k.REST_CAST_S) / row.each
-      local mana = row.mps / row.hps
-      -- heal until eating and drinking end together: each healed point costs its cast and its drink
-      if cast < 1 / eat then q = min(q, (cast + mana / drink) / (1 / eat + mana / drink)) end
+-- gear_client.rates (#962): harmful spells and heals cast a second, and the part of the time it swings and shoots.
+function G.often(char, ctx, purpose)
+  local doc = M.Ensure(char.class)
+  local _, spec = G.spec_row(doc, char.spec)
+  spec = (ctx and ctx.spec) or spec
+  if G.Pvp.PURPOSES[purpose] then purpose = G.Pvp.uses(purpose, G.kn(ctx)) end
+  local learned, k, out = {}, G.kn(ctx), { cast = 0, heal = 0, swing = 0, shoot = 0 }
+  local rows, at = by_level(doc, spec.abilities or {}, char.level)
+  local key = purpose .. char.level .. ":" .. k.GCD_S
+  if at.often[key] then return at.often[key] end
+  at.often[key] = out
+  for _, a in ipairs(rows) do
+    if a.enabled ~= false then learned[#learned + 1] = a end
+  end
+  for _, a in ipairs(replaced(learned)) do
+    local per = uses(a, purpose) / 60
+    if casts_spell(a) then out.cast = out.cast + per elseif a.kind == "heal" then out.heal = out.heal + per end
+    if a.kind == "white" then
+      local side = a.hands == "ranged" and "shoot" or "swing"
+      out[side] = max(out[side], share(a, purpose))
     end
   end
-  local sat = spent / drink
-  return sat + q * over((lost - hpR * walk) / eat, (k.REST_SPREAD or 0) * lost / eat, sat)
+  out.cast, out.heal = min(out.cast, 1 / k.GCD_S), min(out.heal, 1 / k.GCD_S)
+  return out
 end
 
--- #430: the in-fight heal heals only what a pull puts past FIGHT_HEAL_AT of health, up to what it can do; its mana
--- follows what it healed. Free heals (procs) first. As tools/gearmath.py _fight_heal.
-local function fight_heal(sh, br, k, ttk, taken)
-  local free, hps, mps = 0, 0, 0
-  for _, r in ipairs(br.abilities) do
-    if r.hps > 0 and on(r.mps) then hps, mps = hps + r.hps, mps + r.mps elseif r.hps > 0 then free = free + r.hps end
+-- Casts a second of `name` ("Judgement": both Judgements) in the rotation, after the talents and the gear (#961).
+function G.casts_per_s(char, sh, ctx, purpose, name)
+  local doc = M.Ensure(char.class)
+  local _, spec = G.spec_row(doc, char.spec)
+  spec = (ctx and ctx.spec) or spec
+  local learned, n = by_level(doc, spec.abilities or {}, sh.level), 0
+  for _, a in ipairs(replaced(apply_edits(learned, sh.edits or {}, sh.enabled or {}))) do
+    if a.name == name or a.name == "Swift " .. name then n = n + uses(a, purpose) end
   end
-  local left = max(0, taken - free * ttk)
-  local can = hps * ttk
-  local healed = max(0, min(can, over(left, k.REST_SPREAD * left, k.FIGHT_HEAL_AT * sh.health)))
-  return left, healed, hps > 0 and mps / hps * healed or 0, mps, can
+  return n / 60
 end
 
--- #430: a pull kills with chance 0.5 (taken/cut)^DEATH_SPAN past cut, the fat tail counted once.
-local function death_chance(taken, cut, k)
-  if taken <= 0 then return 0 end
-  local x = taken / max(cut, 1)
-  if x <= 1 then return 0.5 * x ^ k.DEATH_SPAN end
-  return 1 - 0.5 * x ^ -k.DEATH_SPAN
-end
-
--- The kill cycle's seconds (and deaths an hour): kill, walk, rest and the death risk's share.
-cycle_s = function(sh, br, k)
-  local hp = mob_hp(sh.level, k)
-  local dps = max(br.dps, 0.05)
-  local ttk = hp / dps
-  local inc = incoming(sh, one_mob(sh.level, k, false, 1, false), k) * (1 - (br.pet_hold or 0)) -- the pet's share (#569)
-  local taken = inc * max(0, ttk - (br.away_s or 0)) -- no hits while the mob runs in or is rooted (#591)
-  local left, healed, healMana, healMps, can = fight_heal(sh, br, k, ttk, taken)
-  local sat = rest(sh, br, k, left - healed, (br.mps - healMps) * ttk + healMana)
-  local risk = death_chance(left, k.DEATH_SAFE * sh.health + can, k)
-  local walk = k.TRAVEL_S / (1 + (sh.run_speed or 0))
-  local mount = sh.mount_speed or 0 -- a faster mount shortens the mounted share of the cycle (#693)
-  local cycle = (ttk + walk + sat + risk * k.DEATH_COST_S) * (1 - (k.MOUNT_SHARE or 0) * mount / (1 + mount))
-  return cycle, risk * 3600 / max(cycle, 0.05)
-end
-
-local function goal_leveling(sh, br, k, sources)
-  sources.classic, sources.assumed = true, true
-  return 3600 / max(cycle_s(sh, br, k), 0.05)
-end
-
-local function alive(sh, mob, k)
-  return sh.health / max(incoming(sh, mob, k), 0.05)
-end
-
--- A long fight: casting stops CAST_REGEN_LOSS of the spirit regeneration; cast_regen talents keep a share.
-local function fight_regen(sh, k)
-  local lost = k.CAST_REGEN_LOSS * (1 - (sh.cast_regen or 0))
-  return sh.mp5 / 5 + spirit_regen(sh, k) * (1 - lost)
-end
-
--- The boss fight the mana must last: a raid boss with USE_RAID at the level-60 dungeons, else a dungeon's
-local function fight_s(sh, k)
-  if sh.level >= k.DUNGEON60_FROM and k.USE_RAID >= 0.5 then return k.RAID_FIGHT_S end
-  return k.FIGHT_LENGTH_S
-end
-
-local function uptime(sh, br, k)
-  local secs = fight_s(sh, k)
-  local need = br.mps * secs
-  if need <= 0 then return 1 end
-  local have = sh.mana + fight_regen(sh, k) * secs
-  return min(1, max(0, have / need))
-end
-
-local function goal_tank(sh, br, k, sources)
-  sources.assumed, sources.classic = true, true
-  local a = min(max(k.THREAT_SHARE, 0), 1)
-  local tps = max(M.kept(br.tps, br.tps_free or 0, uptime(sh, br, k), k), 0.05)
-  local packL, bossL = fight_levels(sh.level, k)
-  local pack = alive(sh, one_mob(packL, k, true, k.PACK_SIZE, false), k)
-  local boss = alive(sh, one_mob(bossL, k, false, 1, true), k)
-  local span = sqrt(max(pack, 0.05) * max(boss, 0.05))
-  return (tps ^ a) * (span ^ (1 - a))
-end
-
-local function goal_group(sh, br, k, sources)
-  sources.assumed = true
-  return M.kept(br.dps, br.dps_free or 0, uptime(sh, br, k), k)
-end
-
-local function goal_heal(sh, br, k, sources)
-  sources.assumed = true
-  local a = min(max(k.HEAL_BURST_SHARE, 0), 1)
-  local burst = max(br.hps, 0.05)
-  local sustained = max(burst * uptime(sh, br, k), 0.05)
-  return (burst ^ a) * (sustained ^ (1 - a)) * (max(sh.health, 1) ^ k.HEAL_HEALTH_POWER)
-end
-
-local GOALS = { leveling = goal_leveling, tank = goal_tank, group = goal_group, heal = goal_heal }
-
-local function purpose_of(char, spec)
-  local p = char.purpose or (spec and spec.purpose)
-  if G.PURPOSES[p] then return p end
-  local role = char.role or (spec and spec.role)
-  if role == "tank" then return "tank" end
-  if role == "healer" then return "heal" end
-  if role == "dps" then return "leveling" end
-  return "leveling"
-end
-
-local function target_of(purpose, level, k)
-  local pack, boss = fight_levels(level, k)
-  if purpose == "group" then return boss end
-  if purpose == "tank" then return pack end
-  return level
-end
-
-G.breakdown, G.purpose, G.target, G.goals = breakdown, purpose_of, target_of, GOALS
-G.armor_reduction = armor_reduction
+G.breakdown, G.armor_reduction = breakdown, armor_reduction
+G.on, G.mob_hp, G.spirit_regen, G.food_rate = on, mob_hp, spirit_regen, food_rate
+G.incoming, G.one_mob, G.fight_levels = incoming, one_mob, fight_levels
+G.mob_factor, G.weapon_skill = mob_factor, weapon_skill

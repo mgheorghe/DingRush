@@ -170,7 +170,7 @@ function UI:ShowProfMenu(r, owner)
 end
 
 function UI:ToggleProf()
-  if not self.frame then self:Create() end
+  self:Create() -- (#1012: also finishes one under way)
   local s = settings()
   s.profHidden = not s.profHidden
   self:ShowProf(not s.profHidden)
@@ -195,11 +195,11 @@ UI.QueueProf = queueProf -- new #108: Craft's jobs, once the new advice is in
 DR.commands.prof = function(rest)
   local m = (rest or ""):lower()
   if m == "on" or m == "off" then
-    if not UI.frame then UI:Create() end
+    UI:Create() -- (#1012: also finishes one under way)
     settings().profHidden = (m == "off")
     UI:ShowProf(m == "on")
   elseif m == "smart" or m == "all" then
-    if not UI.frame then UI:Create() end
+    UI:Create() -- (#1012: also finishes one under way)
     UI:SetProfSmart(m == "smart")
     return
   elseif m == "" then

@@ -27,7 +27,7 @@ Router.K = {
   UNPLACED_SEC = 600,    -- #115: a step whose place is not known costs this much in the order, never 0
 }
 local RK = Router.K
-local DEFAULTS = { deathCost = 130, respawn = 300, pathFactor = 1.35, runSpeed = 7, hearthCD = 3600,
+local DEFAULTS = { deathCost = 130, respawn = 300, pathFactor = DR.Model.K.PATH, runSpeed = DR.Model.K.RUN, hearthCD = 3600,
   hearthCast = 30, logCap = 40 }
 local EN_DASH, DOT = "\226\128\147", " \194\183 "
 

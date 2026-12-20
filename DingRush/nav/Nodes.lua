@@ -18,7 +18,7 @@ local K = {
                                        -- #399: the plan's trainer stop wins only within this of the nearest
   WEAPON_SEC = 30, WEAPON_COPPER = 1000, WEAPON_MIN = 0.1, FEE_CAP = 120, -- (Classic: 10s a skill)
   SWING_SEC = 2.5, SKILL_PMIN = 0.01, AVOID_CAP = 0.6, -- #159 skill-up: a swing or weapon strike; Classic's 1 % floor
-  SHARE_LOW = -0.8, HYBRID_SP = 0.3,   -- #159: the worst kill share while it rises; a paladin's or shaman's spell power
+  SHARE_LOW = -0.8,   -- #159: the worst kill share while it rises
                                        -- where the gear weights leave it out (seals and shocks scale with it)
   WEAPON_CANDS = 8, IDX_AHEAD = 3, IDX_BEHIND = 8, VENDOR_YD = 600, AH_SEC = 60, -- #146: weapons beyond the bags
   WEAPON_LEVELS = 2,                   -- a weapon serves this many levels past the plan (the saving it counts)
@@ -146,7 +146,7 @@ local function travel(a, b)
     return R.LiveTravel(a, b)
   end
   local d = DR.Nav.PointDistance(a, b)
-  return d and d * 1.35 / 7 or 300
+  return d and d * DR.Model.K.PATH / DR.Model.K.RUN or 300
 end
 local function PD(a, b) return (a and b) and DR.Nav.PointDistance(a, b) or nil end
 local function xpFor(level)

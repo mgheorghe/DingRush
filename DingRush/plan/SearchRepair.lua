@@ -238,8 +238,8 @@ local function metaOf(R)
 end
 PS.RetimeMeta = metaOf
 
--- A stage's seconds by kind and XP at level L, memoised per context and level; the kill XP apart (XP food's share).
--- c.mlv: the level you ride from; c.aid: First Aid from this level (nil: none).
+-- A stage's seconds by kind and XP at level L, memoised per context and level; the kill XP apart (XP food's share). xq on a
+-- dungeon's or an AoE's: quests handed in on the way (leaveXP). c.mlv: the level you ride from; c.aid: First Aid from it.
 -- First Aid's and the potions' (#554, c.pot) rest on one kill at level l: the kill cycle's factor
 local function restF(c, l, ml, e)
   local M, r = model(), 1
@@ -260,10 +260,10 @@ local function stagePrice(c, a, L)
   local walk, kill, fix, X, KX
   if a.dg then
     local T, V = M.Dungeon(Li, a.dg, PS.DungeonSt(c.dg, a.dg, Li))
-    walk, kill, fix, X, KX = 0, 0, T or 0, V or 0, 0
+    walk, kill, fix, X, KX = 0, 0, T or 0, (V or 0) + (tonumber(a.xq) or 0), 0
   elseif a.aoe then -- #562
     local T, V = PS.AoeStage(a.aoe, Li, c.race, c.cls, c.tree)
-    walk, kill, fix, X, KX = 0, 0, T or 0, V or 0, 0
+    walk, kill, fix, X, KX = 0, 0, T or 0, (V or 0) + (tonumber(a.xq) or 0), 0
   else
     local speed = PS.K.run * (mounted and PS.K.mountF or PS.FootF(c.cls, c.tree, Li, true)) -- (#598)
     walk = (tonumber(a.yd) or 0) / speed

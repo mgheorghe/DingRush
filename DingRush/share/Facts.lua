@@ -301,10 +301,12 @@ end
 function Share.Tally(log, stop)
   local n, sessions = 0, type(log) == "table" and type(log.sessions) == "table" and log.sessions or {}
   for i = #sessions, 1, -1 do
-    local recs = type(sessions[i]) == "table" and sessions[i].recs
-    if type(recs) == "table" then
-      for j = #recs, 1, -1 do
-        if kept(recs[j]) then
+    if DR.Recs.IsPacked(sessions[i]) then -- #1026: counted once, by kind, in the blocks
+      n = n + DR.Recs.KindCount(sessions[i], KEEP)
+      if stop and n >= stop then return n end
+    elseif DR.Recs.Has(sessions[i]) then
+      for _, rec in DR.Recs.Back(sessions[i]) do
+        if kept(rec) then
           n = n + 1
           if stop and n >= stop then return n end
         end
@@ -319,10 +321,9 @@ function Share.FromLog(log, limit)
   local sessions = type(log) == "table" and type(log.sessions) == "table" and log.sessions or {}
   local recs, cap = {}, (limit or Share.K.maxFacts) * 4
   for i = #sessions, 1, -1 do
-    local list = type(sessions[i]) == "table" and sessions[i].recs
-    if type(list) == "table" then
-      for j = #list, 1, -1 do
-        recs[#recs + 1] = list[j]
+    if DR.Recs.Has(sessions[i]) then
+      for _, rec in DR.Recs.Back(sessions[i]) do
+        recs[#recs + 1] = rec
         if #recs >= cap then return Share.Facts(recs, limit) end
       end
     end

@@ -44,6 +44,7 @@ Schema.ACCOUNT_META = {
   townSupplyLevel = { group = "advice", default = 6, site = true },
   soulShardKeep = { group = "advice", default = 10, site = true },
   skin = { group = "display", default = true, site = true },
+  uploadNote = { group = "recording", default = true, site = false },
   questieFocus = { group = "display", default = true, site = true },
   profVis = { group = "display", default = true, site = true, scope = "character",
     store = "DingRushDB.settings.profVis[<character>].smart" },
@@ -84,7 +85,7 @@ Schema.HIDDEN = {
       st().liveSoft = v and true or nil
       return true
     end },
-  { key = "liveGatherData", label = "Load GatherMate's node data", kind = "check", default = true, onNil = true,
+  { key = "liveGatherData", label = "Load mining and herb spots", kind = "check", default = true, onNil = true,
     group = "advice" },
   { key = "liveNudge", label = "Gathering node nudge", kind = "check", default = true, onNil = true, group = "display",
     cmd = "/dr gather nudge on | off" },
@@ -108,6 +109,9 @@ Schema.HIDDEN = {
   { key = "profHidden", label = "Professions tile hidden", kind = "check", default = false, group = "display" },
   { key = "dungeonMapAuto", label = "Dungeon map opens on entering a dungeon", kind = "check", default = true,
     group = "display", cmd = "/dr dungeon map" },
+  { key = "dungeonMapStyle", label = "Dungeon map style", kind = "choice", default = "plan", group = "display",
+    options = { { value = "plan", label = "Floor plan" }, { value = "tiles", label = "Map tiles" } },
+    note = "Floor plan where the dungeon has one (#1002); map tiles: the old minimap tiles." },
   { key = "dungeonSetNeed", label = "Roll NEED on every piece of a set you collect", kind = "check", default = false,
     group = "advice" },
   { key = "copperPerMin", label = "Your time's worth in copper a minute (-1: from your level)", kind = "number",
@@ -314,7 +318,7 @@ local function accountEntries(add)
   for _, h in ipairs(Schema.HIDDEN) do
     local key = h.key
     add({ key = key, label = h.label, group = h.group, kind = h.kind, lo = h.lo, hi = h.hi, default = h.default,
-      scope = "account", site = false, replans = false, page = false, cmd = h.cmd, note = h.note,
+      options = h.options, scope = "account", site = false, replans = false, page = false, cmd = h.cmd, note = h.note,
       display = h.group == "display", store = "DingRushDB.settings." .. key,
       get = h.get or function()
         local v = st()[key]

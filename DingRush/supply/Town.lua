@@ -265,14 +265,7 @@ function Supply:Tick(out, now)
 end
 
 -- Buy a bag early (#128): an empty bag slot, money to spare and the bags filling (or far into the game) make a town errand
-local function bagInvSlot(i)
-  local f = (C_Container and C_Container.ContainerIDToInventoryID) or _G.ContainerIDToInventoryID -- #167
-  if f then
-    local ok, v = pcall(f, i)
-    if ok and tonumber(v) then return tonumber(v) end
-  end
-  return 19 + i -- Classic: the bag slots are inventory slots 20-23
-end
+local bagInvSlot = DR.BagInvSlot -- #167, core/RecorderBags.lua
 Supply.BagInvSlot = bagInvSlot
 
 -- The first empty bag slot (1-4 as ContainerID), or nil when all four hold a bag. #167: a bag with slots counts too

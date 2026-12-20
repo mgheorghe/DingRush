@@ -138,7 +138,7 @@ function Craft:ScanMerchant()
     if p and (num(p.max) or 0) > 0 and spell and not knownSpell(spell) and count(f.item, true) == 0 then
       local r = bookRecipe(self, p, spell, f.entry)
       if r and not r.learned and next(r.reagents or {}) then
-        local ahead = stops and (stops[p.name] or false) or nil
+        local ahead = Craft.AheadFor(stops, p.name)
         local okA, adv = pcall(self.Advise, self, p, side, ahead, myLevel)
         adv = okA and type(adv) == "table" and adv or nil
         local inPlan = adv and adv.recipe == spell or false

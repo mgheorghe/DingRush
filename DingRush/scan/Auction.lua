@@ -1,5 +1,5 @@
--- Auction house scan (#711): one C_AuctionHouse.ReplicateItems snapshot read in batches; each wearable item's lowest
--- buyout, auctions and quantity go to DingRushDB.ahScan. /dr ahscan [status] at an open auction house.
+-- Auction house scan (#711, #979): one C_AuctionHouse.ReplicateItems snapshot read in batches; each wearable item, recipe
+-- and crafting material's lowest buyout, auctions and quantity go to DingRushDB.ahScan. /dr ahscan [status] at an open AH.
 local _, DR = ...
 local Scan = DR.Scan
 local pcall, type, pairs, tostring, format, floor, min = pcall, type, pairs, tostring, string.format, math.floor, math.min
@@ -28,16 +28,28 @@ function AH.Key()
   return tostring(realm) .. "|" .. tostring(fac)
 end
 
--- weapons and armor with an equip slot (rings, trinkets and cloaks are armor too)
-function AH.Wearable(id)
+-- item classes kept whole: gems 3, reagents 5, trade goods 7, recipes 9
+local KEEP = { [3] = true, [5] = true, [7] = true, [9] = true }
+
+-- what the Gear page prices: wearable weapons and armor (rings, trinkets, cloaks too), recipes, and the materials of
+-- crafts: classes KEEP, plus every reagent of data/gear/crafts.json by id (DR.ScanIds.reagents: potions, fish, quest
+-- and misc class items among them)
+function AH.Wanted(id)
   local w = AH.wear[id]
   if w ~= nil then return w end
   local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
   w = false
   if type(f) == "function" then
     local ok, _, _, _, loc, _, cls = pcall(f, id)
-    w = ok and (cls == 2 or cls == 4) and type(loc) == "string" and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP_IGNORE"
-      or false
+    w = ok and (KEEP[cls] or ((cls == 2 or cls == 4) and type(loc) == "string" and loc ~= ""
+      and loc ~= "INVTYPE_NON_EQUIP_IGNORE")) and true or false
+  end
+  if not w then
+    if not AH.reagent then
+      AH.reagent = {}
+      for _, r in pairs(DR.ScanIds and DR.ScanIds.reagents or {}) do AH.reagent[r] = true end
+    end
+    w = AH.reagent[id] == true
   end
   AH.wear[id] = w
   return w
@@ -53,19 +65,22 @@ local function finish(partial)
   local s, found = AH.State(), AH.found
   AH.state, AH.found = nil, nil
   if not (s and found) then return end
-  local key, now, gear, priced = AH.Key(), time(), 0, 0
+  local key, now, kept, priced = AH.Key(), time(), 0, 0
   local sc = s.scans[key]
   if type(sc) ~= "table" then sc = {}; s.scans[key] = sc end
   if type(sc.items) ~= "table" then sc.items = {} end
   sc.at, sc.auctions, sc.partial = now, AH.read or 0, partial or nil
   for id, f in pairs(found) do
-    gear = gear + 1
+    kept = kept + 1
     if f.min then priced = priced + 1 end
     f.at = now
     sc.items[id] = f
   end
-  say(format("%d auctions read%s, %d gear items, %d with a buyout. /reload, then py -3.14 tools/item_scan.py import",
-    AH.read or 0, partial and " (the auction house closed first)" or "", gear, priced))
+  local C = DR.Craft
+  if C and C.ScanFlush then C.ScanFlush() end
+  if C and C.Bump then C.Bump() end -- #1036: prices worked out before the scan are stale
+  say(format("%d auctions read%s, %d items, %d with a buyout. /reload, then py -3.14 tools/item_scan.py import",
+    AH.read or 0, partial and " (the auction house closed first)" or "", kept, priced))
 end
 
 local tick
@@ -76,7 +91,7 @@ local function readStep()
   local found, last = AH.found, min(AH.i + K.READ, AH.n) - 1
   for i = AH.i, last do
     local ok, _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, id = pcall(get, i)
-    if ok and type(id) == "number" and AH.Wearable(id) then
+    if ok and type(id) == "number" and AH.Wanted(id) then
       local f = found[id]
       if not f then f = { n = 0, q = 0 }; found[id] = f end
       count = (type(count) == "number" and count > 0) and count or 1
@@ -97,7 +112,7 @@ local function onList()
   if AH.state ~= "wait" then return end
   local f = C_AuctionHouse and C_AuctionHouse.GetNumReplicateItems
   local ok, n = pcall(f)
-  AH.state, AH.i, AH.read, AH.found, AH.wear = "read", 0, 0, {}, {}
+  AH.state, AH.i, AH.read, AH.found, AH.wear, AH.reagent = "read", 0, 0, {}, {}, nil
   AH.n = ok and type(n) == "number" and n or 0
   say(format("reading %d auctions", AH.n))
   readStep()
@@ -136,7 +151,7 @@ local function status()
     local items = 0
     for _ in pairs(type(sc.items) == "table" and sc.items or {}) do items = items + 1 end
     n = n + 1
-    say(format("%s: %d gear items, last scan %s", tostring(key):match("|(.*)$") or "?", items,
+    say(format("%s: %d items, last scan %s", tostring(key):match("|(.*)$") or "?", items,
       sc.at and date("%Y-%m-%d %H:%M", sc.at) or "never"))
   end
   if n == 0 then say("no scan yet") end
@@ -151,5 +166,5 @@ local function command(rest)
 end
 
 DR.commands.ahscan = command
-DR.COMMAND_HELP.ahscan = "[status] - at an open auction house: the lowest buyout of every gear item on it (#711)"
+DR.COMMAND_HELP.ahscan = "[status] - at an open auction house: the lowest buyout of every gear item, recipe and craft material (#979)"
 DR.COMMAND_ARGS.ahscan = { words = { "status" }, usage = "status" }

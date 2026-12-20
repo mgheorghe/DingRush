@@ -9,228 +9,6 @@ local DOT = D._.DOT
 local say, now, num = D._.say, D._.now, D._.num
 local myLevel, fmtK, fmtGain, slotLabel, listLine = D._.myLevel, D._.fmtK, D._.fmtGain, D._.slotLabel, D._.listLine
 local run, bossLine = D._.run, D._.bossLine
--- The tiles' models are rebuilt only when what they read changed (#177): built every tick they cost ~2,300 game API calls
--- in Gnomeregan ("script ran too long"). D.Memo(slot, fn, ...) reruns fn when the state signature, the arguments (tables one
--- level deep) or the MEMO_SEC bucket change; D.Dirty() bumps it from the events below. A cached result is shared: read only.
-do
-  local MEMO_SEC = 10
-  local gen = 0
-  D.MEMO_SEC = MEMO_SEC
-  -- D.Dirty(): everything, the kept item advice too. D.Dirty("state"): quests, kills and zones only (#845: a quest log
-  -- update every second or two inside a dungeon must not score its loot again).
-  function D.Dirty(what)
-    gen = gen + 1
-    if what ~= "state" and D.AdviceDirty then D.AdviceDirty() end
-  end
-
-  local function count(t)
-    local n = 0
-    if type(t) == "table" then for _ in pairs(t) do n = n + 1 end end
-    return n
-  end
-
-  -- the state signature, into out (an array) in place; returns its length
-  local function state(out)
-    local log = type(DingRushLog) == "table" and DingRushLog or nil
-    local s = log and type(log.dungeon) == "table" and log.dungeon or nil
-    local r = s and s.run
-    local f = D.free
-    local N = DR.Nav
-    local n = log and log.nav
-    local G = DR.Gear
-    local gi = G and G.index
-    local okH, here = pcall(D.Here, D)
-    if D.party == nil and D.Party then pcall(D.Party) end -- #845: made here, not by the build (that was a second build)
-    out[1], out[2], out[3], out[4] = gen, DingRushDungeons, log, s
-    out[5], out[6], out[7], out[8] = s and s.key, s and s.runs, s and s.inside, r
-    out[9], out[10], out[11] = type(r) == "table" and r.key, type(r) == "table" and count(r.killed), f
-    out[12], out[13], out[14] = type(f) == "table" and count(f.killed), D.party, N and N.steps
-    out[15], out[16], out[17] = N and N.route, type(n) == "table" and n.step, myLevel()
-    out[18], out[19], out[20] = okH and here or false, D.ActiveTree() or false, gi or false
-    out[21], out[22] = type(gi) == "table" and gi.done, floor(now() / MEMO_SEC)
-    out[23] = s and s.mode or false -- new #42
-    if D.adviceChecked then D.adviceChecked = nil elseif D.AdviceCheck then D.AdviceCheck() end -- (once per GearCardNow)
-    out[24] = D.AdviceGen and D.AdviceGen() or 0 -- #845
-    return 24
-  end
-
-  local function pack(...) return { n = select("#", ...), ... } end
-  local unpack = table.unpack or unpack
-  local memo = {}
-  D.memo = memo
-  local cur = {}
-
-  local function sameArgs(m, ...)
-    local na = select("#", ...)
-    if na ~= m.args.n then return false end
-    for i = 1, na do
-      local a, b = select(i, ...), m.args[i]
-      if type(a) == "table" and type(b) == "table" then
-        for k, v in pairs(a) do if b[k] ~= v then return false end end
-        for k in pairs(b) do if a[k] == nil then return false end end
-      elseif a ~= b then
-        return false
-      end
-    end
-    return true
-  end
-
-  function D.Memo(slot, fn, ...)
-    local k0 = state(cur)
-    local m = memo[slot]
-    local miss = m and m.miss or {} -- #845: what made the builds, by signature field (0: the arguments): /dr dungeon memo
-    if m then
-      local ok = true
-      for i = 1, k0 do if m.sig[i] ~= cur[i] then ok = false; miss[i] = (miss[i] or 0) + 1 break end end
-      if ok and sameArgs(m, ...) then
-        m.hits = m.hits + 1
-        m.hitsAll = (m.hitsAll or 0) + 1
-        return unpack(m.res, 1, m.res.n)
-      end
-      if ok then miss[0] = (miss[0] or 0) + 1 end
-    end
-    local was = D.scope
-    D.scope = {}
-    local got = pack(pcall(fn, ...))
-    D.scope = was
-    if not got[1] then error(got[2], 0) end
-    local res = { n = got.n - 1 }
-    for i = 2, got.n do res[i - 1] = got[i] end
-    local args = pack(...)
-    for i = 1, args.n do
-      local a = args[i]
-      if type(a) == "table" then
-        local c = {}
-        for k, v in pairs(a) do c[k] = v end
-        args[i] = c
-      end
-    end
-    local sig = {}
-    for i = 1, k0 do sig[i] = cur[i] end
-    memo[slot] = { sig = sig, args = args, res = res, hits = 0, builds = ((m and m.builds) or 0) + 1, miss = miss,
-      hitsAll = m and m.hitsAll or 0 }
-    return unpack(res, 1, res.n)
-  end
-  D.MEMO_FIELDS = { "dirty", "data", "log", "mode", "mode key", "runs", "inside", "run", "run key", "kills", "free run",
-    "free kills", "party", "steps", "route", "step", "level", "here", "talents", "gear index", "gear index done", "10 s", "mode kind", "item advice" }
-  function D.MemoLines()
-    local out = {}
-    for slot, m in pairs(memo) do
-      local why = {}
-      for i, n in pairs(m.miss or {}) do why[#why + 1] = format("%s %d", i == 0 and "arguments" or tostring(D.MEMO_FIELDS[i] or i), n) end
-      table.sort(why)
-      out[#out + 1] = format("%s: %d builds, %d hits; rebuilt for: %s", tostring(slot), m.builds or 0, m.hitsAll or 0,
-        #why > 0 and table.concat(why, ", ") or "-")
-    end
-    table.sort(out)
-    return out
-  end
-
-  -- #845: the loot's advice made over frames, SLICE_MS a frame, never inside one paint. D.AdviceWarm() -> true while
-  -- items are left (the card is then built from what is kept and painted again when all is in); nil where no frame clock is.
-  local warm = {}
-  D.warm = warm
-  local function warmStep()
-    warm.timer = nil
-    local w, clock = warm.job, debugprofilestop
-    if not (w and clock) then return end
-    if w.gen ~= D.AdviceGen() then warm.job = nil return end -- (the next paint starts it again)
-    local t0, ms = clock(), tonumber(D.ADVICE.SLICE_MS) or 6
-    local was = D.scope
-    D.scope = {}
-    local ok, err = true, nil
-    while w.i <= #w.list do
-      ok, err = pcall(D.Advised, w.list[w.i])
-      w.i = w.i + 1
-      if not ok or clock() - t0 >= ms then break end
-    end
-    D.scope = was
-    if not ok then DR:Error("dungeon advice", err) end
-    if w.i > #w.list then
-      w.done = true
-      if DR.UI then DR.UI.dungeonDirty = true end
-    else
-      warm.timer = true
-      C_Timer.After(0, DR.Safe("dungeon advice", warmStep))
-    end
-  end
-  function D.AdviceWarm()
-    D.AdviceCheck()
-    D.adviceChecked = true
-    local ms = tonumber(D.ADVICE.SLICE_MS) or 0
-    if not (debugprofilestop and C_Timer and C_Timer.After) or ms <= 0 then return nil end
-    local e = D:Active() or D:Here()
-    if not (e and type(e.bosses) == "table") then return nil end
-    local w, g = warm.job, D.AdviceGen()
-    if not (w and w.gen == g and w.key == e.key) then
-      local list, seen = {}, {}
-      for _, b in ipairs(e.bosses) do
-        for _, l in ipairs(type(b.loot) == "table" and b.loot or {}) do
-          local item = tonumber(l[1])
-          local a = item and not seen[item] and D.advice[item]
-          if item and not seen[item] and not (a and a.gen == g) then list[#list + 1] = item end
-          if item then seen[item] = true end
-        end
-      end
-      w = { gen = g, key = e.key, list = list, i = 1, done = #list == 0 }
-      warm.job = w
-    end
-    if w.done then return nil end
-    if not warm.timer then
-      warm.timer = true
-      C_Timer.After(0, DR.Safe("dungeon advice", warmStep))
-    end
-    return true
-  end
-
-  function D.GearCardNow() return D.Memo("gear", D.GearCard, D.AdviceWarm()) end
-  function D.QuestRowsNow(key, ordOf) return D.Memo("quests", D.QuestRows, key, type(ordOf) == "table" and ordOf or {}) end
-
-  for _, ev in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_TALENT_UPDATE", "CHARACTER_POINTS_CHANGED",
-    "ACTIVE_TALENT_GROUP_CHANGED" }) do
-    DR:On(ev, function() D.Dirty() end)
-  end
-  -- #845: these change the tiles' rows, never an item's advice
-  for _, ev in ipairs({ "QUEST_LOG_UPDATE", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "UNIT_QUEST_LOG_CHANGED",
-    "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ENCOUNTER_END", "BOSS_KILL" }) do
-    DR:On(ev, function() D.Dirty("state") end)
-  end
-  -- #845: the roster event comes every few seconds in a dungeon: the advice goes only when the party itself changed
-  local function roster()
-    local t = {}
-    local okP, party = pcall(D.Party)
-    for i, p in ipairs(okP and type(party) == "table" and party or {}) do
-      t[i] = tostring(p.name) .. ":" .. tostring(p.class) .. ":" .. tostring(p.level) .. ":" .. tostring(p.role)
-    end
-    local sig = table.concat(t, ",")
-    local same = sig == D.partySig
-    D.partySig = sig
-    D.Dirty(same and "state" or nil)
-  end
-  for _, ev in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM" }) do DR:On(ev, roster) end
-  -- #844: a loot burst (bag updates, loot windows) rebuilds the tiles once, after it and out of combat
-  D.BAGS = D.BAGS or { DIRTY_SEC = 1 }
-  local bagSoon
-  local function bagBump()
-    bagSoon = nil
-    if InCombatLockdown and InCombatLockdown() then D.bagWait = true return end
-    D.Dirty()
-    if DR.UI then DR.UI.dungeonDirty = true end
-  end
-  local function bagDirty()
-    if bagSoon then return end
-    if not (C_Timer and C_Timer.After) then return bagBump() end
-    bagSoon = true
-    C_Timer.After(tonumber(D.BAGS.DIRTY_SEC) or 1, DR.Safe("dungeon bag dirty", bagBump))
-  end
-  DR:On("BAG_UPDATE_DELAYED", bagDirty)
-  DR:On("LOOT_CLOSED", bagDirty)
-  DR:On("PLAYER_REGEN_ENABLED", function() if D.bagWait then D.bagWait = nil; bagDirty() end end)
-  -- item data arriving: only for an item the tiles asked for (D.ItemAsk), never for another addon's (#845)
-  local function itemData(_, item) if D.ItemAnswer(item) then D.AdviceDirty(item); D.Dirty("state") end end
-  DR:On("GET_ITEM_INFO_RECEIVED", itemData)
-  DR:On("ITEM_DATA_LOAD_RESULT", itemData)
-end
 
 ---------------------------------------------------------------------------
 -- Loot rolls: advice and the highlight (never a roll)
@@ -447,7 +225,7 @@ do
     end
     r.zone = zone
     D.zonePending = nil
-    if DR.UI then DR.UI.dungeonDirty = true end
+    D.MarkTile()
     say(format("%s: new run (%s)", tostring(e.name), tostring(why or "you asked")))
     return true
   end
@@ -640,6 +418,8 @@ local function bossByEncounter(e, enc, name)
   return nil
 end
 
+D.BossByEncounter = bossByEncounter -- #880: the pull fix (Pos.lua)
+
 function D:OnKill(enc, name, npc)
   local e = self:Here()
   local mode = self:Active()
@@ -668,6 +448,37 @@ function D:OnKill(enc, name, npc)
   local r = run()
   if r then r.guess = nil end -- new #115: a boss names the wing
   if r and not self:NextBoss(e) then r.finished = true; D.WingDone(e.key) end
+  return b
+end
+
+-- #1059: the room a boss dies in (bk record), once per boss per instance visit; any event naming it counts as seen
+local roomSeen, roomMap, roomAt, roomEnc = {}, nil, nil, nil
+function D.BossRoom(enc, name, b)
+  if not (IsInInstance and IsInInstance()) then return end
+  local ok, _, _, _, _, _, _, _, map = pcall(GetInstanceInfo)
+  map = ok and num(DR.Plain(map)) or nil
+  if map ~= roomMap then roomSeen, roomMap = {}, map end
+  enc, name = num(DR.Plain(enc)), DR.Plain(name)
+  local npc = b and b.npc
+  if type(name) ~= "string" or name == "" then name = b and b.name end
+  local keys = { npc and "n" .. npc, enc and "e" .. enc, type(name) == "string" and "s" .. name }
+  local hit
+  for i = 1, 3 do if keys[i] and roomSeen[keys[i]] then hit = true end end
+  for i = 1, 3 do if keys[i] then roomSeen[keys[i]] = true end end
+  local t = GetTime and GetTime() or 0
+  if roomAt and t - roomAt < 2 and not npc and not (enc and roomEnc) then hit = true end -- one kill's XP line and encounter event
+  if hit or not (npc or enc or name) then return end
+  roomAt, roomEnc = t, enc
+  DR:Rec("bk", map, enc, npc, name, GetSubZoneText and GetSubZoneText(), GetMinimapZoneText and GetMinimapZoneText())
+end
+
+-- #1071: the boss of this dungeon (or a wing of it) with this npc id, a pure lookup (no run bookkeeping)
+function D.BossOfNpc(npc)
+  local e = npc and D:Here()
+  if not e then return end
+  for _, x in ipairs({ e, unpack(D.Siblings(e) or {}) }) do
+    for _, b in ipairs(type(x.bosses) == "table" and x.bosses or {}) do if b.npc == npc then return b end end
+  end
 end
 
 DR:On("PLAYER_ENTERING_WORLD", function()
@@ -677,10 +488,11 @@ DR:On("PLAYER_ENTERING_WORLD", function()
     D:OnWorld()
   end
 end)
+DR:On("PLAYER_ENTERING_WORLD", function() if not (IsInInstance and IsInInstance()) then roomMap = nil end end)
 DR:On("ENCOUNTER_END", function(_, enc, name, _, _, success)
-  if num(success) == 1 then D:OnKill(enc, name) end
+  if num(success) == 1 then D.BossRoom(enc, name, D:OnKill(enc, name)) end
 end)
-DR:On("BOSS_KILL", function(_, enc, name) D:OnKill(enc, name) end)
+DR:On("BOSS_KILL", function(_, enc, name) D.BossRoom(enc, name, D:OnKill(enc, name)) end)
 DR:On("START_LOOT_ROLL", function(_, rollID) if D:State() or D:Here() then D:OnRoll(rollID) end end)
 DR:On("CANCEL_LOOT_ROLL", function(_, rollID) D:EndRoll(rollID) end)
 -- No combat log: "Grubbis dies, you gain 312 experience." names the boss (bosses without an encounter, rares).
@@ -688,7 +500,8 @@ DR:On("CHAT_MSG_COMBAT_XP_GAIN", function(_, msg)
   msg = DR.Plain(msg)
   if not (type(msg) == "string" and IsInInstance and IsInInstance()) then return end
   local who = msg:match("^(.-) dies, you gain")
-  if who then D:OnKill(nil, who) end
+  local b = who and D:OnKill(nil, who)
+  if b then D.BossRoom(nil, who, b) end
 end)
 
 ---------------------------------------------------------------------------
@@ -709,7 +522,7 @@ function D:TipLine(Nav)
   if here and (not mode or here.key == mode.key) then
     local b = D.WingKnown(here) and self:NextBoss(here) or nil -- new #115: no boss named while the wing is a guess
     if b then
-      local text, short, tip = D.Memo("boss", bossLine, here, b) -- #177
+      local text, short, tip = D.Memo("boss", bossLine, here, b, D.AdviceWarm()) -- #177, #845
       return { text = text, color = "e0a0ff", prio = true, kind = "boss", short = short, tip = tip, boss = b }
     end
     if mode then

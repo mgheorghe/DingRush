@@ -290,8 +290,6 @@ R("Recorder", DR.Recorder.K, {
   FOLLOW_SHORT = "s|a segment active at least this long counts as followed|",
   IDLE_GAP = "s|a gap up to this long between records counts as play, not away|",
   VISIT_LINK = "s|a window (AH, bank, craft) this soon before a quest's progress is that quest's|",
-  TALK_SEC = "s|a talk's seconds|",
-  HANDIN_SEC = "s|a turn-in's seconds|",
   WAIT_MIN = "s|standing at a quest step this long is a wait|",
   BOAT_STEP = "percent|map percent moved in a second while the client says speed 0 is carried|",
   BOAT_TICKS = "s|carried this long before it is a boat leg|",

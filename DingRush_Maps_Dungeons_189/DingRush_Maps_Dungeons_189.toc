@@ -1,0 +1,21 @@
+## Interface: 16001
+## Title: DingRush: map of Scarlet Monastery
+## Notes: The drawn floor plan of Scarlet Monastery, loaded when its map or your place inside it first needs it.
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-itIT: Missioni
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-ruRU: Задания
+## Category-zhCN: 任务
+## Category-zhTW: 任務
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-DingRush-Licence: as DingRush (LICENSE, LICENSE-DATA)
+## X-DingRush-Instances: 189
+
+Plan189Data.lua

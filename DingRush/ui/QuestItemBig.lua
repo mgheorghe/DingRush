@@ -1,6 +1,6 @@
 -- UI (#740): the big quest-item button: a secure "use item" icon with its count, cooldown and "Use: <name> at <place>",
--- shown when you stand within SHOW_YD of a log quest's use place (the NOW step's too), and for the NOW step's or the
--- fought quest's use that has no known place. Shift-drag moves it; /dr useitem sets it up.
+-- within SHOW_YD of a log quest's use place, for the NOW or fought quest's use with no known place, and for a drop
+-- quest's buff item where its mobs spawn (#883). Shift-drag moves it; /dr useitem sets it up.
 local _, DR = ...
 local UI = DR.UI
 local format, tostring, ipairs, type, tonumber = string.format, tostring, ipairs, type, tonumber
@@ -27,7 +27,8 @@ local function questDone(q)
 end
 
 -- The use action to show: the NOW step's or the fought quest's with no known place (it can't be measured), else the
--- nearest log quest's (the NOW one's too) within SHOW_YD of its use place (#740, #741). -> a or nil
+-- nearest log quest's (the NOW one's too) within SHOW_YD of its use place (#740, #741), else a drop quest's buff item
+-- on its mobs' map (#883). -> a or nil
 function UI.BigItemPick(step)
   local A = DR.Actions
   if not A then return nil end
@@ -42,7 +43,7 @@ function UI.BigItemPick(step)
       end
     end
   end
-  return A.NearUse and A.NearUse(K.SHOW_YD, nil, step) or nil
+  return A.NearUse and A.NearUse(K.SHOW_YD, nil, step) or (A.DropUse and A.DropUse()) or nil
 end
 
 -- "Use: Tallstrider Call at Riverglades" (the place's words when the action has one).
@@ -201,7 +202,8 @@ DR:On("PLAYER_LOGIN", function()
 end)
 DR:On("PLAYER_REGEN_ENABLED", function() if UI.bigPending then UI:BigItemApply() end end)
 DR:On("BAG_UPDATE_DELAYED", function() if UI.bigWant then UI:BigItemUpdate() end end)
--- #740, #741: walking into or out of range of a use place shows or hides the buttons: checked each second.
+-- #740, #741: walking into or out of range of a use place shows or hides the buttons: checked each second; #883: so
+-- does entering a drop quest's mob map and its buff coming or going.
 local lastNear = false
 local function nearTick()
   local A, N = DR.Actions, DR.Nav
@@ -210,7 +212,7 @@ local function nearTick()
   if A.UseQuests() > 0 then
     local ok, s = false, nil
     if N and N.Current then ok, s = pcall(N.Current, N) end
-    a = A.NearUse(K.SHOW_YD, nil, ok and s or nil) or false
+    a = A.NearUse(K.SHOW_YD, nil, ok and s or nil) or (A.DropUse and A.DropUse()) or false
   end
   if a ~= lastNear then
     lastNear = a

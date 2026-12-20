@@ -39,22 +39,70 @@ local function naowhAH(id)
   return v and v > 0 and v or nil
 end
 
--- The auction price of one item and its source (Naowh's AuctionPrice: its own scan, else its release data).
+-- #1036: our own auction scan (scan/Auction.lua, loaded later: DingRushDB.ahScan), this realm and faction only; read-only.
+local scanKey, scanAny, scanAnyAt
+local function scanItem(id)
+  local d = DingRushDB
+  local st = type(d) == "table" and d.ahScan
+  if type(st) ~= "table" or type(st.scans) ~= "table" then return nil end
+  if not scanKey then
+    local AH = DR.Scan and DR.Scan.AH
+    local realm, fac = GetRealmName and GetRealmName(), UnitFactionGroup and UnitFactionGroup("player")
+    if not (AH and AH.Key and realm and realm ~= "" and fac) then return nil end -- the realm is empty early in a login
+    scanKey = AH.Key()
+  end
+  local sc = st.scans[scanKey]
+  local e = type(sc) == "table" and type(sc.items) == "table" and sc.items[id]
+  if type(e) ~= "table" or not num(e.at) or time() - e.at > K.SCAN_MAX_AGE then return nil end
+  return e
+end
+-- the scan finished or the realm changed: forget the key and the "any price" answer
+function Craft.ScanFlush() scanKey, scanAny, scanAnyAt = nil, nil, nil end
+local function scanPrice(id)
+  local e = scanItem(id)
+  local v = e and num(e.min)
+  return v and v > 0 and v or nil
+end
+local function scanListed(id)
+  local e = scanItem(id)
+  local n = e and num(e.n)
+  return n and n > 0 and n or nil
+end
+-- does the scan hold any fresh price? kept for a minute
+local function scanHolds()
+  local now = time()
+  if scanAnyAt and now - scanAnyAt < 60 then return scanAny end
+  scanAny, scanAnyAt = false, now
+  local d = DingRushDB
+  local st = type(d) == "table" and d.ahScan
+  if type(st) == "table" and type(st.scans) == "table" then
+    scanItem(0)
+    local sc = scanKey and st.scans[scanKey]
+    for id in pairs(type(sc) == "table" and type(sc.items) == "table" and sc.items or {}) do
+      if scanPrice(id) then scanAny = true break end
+    end
+  end
+  return scanAny
+end
+
+-- The auction price of one item and its source: TSM, Auctionator, our scan, then Naowh's AuctionPrice (its scan, else release data).
 function Craft.AHPrice(id)
   local v = tsm(id, "dbmarket") or tsm(id, "dbminbuyout")
   if v then return v, "TSM" end
   v = auctionator(id)
   if v then return v, "Auctionator" end
+  v = scanPrice(id)
+  if v then return v, "DingRush scan" end
   v = naowhAH(id)
   if v then return v, "Naowh AH" end
   return nil
 end
 
--- #765: what disenchanting one yields on the AH (TSM's Destroy value), else nil.
-function Craft.DEPrice(id) return tsm(id, "destroy") end
+-- #765: TSM's Destroy value of one, else nil (Craft.DEPrice: prof/Disenchant.lua).
+function Craft.TSMDestroy(id) return tsm(id, "destroy") end
 
 -- new #115: the lowest buyout alone (the owner posts one copper under it): TSM dbminbuyout by the link (a random-
--- suffix green is its own item), Auctionator, Naowh. -> price, source
+-- suffix green is its own item), Auctionator, our scan, Naowh. -> price, source
 function Craft.AHLowest(id, link)
   local api = _G.TSM_API
   if type(api) == "table" and api.GetCustomPriceValue then
@@ -69,16 +117,19 @@ function Craft.AHLowest(id, link)
   end
   local v = auctionator(id)
   if v then return v, "Auctionator" end
+  v = scanPrice(id)
+  if v then return v, "DingRush scan" end
   v = naowhAH(id)
   if v then return v, "Naowh AH" end
   return nil
 end
 
--- What the prices come from: "TSM", "Auctionator", "Naowh AH" or "vendor only".
+-- What the prices come from: "TSM", "Auctionator", "DingRush scan", "Naowh AH" or "vendor only".
 function Craft.PriceSource()
   local api = _G.TSM_API
   if type(api) == "table" and api.GetCustomPriceValue then return "TSM" end
   if auctionatorAPI() then return "Auctionator" end
+  if scanHolds() then return "DingRush scan" end
   local ns = NF()
   if ns and type(ns.AuctionPrice) == "function" then return "Naowh AH" end
   return "vendor only"
@@ -118,6 +169,7 @@ function Craft.AHConfidence(id)
     local ok, v = pcall(ns.AuctionListed, id)
     n = ok and num(v) or nil
   end
+  n = n or scanListed(id)
   if n and n >= K.LISTED_ENOUGH then return K.AH_REALIZE, max(1, floor(n * K.MARKET_SHARE)) end
   return K.AH_THIN, n and max(1, floor(n * K.MARKET_SHARE)) or K.MARKET_UNKNOWN
 end
@@ -148,6 +200,7 @@ local function unitPrices(cache, id)
       local okL, n = pcall(ns.AuctionListed, id)
       u.listed = okL and num(n) or nil
     end
+    u.listed = u.listed or scanListed(id)
     local low = Craft.AHLowest and select(1, Craft.AHLowest(id)) or nil
     if low then
       u.post = max(0, floor((low - 1) * (1 - K.AH_CUT) - 0.05 * (vsell or 0)))
@@ -238,47 +291,61 @@ local function openProfession()
   return name, num(src.skillLevel) or 0, num(src.maxSkillLevel) or 0
 end
 
+-- one recipe of the scan from a DR.TradeList row
+local function scanRec(row)
+  local rec = { name = row.name, learned = row.learned, diff = DIFF_COLOR[row.rd] or DIFF_NAME[row.df] or "unknown",
+    grey = num(row.grey), ups = num(row.ups), reagents = {} }
+  if rec.grey and rec.grey <= 0 then rec.grey = nil end
+  if row.sch then
+    for k = 1, row.ns do
+      local item = row.si[k]
+      if row.sr[k] ~= false and item then rec.reagents[item] = num(row.sq[k]) or 1 end
+    end
+    local out = num(row.out)
+    if out and out > 0 then rec.product, rec.made = out, max(1, num(row.qmin) or 1) end
+  end
+  if row.req then -- #51: the station it needs ("Anvil"), for the row click
+    rec.tools = {}
+    for k, name in ipairs(row.tools) do rec.tools[k] = name end
+  end
+  return rec
+end
+
+-- #1022: a list update that moved nothing keeps the book (its time moves); moved rows get new recipe tables, the rest
+-- are kept, and the book is a new table so every memo on it sees the change
+local scanned = { book = nil, gen = nil, ver = {} }
+Craft._.scanned = scanned
 function Craft:Scan()
   local T = C_TradeSkillUI
   if not (DingRushLog and T and T.GetAllRecipeIDs and T.GetRecipeInfo) then return false end
   local prof, skill, cap = openProfession()
   if not prof then return false end
-  local okIDs, ids = pcall(T.GetAllRecipeIDs)
-  if not (okIDs and type(ids) == "table") then return false end
-  local recipes, n = {}, 0
-  for _, rid in ipairs(ids) do
-    local ok, ri = pcall(T.GetRecipeInfo, rid)
-    if ok and type(ri) == "table" and ri.name then
-      local rec = { name = ri.name, learned = ri.learned ~= false,
-        diff = DIFF_COLOR[ri.relativeDifficulty] or DIFF_NAME[ri.difficulty] or "unknown",
-        grey = num(ri.maxTrivialLevel), ups = num(ri.numSkillUps), reagents = {} }
-      if rec.grey and rec.grey <= 0 then rec.grey = nil end
-      local okS, sch = pcall(function() return T.GetRecipeSchematic and T.GetRecipeSchematic(rid, false) end)
-      if okS and type(sch) == "table" then
-        for _, rs in ipairs(type(sch.reagentSlotSchematics) == "table" and sch.reagentSlotSchematics or {}) do
-          local r = type(rs.reagents) == "table" and rs.reagents[1]
-          if rs.required ~= false and r and r.itemID then rec.reagents[r.itemID] = num(rs.quantityRequired) or 1 end
-        end
-        local out = num(sch.outputItemID)
-        if out and out > 0 then rec.product, rec.made = out, max(1, num(sch.quantityMin) or 1) end
-      end
-      -- #51: the station it needs ("Anvil"), for the row click
-      if T.GetRecipeRequirements then
-        local okR, reqs = pcall(T.GetRecipeRequirements, rid)
-        if okR and type(reqs) == "table" then
-          rec.tools = {}
-          for _, q in ipairs(reqs) do
-            if type(q) == "table" and type(q.name) == "string" then rec.tools[#rec.tools + 1] = q.name end
-          end
-        end
-      end
-      recipes[rid] = rec
+  local L = DR.TradeList.Read()
+  if not L then return false end
+  DingRushLog.recipes = type(DingRushLog.recipes) == "table" and DingRushLog.recipes or {}
+  local book = DingRushLog.recipes[prof]
+  local st = scanned
+  if st.book ~= nil and st.book == book and st.gen == L.gen and book.skill == skill and book.max == cap then
+    book.t = time()
+    return true
+  end
+  local keep = st.book == book and type(book) == "table" and type(book.recipes) == "table" and book.recipes or nil
+  local recipes, n, ver = {}, 0, st.ver
+  for i = 1, L.n do
+    local rid = L.ids[i]
+    local row = L.rows[rid]
+    if row.info and row.name then
+      local old = keep and keep[rid]
+      recipes[rid] = (old and ver[rid] == row.ver) and old or scanRec(row)
+      ver[rid] = row.ver
       n = n + 1
     end
   end
   if n == 0 then return false end
-  DingRushLog.recipes = type(DingRushLog.recipes) == "table" and DingRushLog.recipes or {}
-  DingRushLog.recipes[prof] = { skill = skill, max = cap, t = time(), recipes = recipes, naowh = naowhPlan(LINE[prof]) }
+  local nb = { skill = skill, max = cap, t = time(), recipes = recipes }
+  nb.naowh = (keep and book.skill == skill and book.max == cap) and book.naowh or naowhPlan(LINE[prof])
+  DingRushLog.recipes[prof] = nb
+  st.book, st.gen = nb, L.gen
   Craft.cache = {}
   Craft.Bump(true)
   return true
@@ -406,7 +473,7 @@ function Craft.EstimateYellow(g, diff, s)
 end
 -- Forget the cached Naowh index, the books and the advice (tests; Naowh loading late).
 function Craft.Reset()
-  naowhIndex = {}; Craft._.recipeItems = nil; Craft.cache = {}; Craft.keepIdx = nil; Craft.jobBuild = nil
+  naowhIndex = {}; Craft._.recipeItems = nil; Craft.cache = {}; Craft.keepIdx = nil; Craft.jobBuild = nil; Craft.keepParts = nil
   if Craft.JOBS then -- new #108: a half-made job goes with the memos (its keep index's flag too)
     if Craft.JOBS.byKey.keep and Craft.JOBS.byKey.keep.co then Craft.keepBuilding = false end
     Craft.JOBS.Clear()
@@ -446,6 +513,24 @@ do
       live = live, lrank = lrank, rank = useRank, nidx = nidx, gen = Craft.bookGen, list = list, scanSkill = scanSkill,
       from = from }
     return list, scanSkill, from
+  end
+  -- #1011: a number that moves when prof's recipe book inputs move (its scan, the live list, a book bump), no garbage
+  local marks = {}
+  function Craft.BookMark(prof)
+    local lg = type(DingRushLog) == "table" and DingRushLog or nil
+    local scan = lg and type(lg.recipes) == "table" and lg.recipes[prof] or nil
+    local recs = type(scan) == "table" and scan.recipes or nil
+    local sk = type(scan) == "table" and scan.skill or nil
+    local lv = lg and type(lg.live) == "table" and lg.live or nil
+    local live = lv and type(lv.recipes) == "table" and lv.recipes[prof] or nil
+    local lrank = lv and type(lv.recipesRank) == "table" and lv.recipesRank[prof] or nil
+    local m = marks[prof]
+    if not m then m = { n = 0 }; marks[prof] = m end
+    if m.lg ~= lg or m.scan ~= scan or m.recs ~= recs or m.sk ~= sk or m.live ~= live or m.lrank ~= lrank
+      or m.gen ~= Craft.bookGen then
+      m.lg, m.scan, m.recs, m.sk, m.live, m.lrank, m.gen, m.n = lg, scan, recs, sk, live, lrank, Craft.bookGen, m.n + 1
+    end
+    return m.n
   end
 end
 

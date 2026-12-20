@@ -9,11 +9,17 @@ K.STATS_DEBOUNCE = 4 -- s after a change before the sheet is read
 
 local last, pending, whys = nil, false, {}
 
+local secret = false -- a read met a secret value (#864): the snapshot is skipped and tried again later
+local function plain(v)
+  if issecretvalue and issecretvalue(v) then secret = true return nil end
+  return v
+end
 -- num differs on purpose (#495): calls a stat getter under pcall, not a value converter like DR.U.num.
 local function num(fn, ...)
   if type(fn) ~= "function" then return nil end
   local ok, v = pcall(fn, ...)
-  return ok and type(v) == "number" and v or nil
+  v = ok and plain(v)
+  return type(v) == "number" and v or nil
 end
 local function round(v) return v and floor(v * 100 + 0.5) / 100 or "" end
 
@@ -34,31 +40,38 @@ local function resists()
   for i = 1, 5 do
     local v
     if type(UnitResistance) == "function" then v = select(2, UnitResistance("player", i)) end
+    v = plain(v)
     out[i] = type(v) == "number" and v or ""
   end
   return table.concat(out, ":")
 end
 
--- The sheet's fields after level and why, as a list.
+-- The sheet's fields after level and why, as a list; nil when any value was secret (#864).
 local function read()
+  secret = false
   local s = DR.GearMath and DR.GearMath.Sheet and DR.GearMath.Sheet() or {}
+  if s.secret then secret = true end
   local st = s.stats or {}
   local rbase
   if type(UnitRangedAttackPower) == "function" then
     local ok, b, p, n = pcall(UnitRangedAttackPower, "player")
+    if ok then b, p, n = plain(b), plain(p), plain(n) end
     if ok and type(b) == "number" then rbase = b + (tonumber(p) or 0) + (tonumber(n) or 0) end
   end
   local sp = num(GetSpellBonusDamage, 2)
   local heal = num(GetSpellBonusHealing)
   if heal and (not sp or heal > sp) then sp = heal end
-  return { buffed(), st.str or "", st.agi or "", st.sta or "", st.int or "", st.spi or "", s.ap or "", rbase or "",
+  local out = { buffed(), st.str or "", st.agi or "", st.sta or "", st.int or "", st.spi or "", s.ap or "", rbase or "",
     sp or "", round(s.melee_crit), round(num(GetRangedCritChance)), round(s.spell_crit),
     round(num(GetHitModifier)), s.armor or "", resists(), s.health or "", num(UnitPowerMax, "player", 0) or "" }
+  if secret then return nil end
+  return out
 end
 
 -- Writes cs when the sheet differs from the last one written (level and why do not count; a buff change does).
 function DR:StatsSnapshot(why)
   local f = read()
+  if not f then return false end -- a secret moment is no sheet change: keep last, the next event retries
   local key = table.concat(f, ",")
   if key == last then return false end
   last = key

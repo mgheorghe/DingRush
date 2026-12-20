@@ -321,7 +321,7 @@ do
         if DR.UI and DR.UI.Refresh and now - (L.uiT or 0) >= (N.route and 0.5 or 0.1) then
           L.uiT = now
           local u0 = clock()
-          DR.UI:Refresh()
+          if DR.UI.RefreshProgress then DR.UI:RefreshProgress() else DR.UI:Refresh() end -- #1020: the bar, not the rows
           L.uiMs = clock() - u0
         end
         return true

@@ -622,7 +622,56 @@ DR.commands.sell = function(arg)
   DR.Print("sell: what you kept at a merchant (/dr sell reset offers it all again)")
   for _, l in ipairs(lines) do DR.Print("  " .. l) end
 end
-DR:On("BAG_UPDATE_DELAYED", function() UI:RepaintBags() end)
+-- #1021: a bag change repaints the open bags after the event, in slices; a gear scan the change needs runs as a job first
+-- (the paint would run it whole: the game's worst bag event, 480 ms)
+local BK = { SLICE_MS = 3, WAIT_MAX = 50 }
+UI.BagsK = BK
+do
+  local job = { queued = false }
+  UI.bagPaint = job
+  local step
+  local function kick(d) if not job.queued then job.queued = true; C_Timer.After(d or 0, step) end end
+  local function build()
+    local list = {}
+    job.bank = {}
+    for _, frame in ipairs(bagFrames) do
+      if frame.IsShown and frame:IsShown() and frame.EnumerateValidItems then
+        for _, button in frame:EnumerateValidItems() do list[#list + 1] = button end
+      end
+    end
+    local bank = _G.BankFrame
+    if bank and bank.IsShown and bank:IsShown() then
+      for i = 1, _G.NUM_BANKGENERIC_SLOTS or 24 do
+        local b = _G["BankFrameItem" .. i]
+        if b and b.GetID then list[#list + 1] = b; job.bank[b] = true end
+      end
+    end
+    return list
+  end
+  step = DR.Safe("bags repaint", function()
+    job.queued = false
+    local L, combat = DR.Live, InCombatLockdown and InCombatLockdown()
+    if not job.list and not combat and L and L.ScanGearSliced and job.waits < BK.WAIT_MAX and L:GearStale() then
+      job.waits = job.waits + 1
+      if not L.gearJob then L:ScanGearSliced(GetTime()) end
+      return kick(0.1)
+    end
+    job.list = job.list or build()
+    local stopAt = debugprofilestop and debugprofilestop() + BK.SLICE_MS
+    while job.i < #job.list do
+      job.i = job.i + 1
+      local b = job.list[job.i]
+      if job.bank[b] then pcall(UI.PaintAdvice, b, -1, b:GetID()) else pcall(UI.PaintButton, b) end
+      if stopAt and job.i < #job.list and debugprofilestop() >= stopAt then return kick() end
+    end
+    job.list = nil
+  end)
+  function UI.BagsRepaintSoon() -- (also when a gear scan lands with new verdicts: live/GearScan.lua)
+    job.list, job.i, job.waits = nil, 0, 0
+    if C_Timer and C_Timer.After then kick() else UI:RepaintBags() end
+  end
+  DR:On("BAG_UPDATE_DELAYED", function() UI.BagsRepaintSoon() end)
+end
 -- #386: a spec swap moves the role marks: the open bags repaint once the gear is read again
 for _, ev in ipairs({ "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED" }) do
   DR:On(ev, function()

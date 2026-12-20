@@ -17,7 +17,7 @@ end
 -- #166: the plan's timeline from where you stand: each step's predicted seconds with the walk or flight to it, and
 -- the XP it earns (kill XP over its work, quest XP at a turn-in's end). A trainer, vendor, flight, hearth: no kill XP.
 do
-  XB.TALK = { ACCEPT = 15, TURNIN = 20, GETFP = 10, NOTE = 0 }
+  XB.TALK = { ACCEPT = DR.Model.K.TALK_SEC, TURNIN = DR.Model.K.HANDIN_SEC, GETFP = 10, NOTE = 0 }
   XB.TRAIN_SEC = 60
   XB.NEAR_BEST = 0.85   -- eating now must cover this share of what eating at the first kill would
   XB.TL_EVERY = 2       -- the timeline is worked out again after this many seconds (or another step / route)
@@ -34,7 +34,7 @@ do
     if RP and RP.LiveTravel then return RP.LiveTravel end
     return function(a, b)
       local d = DR.Nav.PointDistance(a, b)
-      return d and d * 1.35 / 7 or 300
+      return d and d * DR.Model.K.PATH / DR.Model.K.RUN or 300
     end
   end
 
@@ -292,23 +292,26 @@ function XB:Want(id, rec, now, first, kill, atStop)
   return XB.Text(rec, missing and 0 or stacks)
 end
 
--- XB.offer: the nudge (#143: a NOW action, the NOW card's buff row); never in combat, dead or on a taxi. A route BUFF
--- step is the step itself (Navigator's Use row uses the item): no tip doubles it.
-function XB:Tick(now)
-  now = now or GetTime()
+-- The bags and the auras, out of combat. The kill and hand-in records need the buffs with the live hints off too (/dr only).
+function XB:Scan(now)
   -- #182: a bag, aura or combat-end event marks the scan dirty; with nothing marked, every SCAN_FLOOR s heals a
   -- missed one (SCAN_EVERY with Live's memos off)
   local L = DR.Live
   local every = (L and L.noMemo) and XB.SCAN_EVERY or XB.SCAN_FLOOR
-  if not self.scanT or now - self.scanT >= every or (self.dirty and now - self.scanT >= 2) then
-    if not inCombat() then
-      self.scanT, self.dirty = now, nil
-      local ok, err = pcall(self.ScanBags, self)
-      if not ok then DR:Error("xpbuff bags", err) end
-      ok, err = pcall(self.ScanAuras, self)
-      if not ok then DR:Error("xpbuff auras", err) end
-    end
-  end
+  if self.scanT and now - self.scanT < every and not (self.dirty and now - self.scanT >= 2) then return end
+  if inCombat() then return end
+  self.scanT, self.dirty = now, nil
+  local ok, err = pcall(self.ScanBags, self)
+  if not ok then DR:Error("xpbuff bags", err) end
+  ok, err = pcall(self.ScanAuras, self)
+  if not ok then DR:Error("xpbuff auras", err) end
+end
+
+-- XB.offer: the nudge (#143: a NOW action, the NOW card's buff row); never in combat, dead or on a taxi. A route BUFF
+-- step is the step itself (Navigator's Use row uses the item): no tip doubles it.
+function XB:Tick(now)
+  now = now or GetTime()
+  self:Scan(now)
   local offer
   local N = DR.Nav
   local cur = N and N.Current and N:Current()

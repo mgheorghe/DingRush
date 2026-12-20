@@ -75,7 +75,8 @@ do
     if okX and xw then return nil end
     -- gear
     if classID == 2 or classID == 4 then
-      if not inCombat() and Live:GearStale() then Live:ScanGear(GetTime()) end
+      -- (#1012: no scan here: a piece the job has not read stays; its landing decides again)
+      if Live:GearUnread(bag, slot, info) then return nil end
       local ge = Live.gearEval and Live.gearEval[bag .. ":" .. slot]
       if not ge or ge.upgrade then return nil end -- #753: only an upgrade stays out of it
       if ge.later then
@@ -147,10 +148,14 @@ do
   K.DECIDE_SEC, K.SLICE_MS = 60, 6
   local decideGen = 0
   function Bank.DecideChanged() decideGen = decideGen + 1 end
+  -- #1021: not TRADE_SKILL_LIST_UPDATE (the window re-lists on every cast): Live.recipeVer, when a recipe or color moved
   for _, ev in ipairs({ "PLAYER_LEVEL_UP", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "SKILL_LINES_CHANGED",
-    "TRADE_SKILL_LIST_UPDATE", "PLAYER_EQUIPMENT_CHANGED", "TRAINER_CLOSED" }) do
+    "PLAYER_EQUIPMENT_CHANGED", "TRAINER_CLOSED" }) do
     DR:On(ev, Bank.DecideChanged)
   end
+  local function gen() return decideGen + (Live.recipeVer or 0) * 4294967296 end
+  -- #1021: a decision made on a craft memo served stale is kept until that memo's cut generation moves (as the memo's own)
+  local function cutGen() local C = DR.Craft; local m = C and C.MEMO return m and m.cutGen or 0 end
   local function decideKey(info)
     return tostring(info.hyperlink or info.itemID) .. "|" .. tostring(info.stackCount or 1) .. "|" ..
       tostring(info.isBound and 1 or 0) .. "|" .. tostring(itemCount(info.itemID))
@@ -170,6 +175,7 @@ do
         if info then
           local k = decideKey(info)
           local d = job.memo[k]
+          if d ~= nil and job.cut[k] and job.cut[k] ~= cutGen() then d = nil end
           if d == nil then
             local M = DR.Craft and DR.Craft.Memo
             local snap = M and M.Begin()
@@ -178,7 +184,7 @@ do
             if not ok then DR:Error("bank decide", v); v = nil end
             d = v or false
             -- a decision made on a craft memo served as it was (its new value in a job) is not kept (#108)
-            if not (M and DR.Craft.JOBS.On() and snap ~= M.Begin()) then job.memo[k] = d end
+            job.memo[k], job.cut[k] = d, (M and DR.Craft.JOBS.On() and snap ~= M.Begin()) and cutGen() or nil
             job.decided = job.decided + 1
           end
           if d then
@@ -211,14 +217,15 @@ do
     local to = self:Alt()
     local level, route = myLevel(), routeOf()
     local job = self.candJob
-    if job and not (job.cand == c and job.to == to and job.gen == decideGen and job.level == level and job.route == route) then
+    if job and not (job.cand == c and job.to == to and job.gen == gen() and job.level == level and job.route == route) then
       job = nil
     end
     if not job then
-      local keep = c and c.memo and c.to == to and c.gen == decideGen and c.level == level and c.route == route
+      local keep = c and c.memo and c.to == to and c.gen == gen() and c.level == level and c.route == route
         and now - (c.memoT or 0) < K.DECIDE_SEC
-      job = { cand = c, to = to, gen = decideGen, level = level, route = route, bag = 0, slot = 1, list = {},
-        memo = keep and c.memo or {}, memoT = keep and c.memoT or now, decided = 0, sliced = clockMs() ~= nil }
+      job = { cand = c, to = to, gen = gen(), level = level, route = route, bag = 0, slot = 1, list = {},
+        memo = keep and c.memo or {}, cut = keep and c.cut or {}, memoT = keep and c.memoT or now, decided = 0,
+        sliced = clockMs() ~= nil }
       if not (to and to ~= Bank.Me()) then job.bag = 5 end
     end
     local done
@@ -250,8 +257,8 @@ do
       return nil, to
     end
     self.candJob = nil
-    self.cand = { t = now, list = job.list, to = to, memo = job.memo, memoT = job.memoT, gen = job.gen, level = level,
-      route = route }
+    self.cand = { t = now, list = job.list, to = to, memo = job.memo, cut = job.cut, memoT = job.memoT, gen = job.gen,
+      level = level, route = route }
     return job.list, to
   end
 
@@ -262,7 +269,7 @@ do
     local c = self.would
     if c and now - c.t < 30 then return c.n, c.free end
     local level, route = myLevel(), routeOf()
-    local keep = c and c.memo and c.gen == decideGen and c.level == level and c.route == route
+    local keep = c and c.memo and c.gen == gen() and c.level == level and c.route == route
       and now - (c.memoT or 0) < K.DECIDE_SEC
     local memo, memoT = keep and c.memo or {}, keep and c.memoT or now
     local n = 0
@@ -284,7 +291,7 @@ do
       end
     end
     local free = tonumber(Live.freeSlots)
-    self.would = { t = now, n = n, free = free, memo = memo, memoT = memoT, gen = decideGen, level = level, route = route }
+    self.would = { t = now, n = n, free = free, memo = memo, memoT = memoT, gen = gen(), level = level, route = route }
     return n, free
   end
 

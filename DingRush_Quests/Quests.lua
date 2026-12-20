@@ -2,7 +2,7 @@
 -- Source: the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00), never ship it. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "questdeps", made = 1797423536, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00), never ship it" }, {
+DR.Data:Register({ kind = "questdeps", made = 1797552545, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00), never ship it" }, {
 [2] = {chain={861,20},inGroupWith={23,24},preQuestSingle={6383}},
 [5] = {chain={163,2},nextQuestInChain=93},
 [6] = {chain={783,16},preQuestSingle={18}},

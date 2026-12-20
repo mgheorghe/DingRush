@@ -75,7 +75,7 @@ function Nav:Tick()
   self:UpdateArrow(false) -- follows DR.Live's waypoint when it has one
   if tickN % 2 == 0 and DR.AdviceScan then DR:AdviceScan(self) end -- ad/ao records (#43)
   if tickN % 5 == 0 then self:WatchQuestieFocus(); self:ApplyQuestieFocus() end
-  if DR.UI then T("nav: window", DR.UI.Soon, DR.UI) end -- #234: in slices from the next frame
+  if DR.UI then T("nav: window", DR.UI.TickSoon or DR.UI.Soon, DR.UI) end -- #234 slices; #1009: only when an input moved
 end
 
 ---------------------------------------------------------------------------
@@ -690,9 +690,10 @@ DR:On("PLAYER_LOGIN", function()
   for _, k in ipairs({ "autoSellJunk", "autoRepair", "questieFocus" }) do
     if DingRushDB.settings[k] == nil then DingRushDB.settings[k] = true end
   end
-  Nav:Load()
-  Nav:PollXP()
-  if DR.UI then DR.UI:Create() end
+  local step = DR.Perf.Step -- #1012: each step timed in debug mode
+  step("Nav:Load", Nav.Load, Nav)
+  step("Nav:PollXP", Nav.PollXP, Nav)
+  if DR.UI then step("UI:Create", DR.UI.Create, DR.UI, true) end -- #1012: its parts in the frames after
   Nav.stepStartT = GetTime()
   C_Timer.After(3, DR.Safe("nav start", function()
     -- The quest log is loaded by now, so "not in the log" means abandoned.

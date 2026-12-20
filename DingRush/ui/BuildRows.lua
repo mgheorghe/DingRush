@@ -13,7 +13,7 @@ function UI.NoDataRow(rows)
   if not (RP and RP.LiveCan) then return end
   local ok, can = pcall(RP.LiveCan, RP)
   if not ok or can then return end
-  local line = DR.Data and DR.Data.NEEDS_LINE or "Install Questie or the DingRush data plugin for live re-planning"
+  local line = DR.Data and DR.Data.NEEDS_LINE or "Install Questie for live re-planning"
   rows.buff, rows.buffKind = "|cffff9040" .. line .. "|r", "nodata"
   rows.short.buff = { "|cffff9040Install Questie for live re-planning|r" }
   rows.tips.buff = { { title = "No live re-planning" },

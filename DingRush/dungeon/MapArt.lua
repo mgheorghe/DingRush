@@ -1,5 +1,5 @@
 -- Dungeon floor art (#846): the client's WMO minimap tiles (DR.DungeonArt, MapArtData.lua) drawn to scale in the
--- map window: drag to pan, wheel to zoom, right-click to fit, bosses at their spawn spots, a floor picker; and
+-- map window: drag to pan, wheel to zoom, right-click to fit, bosses at their spawn spots, levels by band (#900); and
 -- D.MapToPx, world yards to map pixels, for the position dot (#847). Without art the window keeps its boxes.
 local _, DR = ...
 local D = DR.Dungeon
@@ -15,13 +15,36 @@ D.artViews = D.artViews or {} -- [key] = the last view of a dungeon, kept while 
 
 function D.ArtOf(key) return key and DR.DungeonArt and DR.DungeonArt[key] or nil end
 
--- World box of a floor's tiles (all floors when fl is nil), only those within r yards of (fx, fy) when given:
+-- Level bands (#900): a height within H yards of your level is yours (0), lower -1, higher +1. Others are dimmed to
+-- DIM, desaturated and tinted (cool below, warm above); yours draws on top.
+D.ART_LEVEL = { H = 12, DIM = 0.45, [-1] = { 0.55, 0.7, 1 }, [1] = { 1, 0.7, 0.45 } }
+local LV = D.ART_LEVEL
+function D.ArtBand(z, lz)
+  if not (z and lz) then return 0 end
+  return z < lz - LV.H and -1 or (z > lz + LV.H and 1 or 0)
+end
+
+-- #903: height z's band in view v: by the level button's range (v.only = {lo, hi}) when one level is picked.
+function D.ViewBand(v, z)
+  local o = v.only
+  if o and z then return z < o[1] and -1 or (z > o[2] and 1 or 0) end
+  return D.ArtBand(z, v.lz)
+end
+
+-- Colour (r, g, b, a) of band b: yours as given, the others mixed half toward the band's tint and dimmed.
+function D.ArtTint(b, r, g, bl, al)
+  local t = LV[b]
+  if not t then return r, g, bl, al end
+  return (r + t[1]) / 2, (g + t[2]) / 2, (bl + t[3]) / 2, al * LV.DIM
+end
+
+-- World box of the tiles in level lz's band (all when lz is nil), only those within r yards of (fx, fy) when given:
 -- south x0, north x1, east y0, west y1.
-local function bounds(a, fl, fx, fy, r)
+local function bounds(a, lz, fx, fy, r)
   local t, sz, x0, x1, y0, y1 = a.t, a.size, nil, nil, nil, nil
   for i = 1, #t, 4 do
     local x, y = t[i + 1], t[i + 2]
-    if (fl == nil or t[i + 3] == fl) and (not fx or (x - sz < fx + r and x > fx - r and y - sz < fy + r and y > fy - r)) then
+    if (lz == nil or D.ArtBand(t[i + 3], lz) == 0) and (not fx or (x - sz < fx + r and x > fx - r and y - sz < fy + r and y > fy - r)) then
       x0, x1 = min(x0 or x - sz, x - sz), max(x1 or x, x)
       y0, y1 = min(y0 or y - sz, y - sz), max(y1 or y, y)
     end
@@ -29,21 +52,21 @@ local function bounds(a, fl, fx, fy, r)
   return x0, x1, y0, y1
 end
 
--- A view of dungeon key fitted to a w x h map on floor fl, to the tiles within r yards of (fx, fy) when given:
--- {key, a, w, h, cx, cy (world centre), s (px per yard), fit (the whole floor's scale), floor}.
-function D.ArtFit(key, w, h, fl, fx, fy, r)
+-- A view of dungeon key fitted to a w x h map on your level lz's tiles (#900), to those within r yards of (fx, fy)
+-- when given: {key, a, w, h, cx, cy (world centre), s (px per yard), fit (your level's scale), lz}.
+function D.ArtFit(key, w, h, lz, fx, fy, r)
   local a = D.ArtOf(key)
   if not a or type(a.t) ~= "table" or #a.t < 4 then return nil end
-  fl = fl or 0
+  local fl = lz
   local x0, x1, y0, y1 = bounds(a, fl)
-  if not x0 then fl = 0; x0, x1, y0, y1 = bounds(a) end
+  if not x0 then fl = nil; x0, x1, y0, y1 = bounds(a) end
   local fit = min(w / max(1, y1 - y0), h / max(1, x1 - x0))
   if fx and fy then
     local f0, f1, g0, g1 = bounds(a, fl, fx, fy, r or WING)
     if f0 then x0, x1, y0, y1 = f0, f1, g0, g1 end
   end
   local s = min(w / max(1, y1 - y0), h / max(1, x1 - x0), fit * ZMAX)
-  local v = { key = key, a = a, w = w, h = h, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, s = s, fit = fit, floor = fl }
+  local v = { key = key, a = a, w = w, h = h, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, s = s, fit = fit, lz = lz }
   D.artViews[key] = v
   return v
 end
@@ -79,33 +102,42 @@ function D.ArtPan(dx, dy) -- the map follows a drag of dx right, dy down (pixels
   v.cx, v.cy = v.cx + dy / v.s, v.cy + dx / v.s
 end
 
--- The tiles of the view's floor that touch the map: {fid, px, py, size} in pixels (a reused list), and its count.
+-- The tiles that touch the map: {fid, px, py, size, band} in pixels (a reused list), and its count.
 local vis, visN = {}, 0
 function D.ArtVisible(v)
   v = v or D.artView
   visN = 0
-  if not v then return vis, 0 end
+  if not v or v.plan then return vis, 0 end -- #1002: the plan replaces the tiles
   local a, t = v.a, v.a.t
   local size = a.size * v.s
   for i = 1, #t, 4 do
-    if t[i + 3] == v.floor then
-      local px, py = v.w / 2 + (v.cy - t[i + 2]) * v.s, v.h / 2 + (v.cx - t[i + 1]) * v.s
-      if px < v.w and py < v.h and px + size > 0 and py + size > 0 then
-        visN = visN + 1
-        local r = vis[visN] or {}
-        vis[visN] = r
-        r[1], r[2], r[3], r[4] = t[i], px, py, size
-      end
+    local px, py = v.w / 2 + (v.cy - t[i + 2]) * v.s, v.h / 2 + (v.cx - t[i + 1]) * v.s
+    if px < v.w and py < v.h and px + size > 0 and py + size > 0 then
+      visN = visN + 1
+      local r = vis[visN] or {}
+      vis[visN] = r
+      r[1], r[2], r[3], r[4], r[5] = t[i], px, py, size, D.ViewBand(v, t[i + 3])
     end
   end
   for i = visN + 1, #vis do vis[i] = nil end
   return vis, visN
 end
 
--- The floor a boss stands on, else 0.
-local function bossFloor(a, npc)
-  local b = npc and a.bosses and a.bosses[npc]
-  return b and b[3] or 0
+-- Your level (#900): the median height of the tiles under the sub-zone's boxes, else the next boss's, else your
+-- position's nearest walk node's; nil when none is known.
+function D.ArtLevel(a, boxes, nextSpot, map, px, py)
+  local zs, t, sz = {}, a.t, a.size
+  for k = 1, boxes and #boxes - 3 or 0, 4 do
+    for i = 1, #t, 4 do
+      local x, y = t[i + 1], t[i + 2]
+      if x - sz < boxes[k + 2] and x > boxes[k] and y - sz < boxes[k + 3] and y > boxes[k + 1] then zs[#zs + 1] = t[i + 3] end
+    end
+  end
+  if #zs > 0 then table.sort(zs); return zs[floor((#zs + 1) / 2)] end
+  if nextSpot and nextSpot[3] then return nextSpot[3] end
+  local g = map and DR.DungeonWalk and DR.DungeonWalk[map]
+  local node = px and g and g.z and D.WalkNearest and D.WalkNearest(map, px, py)
+  return node and g.z[node] or nil
 end
 
 ---------------------------------------------------------------------------------------------------- drawing
@@ -118,11 +150,10 @@ local function canvas(f)
   c:EnableMouse(true)
   if c.EnableMouseWheel then c:EnableMouseWheel(true) end
   c.tiles, c.marks = {}, {}
-  c.ring = c:CreateTexture(nil, "ARTWORK")
-  c.ring:SetColorTexture(0.2, 1, 0.3, 0.25)
+  c.youRing = c:CreateTexture(nil, "OVERLAY", nil, 6) -- #1003: the you-marker, a dot in a ring or a soft disc
+  c.youRing:SetTexture(D.ART_MARK.RING_TEX)
   c.dot = c:CreateTexture(nil, "OVERLAY", nil, 7)
-  c.dot:SetSize(8, 8)
-  c.dot:SetColorTexture(0.2, 1, 0.3, 1)
+  c.dot:SetTexture(D.ART_MARK.DISC_TEX)
   local function cursor()
     local x, y = GetCursorPosition()
     local sc = c:GetEffectiveScale() or 1
@@ -135,7 +166,11 @@ local function canvas(f)
   c:SetScript("OnMouseDown", function(_, btn)
     if btn == "RightButton" then
       local v = D.artView
-      if v then D.artView = D.ArtFit(v.key, v.w, v.h, v.floor); D.ArtLayout(f) end
+      if v then D.artView = D.ArtFit(v.key, v.w, v.h, v.lz); D.ArtLayout(f) end
+      return
+    end
+    if (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) then -- #880: I'm here
+      if D.MapClickHere then D.MapClickHere(cursor()) end
       return
     end
     c.drag = { cursor() }
@@ -147,11 +182,6 @@ local function canvas(f)
     local px, py = cursor()
     if px ~= d[1] or py ~= d[2] then D.ArtPan(px - d[1], py - d[2]); d[1], d[2] = px, py; D.ArtLayout(f) end
   end)
-  local fb = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  fb:SetSize(70, 18)
-  fb:SetPoint("TOPRIGHT", f.map, "TOPRIGHT", -2, -2)
-  fb:SetScript("OnClick", function() D.ArtFloor() end)
-  c.floorBtn = fb
   f.art = c
   return c
 end
@@ -160,6 +190,7 @@ end
 function D.ArtLayout(f)
   local c, v = f and rawget(f, "art"), D.artView
   if not (c and v) then return end
+  if D.PlanLayout then D.PlanLayout(c, v) end -- #1002: the floor plan under the route
   local list, n = D.ArtVisible(v)
   local tc = v.a.tc
   for i = 1, n do
@@ -167,36 +198,86 @@ function D.ArtLayout(f)
     if not tx then tx = c:CreateTexture(nil, "BACKGROUND"); c.tiles[i] = tx end
     tx:SetTexture(r[1])
     if tc then tx:SetTexCoord(unpack(tc)) end
+    local on = r[5] == 0 -- #900: your level on top in full colour, the others dimmed and tinted
+    if tx.SetDrawLayer then tx:SetDrawLayer("BACKGROUND", on and 1 or -1) end
+    if tx.SetDesaturated then tx:SetDesaturated(not on) end
+    tx:SetVertexColor(D.ArtTint(r[5], 1, 1, 1, 1))
     tx:ClearAllPoints(); tx:SetPoint("TOPLEFT", c, "TOPLEFT", r[2], -r[3]); tx:SetSize(r[4] + 0.5, r[4] + 0.5)
-    tx:Show()
+    if v.only and not on then tx:Hide() else tx:Show() end -- #903: a picked level alone
   end
   for i = n + 1, #c.tiles do c.tiles[i]:Hide() end
   c.shown = n
-  local p = v.pos -- #847's estimate {x, y, yards}: the dot and its accuracy square, set by D.MapPosPx
+  local p, YM = v.pos, D.ART_MARK -- #847's estimate {x, y, yards}, set by D.MapPosPx
   local qx, qy
-  if p then qx, qy = D.MapToPx(p[1], p[2]) end
-  if qx then
-    local d = max(8, 2 * p[3] * v.s)
+  if p then qx, qy = D.MapToPx(p[1], p[2], v.posZ) end
+  if qx then -- #1003: within YOU_TIGHT yd a dot in a ring, wider a soft disc of at most YOU_DISC px
+    local wide = p[3] > YM.YOU_TIGHT
+    local d = wide and min(YM.YOU_DISC, max(YM.YOU_RING, 2 * p[3] * v.s)) or YM.YOU_DOT
+    c.dot:SetSize(d, d); c.dot:SetVertexColor(1, 1, 1, wide and YM.YOU_DISC_A or 1)
     c.dot:ClearAllPoints(); c.dot:SetPoint("CENTER", c, "TOPLEFT", qx, -qy); c.dot:Show()
-    c.ring:ClearAllPoints(); c.ring:SetPoint("CENTER", c, "TOPLEFT", qx, -qy); c.ring:SetSize(d, d); c.ring:Show()
-    c.posAt = { qx, qy, d }
+    local ring = rawget(c, "youRing")
+    if ring and not wide then
+      ring:SetSize(YM.YOU_RING, YM.YOU_RING); ring:SetVertexColor(1, 1, 1, 0.9)
+      ring:ClearAllPoints(); ring:SetPoint("CENTER", c, "TOPLEFT", qx, -qy); ring:Show()
+    elseif ring then ring:Hide() end
+    c.posAt = { qx, qy, d, wide }
   else
-    c.dot:Hide(); c.ring:Hide(); c.posAt = nil
+    c.dot:Hide(); c.posAt = nil
+    if rawget(c, "youRing") then c.youRing:Hide() end
   end
+  local z = D.ArtScale(v)
   for _, m in ipairs(c.marks) do
     local b = m.spot
+    if b then D.MarkStyle(m, m.btn, m.kind, z) end
     local px, py
-    if b then px, py = D.MapToPx(b[1], b[2]) end
-    if px and b[3] == v.floor and px >= 0 and py >= 0 and px <= v.w and py <= v.h then
+    if b then px, py = D.MapToPx(b[1], b[2], b[3]) end
+    if px and px >= 0 and py >= 0 and px <= v.w and py <= v.h then
+      m.band = D.ViewBand(v, b[3]) -- #900: a mark off your level is dimmed
       m.btn:ClearAllPoints(); m.btn:SetPoint("CENTER", c, "TOPLEFT", px, -py); m.btn:Show()
+      if m.btn.SetAlpha then m.btn:SetAlpha(m.band == 0 and 1 or LV.DIM + 0.15) end
       m.at = { px, py }
     else
       m.btn:Hide(); m.at = nil
     end
   end
+  D.ArtSideBySide(c, z)
   D.ArtLabels(c, v)
   if D.RouteLayout then D.RouteLayout(c, v) end
+  if D.GuideLayout then D.GuideLayout(c, v) end -- #903: the compass arrow and the level-change marks
   D.ArtZoneLayout(c, v)
+end
+
+-- #1070: badges closer than one badge's width sit side by side in boss order, centred on the shared spot (m.at stays
+-- the centre); one soft ring for the group, drawn by its first badge.
+function D.ArtSideBySide(c, z)
+  local w, done = D.ART_MARK.next[4] * z, {}
+  for i, m in ipairs(c.marks) do
+    m.span = nil
+    if m.at and m.btn:IsShown() and not done[m] then
+      local g = { m }
+      for j = i + 1, #c.marks do
+        local o = c.marks[j]
+        if o.at and not done[o] and (o.at[1] - m.at[1]) ^ 2 + (o.at[2] - m.at[2]) ^ 2 < w * w then g[#g + 1] = o end
+      end
+      local n, ring = #g, nil
+      for k, o in ipairs(g) do
+        done[o] = true
+        local dx = (k - (n + 1) / 2) * (w + 1)
+        o.dx = dx -- m.at stays the group's centre
+        o.btn:ClearAllPoints(); o.btn:SetPoint("CENTER", c, "TOPLEFT", m.at[1] + dx, -m.at[2])
+        o.span = n > 1 and (n * (w + 1) - 1) / 2 or nil
+        if o.halo and o.halo:IsShown() then
+          if ring then o.halo:Hide() else
+            ring = o
+            if n > 1 then
+              o.halo:ClearAllPoints(); o.halo:SetPoint("CENTER", c, "TOPLEFT", m.at[1], -m.at[2])
+              o.halo:SetSize(o.size * D.ART_MARK.HALO + (n - 1) * (w + 1), o.size * D.ART_MARK.HALO)
+            end
+          end
+        end
+      end
+    end
+  end
 end
 
 local function plainOf(g)
@@ -236,8 +317,10 @@ function D.ArtLabels(c, v)
       fs:SetText(g.text)
       local w = tonumber(fs:GetStringWidth()) or 0
       if w <= 0 then w = #plainOf(g) * 5.5 end
-      local lx = g.px + 6
-      if lx + w > v.w - 2 then lx = g.px - 6 - w end
+      local off = (head.ringSize or head.size) and (head.ringSize or head.size) / 2 + 3 or 6 -- clear of the mark
+      off = max(off, (head.span or 0) + 3)
+      local lx = g.px + off
+      if lx + w > v.w - 2 then lx = g.px - off - w end
       lx = max(2, min(lx, v.w - w - 2))
       local ly = max(2, min(g.py - LABEL_H / 2, v.h - LABEL_H - 2))
       for _, o in ipairs(placed) do
@@ -257,22 +340,75 @@ end
 
 
 local markButton
-local MARK = { down = { 0.5, 0.5, 0.5 }, next = { 1, 0.82, 0 }, up = { 0.9, 0.25, 0.2 } }
+-- Boss badges (#1003): colour and size (px at zoom 1) per kind: the next boss an amber disc, a later one a pale ring,
+-- both with the run number; a boss the plan skips a small hollow ring; a dead one the skull, dimmed (a: alpha).
+D.ART_MARK = { next = { 1, 0.85, 0.1, 18 }, up = { 0.85, 0.86, 0.88, 15 }, skip = { 0.85, 0.86, 0.88, 7, a = 0.6 },
+  down = { 1, 1, 1, 14, a = 0.5 }, ZMAX = 2, SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8",
+  DISC_TEX = "Interface\\AddOns\\DingRush\\media\\MapDot", RING_TEX = "Interface\\AddOns\\DingRush\\media\\MapBadge",
+  YOU_TIGHT = 15, YOU_DOT = 7, YOU_RING = 15, YOU_DISC = 40, YOU_DISC_A = 0.22, HALO = 3, HALO_A = 0.45 }
+local MARK = D.ART_MARK
 
--- A boss mark: a dot that names its spot on hover (a label, and every boss there in the tooltip).
+-- A mark's label: a skull for a dead boss, the name (its run number is on the badge).
+function D.MarkText(b)
+  return format("%s|cff%s%s|r", b.down and ("|T" .. MARK.SKULL .. ":0|t ") or "",
+    b.down and "808080" or (b.next and "ffd100" or "ffffff"), tostring(b.name))
+end
+
+-- How much marks and route grow at view v's zoom: 1 at the whole floor, the root of the zoom past it, capped.
+function D.ArtScale(v)
+  if not (v and v.s and v.fit and v.fit > 0) then return 1 end
+  return min(MARK.ZMAX, max(1, (v.s / v.fit) ^ 0.5))
+end
+
+-- Styles mark m on holder frame h as kind "next" | "up" | "skip" | "down" at size factor z (D.ART_MARK): the badge
+-- texture tinted, m.order written on next and up badges (dark on amber, white in the ring), the skull for a dead boss.
+function D.MarkStyle(m, h, kind, z)
+  local st = MARK[kind] or MARK.up
+  local size = st[4] * (z or 1)
+  if not m.dot then m.dot = h:CreateTexture(nil, "ARTWORK"); m.dot:SetPoint("CENTER", h, "CENTER", 0, 0) end
+  if kind == "down" then
+    if not m.icon then
+      m.icon = h:CreateTexture(nil, "OVERLAY"); m.icon:SetTexture(MARK.SKULL); m.icon:SetPoint("CENTER", h, "CENTER", 0, 0)
+    end
+    m.dot:Hide(); m.icon:SetSize(size, size); m.icon:SetVertexColor(1, 1, 1, st.a or 1); m.icon:Show()
+  else
+    if m.icon then m.icon:Hide() end
+    m.dot:SetTexture(kind == "next" and MARK.DISC_TEX or MARK.RING_TEX)
+    m.dot:SetVertexColor(st[1], st[2], st[3], st.a or 1); m.dot:SetSize(size, size); m.dot:Show()
+  end
+  if m.order and (kind == "next" or kind == "up") then
+    if not m.num then
+      m.num = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); m.num:SetPoint("CENTER", h, "CENTER", 0, 0)
+    end
+    local c = kind == "next" and 0.08 or 1
+    m.num:SetText(tostring(m.order)); m.num:SetTextColor(c, c, c)
+    m.num:Show()
+  elseif m.num then m.num:Hide() end
+  if m.ap and kind ~= "down" then -- #1059: placed by its room only: a soft ring reads "somewhere around here"
+    if not m.halo then m.halo = h:CreateTexture(nil, "BACKGROUND"); m.halo:SetPoint("CENTER", h, "CENTER", 0, 0) end
+    m.halo:ClearAllPoints(); m.halo:SetPoint("CENTER", h, "CENTER", 0, 0)
+    m.halo:SetTexture(MARK.RING_TEX); m.halo:SetVertexColor(st[1], st[2], st[3], MARK.HALO_A)
+    m.halo:SetSize(size * MARK.HALO, size * MARK.HALO); m.halo:Show()
+  elseif m.halo then m.halo:Hide() end
+  if h.SetSize then h:SetSize(size + 4, size + 4) end
+  m.kind, m.size, m.ringSize = kind, size, kind == "next" and size or nil
+  return size
+end
+
+-- A boss mark that names its spot on hover (a label, and every boss there in the tooltip; dead ones grey).
 markButton = function(f, c, m)
   local b = CreateFrame("Button", nil, c)
   b:SetSize(12, 12)
-  m.dot = b:CreateTexture(nil, "OVERLAY")
-  m.dot:SetSize(7, 7); m.dot:SetPoint("CENTER", b, "CENTER", 0, 0)
   b:SetScript("OnEnter", function(self)
     c.hover = m
     D.ArtLayout(f)
     local tt, g = GameTooltip, m.group
     if tt and tt.SetOwner and g then
       tt:SetOwner(self, "ANCHOR_RIGHT")
-      tt:SetText(m.group.marks[1].name)
-      for i = 2, #g.marks do tt:AddLine(g.marks[i].name, 1, 1, 1) end
+      for i, o in ipairs(g.marks) do
+        local nm, grey = o.down and (o.name .. " (dead)") or o.name, o.down and 0.5 or 1
+        if i == 1 then tt:SetText(nm, grey, grey, grey) else tt:AddLine(nm, grey, grey, grey) end
+      end
       tt:Show()
     end
   end)
@@ -303,7 +439,7 @@ end
 function D.ArtZoneLayout(c, v)
   local b = rawget(c, "zoneBoxes")
   local edges = rawget(c, "zoneEdges") or {}
-  local at = {}
+  local at, pa = {}, rawget(c, "posAt")
   c.zoneEdges, c.zoneAt = edges, at
   local k = 0
   for i = 1, b and #b - 3 or 0, 4 do
@@ -315,7 +451,8 @@ function D.ArtZoneLayout(c, v)
       for e = 1, 4 do
         k = k + 1
         local t = edges[k]
-        if not t then t = c:CreateTexture(nil, "ARTWORK", nil, -1); t:SetColorTexture(1, 0.82, 0, 0.4); edges[k] = t end
+        if not t then t = c:CreateTexture(nil, "ARTWORK", nil, -1); edges[k] = t end
+        t:SetColorTexture(1, 0.82, 0, pa and pa[4] and 0.9 or 0.4) -- #900: brighter when they outline a wide estimate
         t:ClearAllPoints()
         if e == 1 then t:SetPoint("TOPLEFT", c, "TOPLEFT", ax, -ay); t:SetSize(w, 1)
         elseif e == 2 then t:SetPoint("TOPLEFT", c, "TOPLEFT", ax, -by); t:SetSize(w, 1)
@@ -334,7 +471,7 @@ function D.ArtDraw(f, st, w, h)
   local a = st and not st.outer and D.ArtOf(st.key)
   if not a then
     local c = rawget(f, "art")
-    if c then c:Hide(); c.floorBtn:Hide() end
+    if c then c:Hide() end
     D.artView = nil
     return false
   end
@@ -342,19 +479,23 @@ function D.ArtDraw(f, st, w, h)
   local v = D.artViews[st.key]
   if v and (v.w ~= w or v.h ~= h) then
     v.fit, v.w, v.h = v.fit * min(w / v.w, h / v.h), w, h -- a resize keeps the centre and the zoom
-  elseif not v then
-    local spot = st.next and st.next.npc and a.bosses and a.bosses[st.next.npc]
-    if spot then
-      v = D.ArtFit(st.key, w, h, spot[3], spot[1], spot[2])
-    else
-      local ok, px, py = pcall(D.MapPos or function() end)
-      v = D.ArtFit(st.key, w, h, 0, ok and px or nil, ok and py or nil)
-    end
   end
+  local map = st.e and tonumber(st.e.instance)
+  c.zoneBoxes = D.MapAreaBoxes and D.MapAreaBoxes(map, st.zone) or nil
+  local spot = st.next and D.BossSpot(a, map, st.next) -- #901: or its anchor
+  local ok, px, py = pcall(D.MapPos or function() end)
+  if not ok then px, py = nil, nil end
+  local you = D.ArtLevel(a, rawget(c, "zoneBoxes"), spot, map, px, py)
+  local lz, only = you, nil
+  if D.LevelPick then lz, only = D.LevelPick(st.key, a, you) end -- #903: the level button's pick, shown alone
+  if not v then
+    if spot then v = D.ArtFit(st.key, w, h, lz, spot[1], spot[2]) else v = D.ArtFit(st.key, w, h, lz, px, py) end
+  end
+  v.lz, v.only, v.you = lz, only, you
   D.artView = v
   local k = 0
   for _, b in ipairs(st.bosses or {}) do
-    local spot = b.npc and a.bosses and a.bosses[b.npc]
+    local spot = b.npc and a.bosses and a.bosses[b.npc] or (b.plan and D.BossSpot(a, map, b)) -- #901: or its anchor
     if spot then
       k = k + 1
       local m = c.marks[k]
@@ -363,48 +504,35 @@ function D.ArtDraw(f, st, w, h)
         m.btn = markButton(f, c, m)
         c.marks[k] = m
       end
-      local col = b.down and MARK.down or (b.next and MARK.next or MARK.up)
-      m.dot:SetColorTexture(col[1], col[2], col[3], 1)
-      m.text = format("|cff%s%s|r", b.down and "808080" or (b.next and "ffd100" or "ffffff"), tostring(b.name))
-      m.spot, m.npc, m.name, m.next = spot, b.npc, tostring(b.name), b.next and true or false
+      m.kind, m.order = b.down and "down" or (b.next and "next" or (b.plan and "up" or "skip")), b.order
+      m.ap = D.WalkApprox and D.WalkApprox(map, b.npc) or nil
+      m.text = (m.ap and "~ " or "") .. D.MarkText(b)
+      m.spot, m.npc, m.name, m.next, m.down = spot, b.npc, tostring(b.name), b.next and true or false, b.down and true or false
     end
   end
   for i = k + 1, #c.marks do c.marks[i].spot = nil end
   local hv = rawget(c, "hover")
   if hv and not hv.spot then c.hover = nil end
-  c.floorBtn:SetText(format("Floor %d/%d", v.floor + 1, a.floors or 1))
-  if (a.floors or 1) > 1 then c.floorBtn:Show() else c.floorBtn:Hide() end
   c.route = st.route
-  c.zoneBoxes = D.MapAreaBoxes and D.MapAreaBoxes(st.e and tonumber(st.e.instance), st.zone) or nil
   c:Show()
   D.ArtLayout(f)
   return true
 end
 
--- The floor picker: floor n (0-based), else the next one round.
-function D.ArtFloor(n)
-  local v = D.artView
-  if not v then return nil end
-  local nf = v.a.floors or 1
-  n = n or (v.floor + 1) % nf
-  D.artView = D.ArtFit(v.key, v.w, v.h, n % nf)
-  if D.mapFrame then D.MapDraw() end
-  return D.artView.floor
-end
-
 ---------------------------------------------------------------------------------------------------- window size
 -- The map's size: the one saved from the corner grip (settings.dungeonMapSize = {w, h}), else larger with art.
-D.MAP_SIZE = { art = { 560, 420 }, boxes = { 320, 230 }, min = { 260, 180 }, max = { 1400, 1000 }, chromeW = 20, chromeH = 100 }
+D.MAP_SIZE = { art = { 560, 420 }, boxes = { 320, 230 }, min = { 260, 180 }, max = { 1400, 1000 }, chromeW = 20, chromeH = 145 }
 local Z = D.MAP_SIZE
 
 local function settings() return DR.U and DR.U.settings and DR.U.settings() or {} end
+local function chrome(f) return f and rawget(f, "chromeH") or Z.chromeH end -- #1019: the text under the map sets it
 
 function D.MapSize(f, st)
   local z = settings().dungeonMapSize
   local w, h
   local live = f and rawget(f, "sizing") -- mid-drag: the map follows the frame
   if live then
-    w, h = (f:GetWidth() or 0) - Z.chromeW, (f:GetHeight() or 0) - Z.chromeH
+    w, h = (f:GetWidth() or 0) - Z.chromeW, (f:GetHeight() or 0) - chrome(f)
   elseif type(z) == "table" and tonumber(z[1]) and tonumber(z[2]) then
     w, h = tonumber(z[1]), tonumber(z[2])
   else
@@ -413,9 +541,10 @@ function D.MapSize(f, st)
   end
   w, h = floor(max(Z.min[1], min(Z.max[1], w))), floor(max(Z.min[2], min(Z.max[2], h)))
   if f and (rawget(f, "mapW") ~= w or rawget(f, "mapH") ~= h) then
-    if not live then f:SetSize(w + Z.chromeW, h + Z.chromeH) end
+    if not live then f:SetSize(w + Z.chromeW, h + chrome(f)) end
     f.map:SetSize(w, h)
     f.info:SetWidth(w)
+    for _, r in ipairs(rawget(f, "runRows") or {}) do r:SetWidth(w) end
     f.mapW, f.mapH = w, h
   end
   return w, h
@@ -446,7 +575,7 @@ end
 function D.MapSizeDone(f)
   if f.StopMovingOrSizing then f:StopMovingOrSizing() end
   f.sizing = nil
-  local w, h = (f:GetWidth() or 0) - Z.chromeW, (f:GetHeight() or 0) - Z.chromeH
+  local w, h = (f:GetWidth() or 0) - Z.chromeW, (f:GetHeight() or 0) - chrome(f)
   if w > 0 and h > 0 then settings().dungeonMapSize = { floor(w + 0.5), floor(h + 0.5) } end
   f.mapW = nil
   D.MapDraw()

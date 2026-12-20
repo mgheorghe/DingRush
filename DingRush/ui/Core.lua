@@ -8,6 +8,28 @@ local UI = {}
 DR.UI = UI
 UI._ = {}
 
+-- #1009 (d): a text that follows the player's position, recorded (args and results) while the rows build, so the
+-- window's signature can run it again as the player moves (UI.SigRows; a read of DR.Pos outside one: `loose`)
+local posT = { on = false, depth = 0, list = false, loose = false }
+UI._.posT = posT
+local function posDone(rec, ...)
+  posT.depth = posT.depth - 1
+  local n = select("#", ...)
+  rec.nr = n
+  for i = 1, n do rec[rec.na + i] = (select(i, ...)) end
+  return ...
+end
+function UI.PosDep(fn)
+  return function(...)
+    if not posT.on or posT.depth > 0 then return fn(...) end
+    posT.depth = 1
+    local rec = { fn = fn, na = select("#", ...), ... }
+    local l = posT.list
+    if #l < 200 then l[#l + 1] = rec else posT.loose = true end -- (a build that never ended: the raw x, y again)
+    return posDone(rec, fn(...))
+  end
+end
+
 local format, floor, max, min = string.format, math.floor, math.max, math.min
 local WIDTH, HEIGHT = 340, 144
 local OBJECTIVE_COLOR = "ff4db8ff" -- objective row: blue
@@ -333,6 +355,7 @@ local function whereAt(Nav, map, x, y, s)
   end
   return place .. distPart(Nav, d, dx, dy)
 end
+whereAt = UI.PosDep(whereAt)
 
 local function whereText(Nav, s)
   local t = Nav.arrow
@@ -387,6 +410,7 @@ local function whereText(Nav, s)
   end
   return whereAt(Nav, s.map, s.x, s.y, s)
 end
+whereText = UI.PosDep(whereText)
 UI.WhereText = whereText -- (tests, #160)
 UI.AROUND_YD = 100 -- new #115
 
@@ -613,6 +637,7 @@ local function titleText(Nav, s, ahead)
   if s.verb then return "|cff" .. TYPE_COLOR.COMPLETE .. "[" .. tostring(s.verb) .. "]|r " .. (what or "") end -- #747
   return label(t) .. " " .. (what or "")
 end
+titleText = UI.PosDep(titleText)
 
 -- after (new #43): the step in the 2nd place when UI.Walk says (inside a run), false for none
 local function nextText(Nav, n, after)
@@ -645,6 +670,7 @@ local function thenText(Nav, s)
   end
   return table.concat(parts, DOT)
 end
+thenText = UI.PosDep(thenText)
 UI.ThenText = thenText
 
 

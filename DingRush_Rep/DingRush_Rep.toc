@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: DingRush Rep
+## Notes: Reputation rewards of quests and kills (cMaNGOS), for /dr rep. Loaded on demand. Not part of the MIT core.
+## Author: MirceaDan
+## Dependencies: DingRush
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
+
+RepData.lua

@@ -2,7 +2,7 @@
 -- Source: your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "fish", made = 1797423536, source = "your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, { rows = {
+DR.Data:Register({ kind = "fish", made = 1797669291, source = "your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, { rows = {
   {1413,44.7,23.6,"","Deviate Fish","qdb"},
   {1413,45.1,22.2,"","Deviate Fish","qdb"},
   {1413,45.9,39.8,"","Deviate Fish","qdb"},

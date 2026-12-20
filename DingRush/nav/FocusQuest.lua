@@ -20,9 +20,39 @@ function Nav.QuestieName(q)
   return type(v) == "string" and v or nil
 end
 
+-- #899: an NPC with no spot on a world map but a dungeon (Princess Moira, inside Blackrock Depths): the dungeon's
+-- entrance, marked inside, from the NPC's spawn area or else the quest's own zone. Never the player's zone.
+local function insideSpot(q, fb)
+  local D = DR.Dungeon
+  local dd = D and D.Data and D.Data()
+  if not dd then return nil end
+  local areas, npc = {}, nil
+  local zs = tonumber(questieGet(DR.Data.Quests(), q, "zoneOrSort"))
+  for _, id in pairs(type(fb[1]) == "table" and fb[1] or {}) do
+    if type(id) == "number" then
+      npc = npc or id
+      local sp = questieGet(_G.NpcDB, id, "spawns")
+      for area in pairs(type(sp) == "table" and sp or {}) do areas[#areas + 1] = area end
+      local z = tonumber(questieGet(_G.NpcDB, id, "zoneID"))
+      if z then areas[#areas + 1] = z end
+    end
+  end
+  if zs and zs > 0 then areas[#areas + 1] = zs end
+  for _, a in ipairs(areas) do
+    for _, e in ipairs(dd.list) do
+      if tonumber(e.area) == tonumber(a) and tonumber(e.map) and tonumber(e.x) and tonumber(e.y) then
+        return { map = tonumber(e.map), x = tonumber(e.x), y = tonumber(e.y), npc = npc, inside = e.name }
+      end
+    end
+  end
+  return nil
+end
+
 -- field "finishedBy" (turn-in: Nav.QuestieTurnin) or "startedBy" (giver: Nav.QuestieStart)
 local function questieSpot(q, field)
-  local fb = questieGet(DR.Data.Quests(), q, field)
+  local GF = DR.GiverFix or {}
+  local via = field == "startedBy" and GF.via and GF.via[q] -- #857: the giver appears where this NPC dies
+  local fb = via and { { via } } or questieGet(DR.Data.Quests(), q, field)
   if type(fb) ~= "table" then return nil end
     -- Questie's ZoneDB, else the data plugin's area table (as Router's questie())
   local ZoneDB = DR.Data and DR.Data.Questie and DR.Data.Questie("ZoneDB") or nil
@@ -38,7 +68,8 @@ local function questieSpot(q, field)
           for area, pts in pairs(spawns) do
             local ok, ui = false, nil
             if ZoneDB and ZoneDB.GetUiMapIdByAreaId then ok, ui = pcall(ZoneDB.GetUiMapIdByAreaId, ZoneDB, area) end
-            if ok and ui and type(pts) == "table" then
+            local bad = kind == 1 and GF.drop and GF.drop[id] -- #857: a spawn QuestieDB has wrong
+            if ok and ui and type(pts) == "table" and not (bad and bad[ui]) then
               for _, p in ipairs(pts) do
                 local x, y = tonumber(p[1]), tonumber(p[2])
                 if x and y and x >= 0 and y >= 0 then
@@ -54,7 +85,8 @@ local function questieSpot(q, field)
       end
     end
   end
-  return best or any
+  if best or any then return best or any end
+  return insideSpot(q, fb)
 end
 function Nav.QuestieTurnin(q) return questieSpot(q, "finishedBy") end
 -- q's nearest giver (NPC or object spawn): dungeon mode places the quests the offline guide left out by it

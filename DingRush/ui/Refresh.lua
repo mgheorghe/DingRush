@@ -156,14 +156,14 @@ end
 
 function UI:SetShown(on)
   settings().navHidden = not on
-  if not self.frame then self:Create() end
+  self:Create() -- (#1012: also finishes one under way)
   self.frame:SetShown(on)
   if on then self:Refresh() else self:ApplyQuestItem() end -- hides the quest item button too
   self:ApplyProfButtons()
 end
 
 function UI:Toggle()
-  if not self.frame then self:Create() end
+  self:Create() -- (#1012: also finishes one under way)
   self:SetShown(not self.frame:IsShown())
 end
 
@@ -178,32 +178,37 @@ local function refreshButtons(self, rows)
   self:ApplyLFG(rows.tipIsAnswer == "group") -- #70: the LFG button takes the tip row's right end
   self:ApplyTipX(UI.offerKey ~= nil) -- new #106: so does the x of a refusable offer
 end
+local function fitHead(self, rows)
+  local fs = self.rows and self.rows.head
+  if not fs then return end
+  local cap
+  if type(rows.eta) == "table" and #rows.eta > 0 then
+    -- new #78: the arrival's forms, the longest that fits the caption (measured again only when they change)
+    local forms = UI.XPCaptionForms(rows)
+    local sig = table.concat(forms, "\n")
+    if sig ~= self.headSig or not self.headCap then
+      self.headSig = sig
+      self.headCap = UI.FitText(forms, (self.rowW and self.rowW.head) or UI.CARD_W - 16, nil, nil, function(t)
+        fs:SetText(t)
+        if t == "" then return 0 end
+        local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
+        return type(w) == "number" and w or nil
+      end)
+    end
+    cap = self.headCap
+  else
+    self.headSig, self.headCap = nil, nil
+    cap = UI.XPCaption(rows) -- #142: the xp card's caption
+  end
+  if fs:GetText() ~= cap then fs:SetText(cap) end -- #177: only a new text
+end
+UI._.fitHead = fitHead
 local function fitRows(self, rows)
   for _, l in ipairs(LAYOUT) do
     local key = l[1]
     local text = rows[key] or ""
     if key == "head" then
-      local fs = self.rows[key]
-      local cap
-      if type(rows.eta) == "table" and #rows.eta > 0 then
-        -- new #78: the arrival's forms, the longest that fits the caption (measured again only when they change)
-        local forms = UI.XPCaptionForms(rows)
-        local sig = table.concat(forms, "\n")
-        if sig ~= self.headSig or not self.headCap then
-          self.headSig = sig
-          self.headCap = UI.FitText(forms, (self.rowW and self.rowW.head) or UI.CARD_W - 16, nil, nil, function(t)
-            fs:SetText(t)
-            if t == "" then return 0 end
-            local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
-            return type(w) == "number" and w or nil
-          end)
-        end
-        cap = self.headCap
-      else
-        self.headSig, self.headCap = nil, nil
-        cap = UI.XPCaption(rows) -- #142: the xp card's caption
-      end
-      if fs:GetText() ~= cap then fs:SetText(cap) end -- #177: only a new text
+      fitHead(self, rows)
     else
       local forms = { text }
       for _, f in ipairs(rows.short and rows.short[key] or {}) do forms[#forms + 1] = f end
@@ -270,6 +275,7 @@ local function drawBars(self, rows)
     self.barValues = b
   end
 end
+UI._.drawBars = drawBars
 
 -- new #114: UI.Hold() / UI.Release(): the refreshes asked in between are one, made at the last Release (a live plan's
 -- install asks for three in one frame). Release on every path: Replan:LiveDone releases after a pcall.
@@ -325,13 +331,14 @@ local function whole(self)
   local T = DR.Perf and DR.Perf.T() or function(_, fn, ...) return fn(...) end
   -- new #114: the quests' turned-in and in-the-log answers asked of the game once per build (Nav.qMemo)
   local N = DR.Nav
+  if UI.SigTake then UI.SigTake(N) end -- #1009: the inputs this build reads
   local own = not N.qMemo
   if own then N.qMemo = {} end
   local okR, rows
   if build and coroutine.running() == build.co then
-    okR, rows = true, T("window: rows", UI.BuildRows, N) -- (an error ends the coroutine: no pcall to yield across)
+    okR, rows = true, T("window: rows", UI.SigRows or UI.BuildRows, N) -- (an error ends the coroutine: no pcall to yield across)
   else
-    okR, rows = pcall(T, "window: rows", UI.BuildRows, N)
+    okR, rows = pcall(T, "window: rows", UI.SigRows or UI.BuildRows, N)
   end
   if own then N.qMemo = nil end
   if not okR then error(rows, 0) end
@@ -380,6 +387,34 @@ function UI:Refresh()
   local f = self.frame
   if not f or not f:IsShown() or not DR.Nav then return end
   whole(self)
+end
+
+-- #1020: what the rows show of a plan's progress (its phase line, the bar on or off, Recalculating); WindowSig's too
+function UI.ProgressKey(N)
+  local RP, Pl = DR.Replan, DR.Plan
+  local st = not N.route and RP.LiveState and RP:LiveState() or nil
+  local frac = RP:Progress()
+  return tostring(st and st.phase) .. (frac and "|bar" or "|") .. (RP.Busy and RP:Busy() and "|busy" or "|")
+    .. (Pl and Pl.Busy and Pl.Busy() and "|plan" or "")
+end
+-- #1020: a plan's progress: the bar redrawn on the rows as built; rebuilt in slices (UI:Soon, never in the plan's frame)
+-- when what the rows show of the plan moved (phase line, bar on or off, Recalculating). A sliced one under way draws first.
+function UI:RefreshProgress()
+  local rows, RP, f, N = self.last, DR.Replan, self.frame, DR.Nav
+  if not (f and f:IsShown() and N) or build then return end
+  if (UI.held or 0) > 0 or type(rows) ~= "table" or not (RP and RP.Progress) then return self:Soon() end
+  local frac, label = RP:Progress()
+  local key = UI.ProgressKey(N)
+  if key ~= self.progKey or (frac and not rows.progress) then
+    self.progKey = key
+    return self:Soon()
+  end
+  local p = rows.progress
+  if not (frac and p) then return end
+  label = tostring(label)
+  if p.frac == frac and p.label == label then return end
+  p.frac, p.label = frac, label
+  drawBars(self, rows)
 end
 
 -- #234: one frame of the sliced refresh -> true while one is under way. by: who drives it ("timer", or the live plan's

@@ -4,8 +4,8 @@
 local _, DR = ...
 local D = DR.Dungeon
 
-local min, floor, ceil, ipairs, type, tonumber, pcall, format, tostring = math.min, math.floor, math.ceil, ipairs,
-  type, tonumber, pcall, string.format, tostring
+local min, floor, ceil, ipairs, type, tonumber, pcall, tostring = math.min, math.floor, math.ceil, ipairs,
+  type, tonumber, pcall, tostring
 
 local function plain(fn, ...)
   if type(fn) ~= "function" then return nil end
@@ -71,9 +71,9 @@ end
 
 -- D.MapToPx on the game's art when it is shown, else on the WMO tiles (MapArt.lua): one converter for marks and routes.
 local artToPx = D.MapToPx
-function D.MapToPx(x, y)
+function D.MapToPx(x, y, z)
   if D.uiView then return D.UiToPx(x, y) end
-  if artToPx then return artToPx(x, y) end
+  if artToPx then return artToPx(x, y, z) end
   return nil
 end
 
@@ -142,19 +142,19 @@ local function marks(c, v, st)
       k = k + 1
       local m = c.marks[k]
       if not m then
-        m = { dot = c:CreateTexture(nil, "OVERLAY"), label = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") }
-        m.dot:SetSize(8, 8)
+        m = { holder = CreateFrame("Frame", nil, c), label = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") }
         c.marks[k] = m
       end
-      m.dot:SetColorTexture(b.down and 0.5 or 1, b.down and 0.5 or (b.next and 0.82 or 0.3), b.down and 0.5 or 0.2, 1)
-      m.dot:ClearAllPoints(); m.dot:SetPoint("CENTER", c, "TOPLEFT", px, -py); m.dot:Show()
-      m.label:ClearAllPoints(); m.label:SetPoint("LEFT", m.dot, "RIGHT", 2, 0)
-      m.label:SetText(format("|cff%s%s|r", b.down and "808080" or (b.next and "ffd100" or "ffffff"), tostring(b.name)))
+      m.order = b.order -- #902: its run number
+      D.MarkStyle(m, m.holder, b.down and "down" or (b.next and "next" or "up"), 1) -- #879: skull, ring, as on the WMO art
+      m.holder:ClearAllPoints(); m.holder:SetPoint("CENTER", c, "TOPLEFT", px, -py); m.holder:Show()
+      m.label:ClearAllPoints(); m.label:SetPoint("LEFT", m.holder, "RIGHT", 2, 0)
+      m.label:SetText(D.MarkText(b))
       m.label:Show()
       m.at, m.npc = { px, py }, b.npc
     end
   end
-  for i = k + 1, #c.marks do local m = c.marks[i]; m.dot:Hide(); m.label:Hide(); m.at = nil end
+  for i = k + 1, #c.marks do local m = c.marks[i]; m.holder:Hide(); m.label:Hide(); m.at = nil end
   c.nMarks = k
 end
 
@@ -186,8 +186,8 @@ function D.UiArtDraw(f, st, w, h)
   for i = #ids + 1, #c.tiles do c.tiles[i]:Hide() end
   c.shown = #ids
   marks(c, v, st)
-  c.route = st.route -- #849: the dotted walk, on this art through D.UiToPx
-  c.nDots = D.RouteDots and D.RouteDots(c, st.route, D.UiToPx, w, h) or 0
+  c.route = st.route -- #849: the walk, on this art through D.UiToPx
+  c.nRoute = D.RouteDraw and D.RouteDraw(c, st.route, D.UiToPx, w, h) or 0
   arrow(c, v, g)
   local list = floorsOf(map)
   if list then
@@ -198,7 +198,7 @@ function D.UiArtDraw(f, st, w, h)
     c.floorBtn:Hide()
   end
   local wmo = rawget(f, "art")
-  if wmo then wmo:Hide(); wmo.floorBtn:Hide() end
+  if wmo then wmo:Hide() end
   D.artView = nil
   c:Show()
   return true

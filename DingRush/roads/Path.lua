@@ -2,7 +2,8 @@
 local _, DR = ...
 local Roads = DR.Roads
 local C = Roads.C
-local floor, max, abs, type, pairs, ipairs, tonumber, format, pcall = math.floor, math.max, math.abs, type, pairs, ipairs, tonumber, string.format, pcall
+local floor, max, min, abs, type, pairs, ipairs, tonumber, format, pcall = math.floor, math.max, math.min, math.abs, type,
+  pairs, ipairs, tonumber, string.format, pcall
 local link, nodeDist, joinNode = Roads._.link, Roads._.nodeDist, Roads._.joinNode
 
 ---------------------------------------------------------------------------
@@ -53,6 +54,59 @@ end
 local lastWay, nLastWay = {}, 0
 local function stopKey(b) return format("%d:%.1f:%.1f", b.map, b.x, b.y) end
 local function copyPt(p) return { map = p.map, x = p.x, y = p.y, player = p.player } end
+-- a frame's task for the job; one already queued takes the newest start in place (no copies while it waits)
+local function want(kind, k, a, b)
+  local t = Roads.JOB.byKey[k]
+  if t and t.a and t.b then
+    t.a.map, t.a.x, t.a.y, t.a.player = a.map, a.x, a.y, a.player
+    t.b.map, t.b.x, t.b.y = b.map, b.x, b.y
+    return
+  end
+  Roads.JOB.Want(kind, k, copyPt(a), copyPt(b))
+end
+
+-- #1008: the way from you is made again only when you leave its line: the segment of e.pts nearest to a (on a's map,
+-- before a gap, C.REUSE_SEGS from the last one you were on: a shortcut across it is a new way) within C.REUSE_YD
+C.REUSE_YD, C.REUSE_SEGS = 12, 8
+local function onLine(e, a)
+  local World, pts, from = Roads.World, e.pts, e.at or 1
+  local ax, ay = World(a.map, a.x, a.y)
+  local p = pts and pts[from]
+  if not (ax and p and p.map == a.map) then return nil end
+  local px, py = World(p.map, p.x, p.y)
+  local best, bestD = nil, C.REUSE_YD * C.REUSE_YD
+  for i = from, min(#pts - 1, from + C.REUSE_SEGS - 1) do
+    local q = pts[i + 1]
+    if q.gap or q.map ~= a.map then break end
+    local qx, qy = World(q.map, q.x, q.y)
+    local dx, dy = qx - px, qy - py
+    local l2 = dx * dx + dy * dy
+    local t = l2 > 0 and max(0, min(1, ((ax - px) * dx + (ay - py) * dy) / l2)) or 0
+    local ex, ey = px + dx * t - ax, py + dy * t - ay
+    local d2 = ex * ex + ey * ey
+    if d2 <= bestD then best, bestD = i, d2 end
+    px, py = qx, qy
+  end
+  if best then e.at = best end
+  return best
+end
+local function sameGraph(e)
+  local G = Roads.G
+  return G ~= nil and e.G == G and e.ver == Roads.ver and e.edits == G.edits
+end
+-- the last way to b from you, trimmed to start at a, while a is on its line and the graphs are the same; else nil
+local function reuse(e, a, k)
+  if not (e.player and sameGraph(e)) then return nil end
+  if e.sig and not (DR.TravelNet and DR.TravelNet.Signature and DR.TravelNet.Signature() == e.sig) then return nil end
+  if e.memoK == k then return e.memo end
+  local i = onLine(e, a)
+  if not i then return nil end
+  local out = { { map = a.map, x = a.x, y = a.y } }
+  for j = i + 1, #e.pts do out[#out + 1] = e.pts[j] end
+  e.memoK, e.memo = k, out
+  Roads.reused = (Roads.reused or 0) + 1
+  return out
+end
 function Roads:Path(a, b, pause)
   if not (a and b and tonumber(a.map) and tonumber(b.map) and a.x and a.y and b.x and b.y) then return nil, nil end
   local G = self:Graph()
@@ -62,8 +116,12 @@ function Roads:Path(a, b, pause)
   if hit then return hit[1], hit[2] end
   if not pause and Roads.Async() then
     local sk = stopKey(b)
-    Roads.JOB.Want("path", a.player and ("you>" .. sk) or k, copyPt(a), copyPt(b))
     local last = lastWay[sk]
+    if a.player and last then
+      local pts = reuse(last, a, k)
+      if pts then return pts, last.how end
+    end
+    want("path", a.player and ("you>" .. sk) or k, a, b)
     if last and last.player == (a.player and true or false) then
       local pts = { { map = a.map, x = a.x, y = a.y } }
       for i = 2, #last.pts do pts[i] = last.pts[i] end
@@ -102,7 +160,9 @@ function Roads:Path(a, b, pause)
   if nLastWay >= C.CACHE * 4 then lastWay, nLastWay = {}, 0 end
   local sk = stopKey(b)
   if not lastWay[sk] then nLastWay = nLastWay + 1 end
-  lastWay[sk] = { pts = pts, how = how, player = a.player and true or false }
+  local T = DR.TravelNet
+  lastWay[sk] = { pts = pts, how = how, player = a.player and true or false, G = G, ver = Roads.ver, edits = G.edits,
+    sig = how == "net" and T and T.Signature and T.Signature() or nil }
   return pts, how
 end
 
@@ -119,9 +179,27 @@ end
 -- and the cache are unchanged. -> factor, how, ran (true when this call ran an A*: the plan's road budget)
 local planSearch
 -- #114: in a frame a walk not worked out yet is queued for the roads job and answers "last" (the last factor to that
--- place) or "miss" (straight); neither is for a caller's cache
+-- place) or "miss" (straight); neither is for a caller's cache. #1008: on the last walk's line from you, that line.
 local lastTo, nLastTo = {}, 0
 local function destKey(b) return format("%d:%d:%d", b.map, floor(b.x * 2), floor(b.y * 2)) end
+-- the last road walk e to b priced from a on its line (its graph part kept, the rest off-road) -> factor, false
+-- (straight is as good) or nil (not on its line, another b or graph; a straight answer: a road may start nearer)
+local function lineWalk(e, a, b, direct)
+  if not (e.f and e.cost and e.pts and e.bm == b.map and a.map == b.map and e.bx == b.x and e.by == b.y and sameGraph(e)) then return nil end
+  local i = onLine(e, a)
+  local pts, n, dist, off = e.pts, #e.pts, Roads.Dist, e.off
+  -- (along the off-road way onto the roads a search from here may enter them elsewhere: only near its start)
+  if not i or (i == 1 and n > 2 and (dist(a, pts[1]) or 1e9) > C.REUSE_YD) then return nil end
+  local c
+  if i >= n - 1 then c = off * direct
+  else
+    local pre = off * (dist(pts[1], pts[2]) or 0)
+    for j = 2, i do pre = pre + (dist(pts[j], pts[j + 1]) or 0) end
+    c = e.cost - pre + off * (dist(a, pts[i + 1]) or 0)
+  end
+  if c >= direct * off then return false end
+  return max(1, c / direct)
+end
 function Roads.Walk(a, b, peek, pause)
   if not (a and b and tonumber(a.map) and tonumber(b.map) and tonumber(a.x) and tonumber(a.y) and tonumber(b.x)
     and tonumber(b.y)) then return nil end
@@ -150,22 +228,31 @@ function Roads.Walk(a, b, peek, pause)
   if not pause and (not G or Roads.Async()) then
     if Roads.Async() then
       local dk = destKey(b)
-      Roads.JOB.Want("walk", a.player and ("you>" .. dk) or k, copyPt(a), copyPt(b))
-      st.queued = (st.queued or 0) + 1
       local last = a.player and lastTo[dk]
-      if last then return last, "last" end
+      local rf = last and lineWalk(last, a, b, direct)
+      if rf ~= nil then
+        if nWalk >= C.WALK_CACHE then walkCache, nWalk = {}, 0 end
+        walkCache[k], nWalk = rf, nWalk + 1
+        st.reused = (st.reused or 0) + 1
+        if rf then return rf, "road" end
+        return nil
+      end
+      want("walk", a.player and ("you>" .. dk) or k, a, b)
+      st.queued = (st.queued or 0) + 1
+      if last and last.f then return last.f, "last" end
     end
     return nil, "miss"
   end
   st.routes = st.routes + 1
-  local _, how, cost
+  local pts, how, cost
+  local costOnly = not a.player -- (the way from you is kept: lineWalk)
   if pause then
     local J = Roads.JOB
     local ws
     if J.Inside() then ws = J.search
     else planSearch = planSearch or Roads.NewSearch(); ws = planSearch end
     local ver, edits, wc = Roads.ver, G.edits, walkCache
-    _, how, cost = ws(G, a, b, C.WALK_EXPAND, true, pause)
+    pts, how, cost = ws(G, a, b, C.WALK_EXPAND, costOnly, pause)
     if not (Roads.G == G and Roads.ver == ver and G.edits == edits and walkCache == wc) then
       st.stale = (st.stale or 0) + 1
       local f = (how == "road" and tonumber(cost)) and max(1, cost / direct) or nil
@@ -173,7 +260,7 @@ function Roads.Walk(a, b, peek, pause)
       return nil, nil, true
     end
   else
-    _, how, cost = Roads.Route(G, a, b, C.WALK_EXPAND, true)
+    pts, how, cost = Roads.Route(G, a, b, C.WALK_EXPAND, costOnly)
   end
   local f = (how == "road" and tonumber(cost)) and max(1, cost / direct) or false
   if nWalk >= C.WALK_CACHE then walkCache, nWalk = {}, 0 end
@@ -182,7 +269,8 @@ function Roads.Walk(a, b, peek, pause)
     if nLastTo >= C.WALK_CACHE then lastTo, nLastTo = {}, 0 end
     local dk = destKey(b)
     if lastTo[dk] == nil then nLastTo = nLastTo + 1 end
-    lastTo[dk] = f
+    lastTo[dk] = { f = f, pts = pts, cost = tonumber(cost), off = Roads.Off(a.map), bm = b.map, bx = b.x, by = b.y, G = G,
+      ver = Roads.ver, edits = G.edits }
   end
   if f then return f, "road", true end
   return nil, nil, true
@@ -198,7 +286,7 @@ function Roads.TerrainWalk(a, b, direct, peek, pause)
   if hit == false then return nil end
   if peek then return nil, "miss" end
   if not pause and Roads.Async() then
-    Roads.JOB.Want("walk", "t>" .. key, copyPt(a), copyPt(b))
+    want("walk", "t>" .. key, a, b)
     return nil, "miss"
   end
   local yd = W.Leg(a, b, pause)

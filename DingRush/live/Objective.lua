@@ -712,7 +712,8 @@ function Live:TickObjective(out, map, px, py)
       end
     end
     self.huntObj = pick
-    self.objActive = { q = s.q, i = pick.i }
+    local oa = self.objActive -- the same table while the pick holds: the window's signature compares it by ref (#1009)
+    if not (type(oa) == "table" and oa.q == s.q and oa.i == pick.i) then self.objActive = { q = s.q, i = pick.i } end
     -- new #29: an item no mob drops that you make (a Silver Bar): its chain, not a hunt in the area
     if type(pick.o) == "table" and DR.Plain(pick.o.type) == "item" then
       local okC, st = pcall(function() return DR.Chain and DR.Chain:ForStep(s, pick, map, px, py, now) end)
@@ -750,6 +751,11 @@ function Live:TickObjective(out, map, px, py)
       local n, name = self:MobsInView(s.mobs)
       if n > 0 then mobTxt = format("%s (%d in view)", name, n)
       else mobTxt = self:NpcName(s.mobs[1]) end
+    end
+    if type(s.rep) == "table" then -- #841: a reputation's kills
+      local txt = DR.Rep and DR.Rep.GrindText(s)
+      if txt then out[#out + 1] = { text = format("Grind%s: %s", mobTxt and (" " .. mobTxt) or "", txt), c = COLOR.obj, prio = 70 } end
+      return
     end
     local level, xp, xpMax = UnitLevel("player"), UnitXP("player"), UnitXPMax("player")
     local target = type(s.note) == "string" and tonumber(s.note:match("until (%d+)"))

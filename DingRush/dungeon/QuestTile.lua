@@ -64,7 +64,8 @@ local function graph(dq)
   local nodes, order, edges = {}, {}, {}
   local function add(q, depth)
     q = tonumber(q)
-    if not q or nodes[q] or depth > K.DEPTH then return q end
+    if q and nodes[q] then return q end
+    if not q or depth > K.DEPTH then return nil end -- past the cap: no node, so no edge to it (#865)
     local f = D.QuestFacts(q)
     nodes[q] = { q = q, f = f }
     order[#order + 1] = q
@@ -359,12 +360,17 @@ function D.QuestTileApply(rows, Nav, n)
     rows.dqQuest[k], rows.dqStrike[k] = r and r.q, r and r.strike or nil
   end
   rows.dqGoto = m.class and true or nil -- #767: a click is /dr goto quest <id>
-  rows.nextCaption = D.QuestTileCaption(m)
-  local all = { { title = rows.nextCaption } }
-  for _, c in ipairs(m.chains) do
-    for i, s in ipairs(c.steps) do
-      all[#all + 1] = format("%s|cff%s%s|r", i > 1 and "  " or "", COLOR[s.state], tostring(s.name))
+  local kept = not m.class and D.tileCapOf == m -- #1024: the caption and its hover of the same model, as built for it
+  rows.nextCaption = kept and D.tileCap or D.QuestTileCaption(m)
+  local all = kept and D.tileAll
+  if not all then
+    all = { { title = rows.nextCaption } }
+    for _, c in ipairs(m.chains) do
+      for i, s in ipairs(c.steps) do
+        all[#all + 1] = format("%s|cff%s%s|r", i > 1 and "  " or "", COLOR[s.state], tostring(s.name))
+      end
     end
+    if not m.class then D.tileCapOf, D.tileCap, D.tileAll = m, rows.nextCaption, all end
   end
   rows.tips.nextCaption = all
   rows.questSummary = nil

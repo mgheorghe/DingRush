@@ -26,6 +26,7 @@ local K = { B_FIGHT = 0.14, B_FIGHT_LOW = 0, HARD_D = 2, HARD_F = 1.25, B_DOWN =
   E0 = 0.4,             -- a kind's relative error until it is measured (DESIGN-V6 5.3)
   LEARN_MAX = 20,       -- a factor's measurements count up to this (the mean then moves 1/20 a time)
   MAX_LEVEL = 60,       -- no XP at the level cap
+  PATH = 1.35, TALK_SEC = 15, HANDIN_SEC = 20, -- #1054: the one home of the walk factor and the stops (tools/shared_k.py reads it)
 }
 -- CLASS / NOPET (a hunter or warlock below PET_LEVEL) rows: { fight s, rest s, p(death), p(death) of an elite },
 -- read off tools/combat.py at levels 15-50 (NOPET: levels 3-8).
@@ -37,10 +38,15 @@ K.NOPET = { HUNTER = { 14, 4.5, 0.003, 0.5 }, WARLOCK = { 19.5, 12, 0.001, 0.4 }
 -- the CLASS chance by level band { up to level, factor }
 K.PD_BAND = { { 9, 0.4 }, { 19, 1.3 }, { 29, 0.8 }, { 60, 0.55 } }
 K.GROUP_XP = { 1, 1, 1.166, 1.3, 1.4 }
--- player level up to -> the level difference at which a mob gives no XP (tools/xpmath.py zero_difference)
+-- player level up to -> the level difference at which a mob gives no XP
 K.ZD = { { 7, 5 }, { 9, 6 }, { 11, 7 }, { 15, 8 }, { 19, 9 }, { 29, 11 }, { 39, 12 }, { 44, 13 }, { 49, 14 },
   { 54, 15 }, { 59, 16 } }
 Model.K = K
+-- XP to the next level, 1 to 59 (the client's): the one table; tools/xptable.py writes Python's and the website's from it
+Model.XP = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000, 17700,
+  19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600, 62800,
+  67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200,
+  147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
 
 ---------------------------------------------------------------------------------------------------- kills
 -- The class row and the death-chance band of a level: row, band.
@@ -588,7 +594,7 @@ Model.DUNGEON = {
                         -- and travel in: 11.6k to 16.6k XP/h)
   GEAR_SEC = 1200,      -- (#614: only where no per-item data exists) ESTIMATE: an upgrade saves this many seconds of play while it is worn (~3 % of the kill
                         -- time over 8 levels; tools/dungeon.py gear_xp prices one item the same way)
-  CLEAR_MIN = 75,       -- minutes of a dungeon with no clear time (tools/dungeon.py CLEAR_MIN; #231: the median of
+  CLEAR_MIN = 75,       -- minutes of a dungeon with no clear time (#231: the median of
                         -- the measured full dungeons, Deadmines 58 to Dalaran 111)
   CLEAR_N0 = 1,         -- the measured runs a dungeon's measured clear needs to move half way from DungeonData's
   LEARN_N0 = 3,         -- your own runs a learned factor needs to move half way (clear by dungeon, the wait)

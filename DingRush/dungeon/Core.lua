@@ -25,19 +25,8 @@ D.K = K
 local DOT = " \194\183 "
 
 -- INVTYPE number -> inventory slots; inventory slot -> GearQuest slot name
-local INV_SLOTS = { [1] = { 1 }, [2] = { 2 }, [3] = { 3 }, [5] = { 5 }, [20] = { 5 }, [6] = { 6 }, [7] = { 7 },
-  [8] = { 8 }, [9] = { 9 }, [10] = { 10 }, [11] = { 11, 12 }, [12] = { 13, 14 }, [16] = { 15 }, [13] = { 16, 17 },
-  [17] = { 16 }, [21] = { 16 }, [14] = { 17 }, [22] = { 17 }, [23] = { 17 }, [15] = { 18 }, [25] = { 18 },
-  [26] = { 18 }, [28] = { 18 } }
-local SLOT_NAME = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs",
-  [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Finger", [12] = "Finger", [13] = "Trinket", [14] = "Trinket",
-  [15] = "Back", [16] = "MainHand", [17] = "SecondaryHand", [18] = "Ranged" }
-local SLOT_LABEL = { MainHand = "main hand", SecondaryHand = "off hand" }
-local EQUIP_LOC = { INVTYPE_HEAD = 1, INVTYPE_NECK = 2, INVTYPE_SHOULDER = 3, INVTYPE_CHEST = 5, INVTYPE_ROBE = 20,
-  INVTYPE_WAIST = 6, INVTYPE_LEGS = 7, INVTYPE_FEET = 8, INVTYPE_WRIST = 9, INVTYPE_HAND = 10, INVTYPE_FINGER = 11,
-  INVTYPE_TRINKET = 12, INVTYPE_CLOAK = 16, INVTYPE_WEAPON = 13, INVTYPE_2HWEAPON = 17, INVTYPE_WEAPONMAINHAND = 21,
-  INVTYPE_SHIELD = 14, INVTYPE_WEAPONOFFHAND = 22, INVTYPE_HOLDABLE = 23, INVTYPE_RANGED = 15, INVTYPE_THROWN = 25,
-  INVTYPE_RANGEDRIGHT = 26, INVTYPE_RELIC = 28 }
+local INV_SLOTS, SLOT_NAME, EQUIP_LOC = DR.Names.TYPE_SLOTS, DR.Names.INV_NAME, DR.Names.LOC_TYPE
+local SLOT_LABEL = DR.Names.SLOT_LABEL
 local DUAL_WIELD = { WARRIOR = true, ROGUE = true, HUNTER = true }
 -- Group Finder names that differ from the Journal's
 local ALIAS = { ["stormwind stockades"] = "Stockade", ["the stockade"] = "Stockade", ["stockades"] = "Stockade",
@@ -63,7 +52,7 @@ local function fmtGain(g)
   return g >= 10 and format("%.0f", g) or format("%.1f", g)
 end
 local function norm(s) return (tostring(s or ""):lower():gsub("^the ", ""):gsub("[%p%s]+", " "):gsub("^ ", ""):gsub(" $", "")) end
-local function slotLabel(s) return SLOT_LABEL[s] or (s and s:lower()) or "?" end
+local function slotLabel(s) return s and (SLOT_LABEL[s] or s):lower() or "?" end
 local function specLabel(s)
   s = tostring(s or ""):gsub("_", " ")
   return (s:gsub("^%l", string.upper))
@@ -177,7 +166,9 @@ local function equippedSet()
   return eq
 end
 
+D.bagAsk = {} -- #915: [item] = true once a tile build asked whether you own it (D.BagCheck)
 local function owned(item)
+  if item then D.bagAsk[item] = true end
   local n = (C_Item and C_Item.GetItemCount and num(C_Item.GetItemCount(item, true)))
     or (GetItemCount and num(GetItemCount(item, true))) or 0
   if n > 0 then return true end
@@ -278,6 +269,61 @@ function D.NeverUpgrade(item, inv, spec, c)
   return false
 end
 
+-- #1024: the model's verdict per spec and item (shared, read only), kept while its inputs stay: gear/Tip.lua T.Inputs
+-- (an item loading excepted: D.AdviceDirty(item) drops that one), the worn items, the model. Checked once per advice gen:
+-- before, a kill, a looted green or a party change judged every loot item again (~0.5 MB and a frame each).
+local verdicts, vStamp, vNow = {}, {}, {}
+local worn = {} -- (D.AdviceCheck's reads: the worn item per slot and the level)
+D.verdicts = verdicts
+-- #1024: why the kept advice went (or stayed), counted in debug mode as "dungeon advice: <why>" (/dr perf all)
+local function adviceWhy(why)
+  local Perf = DR.Perf
+  if Perf and Perf.On() and Perf.Count then Perf.Count("dungeon advice: " .. tostring(why)) end -- (#1079: DingRushLog.perfWhy)
+end
+D.AdviceWhy = adviceWhy
+-- the talents in use as one string (the gear model reads them; the client's talent events also come with none moved)
+function D.TalentSig()
+  local T = DR.Talents
+  if not (T and T.Read and T.Group) then return false end
+  local ok, list = pcall(T.Read, T.Group())
+  if not ok or type(list) ~= "table" then return false end
+  local parts = {}
+  for i, t in ipairs(list) do parts[i] = tostring(t.tab) .. ":" .. tostring(t.tier) .. ":" .. tostring(t.col) .. ":" .. tostring(t.rank) end
+  return tostring(T.Group()) .. ";" .. table.concat(parts, ";")
+end
+local V_FIELDS = { "talents", "worn gen", "item gen", "gear settings", "level", "model loads", "spec", "pve", "pvp", "pvp type",
+  "model" }
+local function verdictsFor(M, spec)
+  if D.AdviceDue() then D.AdviceCheck() end
+  -- compared on every call (no allocation): a level or a setting can move before the advice gen does
+  local Tip = DR.GearTip
+  if Tip and Tip.Inputs then Tip.Inputs(nil, vNow) else vNow[1] = D.AdviceGen() end
+  -- the talents and the worn items themselves, not the events' counters (T.specGen, T.wornGen)
+  vNow[1], vNow[2], vNow[3], vNow[11] = worn.talents or vNow[1], false, false, M
+  for s = 1, 18 do vNow[11 + s] = worn[s] or false end
+  local same = true
+  for i = 1, 29 do
+    if vStamp[i] ~= vNow[i] then
+      if same and vStamp[i] ~= nil then adviceWhy("verdicts: " .. (V_FIELDS[i] or "worn slot")) end
+      same, vStamp[i] = false, vNow[i]
+    end
+  end
+  if not same then for k in pairs(verdicts) do verdicts[k] = nil end end
+  local key = M.Dungeon and (spec or "") or true -- (Advise.Judge reads the current spec itself)
+  local t = verdicts[key]
+  if not t then t = {}; verdicts[key] = t end
+  return t
+end
+local function itemGen() local Tip = DR.GearTip return Tip and Tip.itemGen or 0 end
+local judge = function(A, item, spec) return A.Dungeon(item, spec) end
+-- #1024: the warm job's judge in slices (D.pause, Memo.lua): counted, not timed (its time spans frames)
+local function timedJudge(A, item, spec)
+  local Perf, pause = DR.Perf, D.pause
+  if pause then adviceWhy("judge in slices") return A.Dungeon(item, spec, pause) end
+  if Perf and Perf.On() then return Perf.Time("dungeon advice: judge", judge, A, item, spec) end
+  return A.Dungeon(item, spec)
+end
+
 -- {gain, slot, eq, score, src, req} when the item beats the weakest equipped item of its slot for `spec` by Gear.K.SCORE_GAIN,
 -- else nil. live (#175, the talent spec): both sides scored by Gear.lua's live index only. Without a score and
 -- without GearQuest (optional), both sides are scored by their own stats for your talent spec (src = "stats").
@@ -287,8 +333,17 @@ function D.Upgrade(item, spec, live)
   if not item then return nil end
   -- #384: the gear model, when it is loaded. false means it said no; a table is the upgrade.
   local A = DR.GearAdvise
-  if A and A.Dungeon and A.Model and A.Model() then
-    local card = A.Dungeon(item, spec)
+  local M = A and A.Dungeon and A.Model and A.Model()
+  if M then
+    local kept = verdictsFor(M, spec)
+    local card = kept[item]
+    -- #1024: "the model did not see it" is kept too, until an item's data comes (a number: T.itemGen then)
+    if type(card) == "number" then card = card == itemGen() and 0 or nil end
+    if card == nil then
+      card = timedJudge(A, item, spec)
+      if card ~= nil then kept[item] = card else kept[item], card = itemGen(), 0; adviceWhy("no verdict") end
+    end
+    if card == 0 then card = nil end
     if card == false then return nil end
     if type(card) == "table" then
       local inv = invType(item)
@@ -319,9 +374,9 @@ function D.Upgrade(item, spec, live)
   local floors = type(c.floor) == "table" and c.floor[spec] or {}
   local weak
   for _, i in ipairs(slots) do
-    local eq = GetInventoryItemID and num(GetInventoryItemID("player", i))
+    local eq = DR.WornId(i) -- #1048: never against the Commission worn for the visit
     local s = 0
-    if eq and byStats then s = statScore(GetInventoryItemLink and GetInventoryItemLink("player", i) or eq) or 0
+    if eq and byStats then s = statScore(DR.WornLink(i) or eq) or 0
     elseif eq and live then s = liveScore(eq) or 0
     elseif eq then s = tonumber(scores[eq]) or (main and liveScore(eq)) or tonumber(floors[slot]) or 0 end
     if not weak or s < weak then weak = s end
@@ -343,13 +398,13 @@ D.ROLL = {
   ARMOR = { [1] = "cloth", [2] = "leather", [3] = "mail", [4] = "plate" }, -- item cls 4 (armour) subclass -> type
   RANK = { cloth = 1, leather = 2, mail = 3, plate = 4 },
   SHIELD_SUB = 6,
-  -- the item's kind: the first match (stats are GetItemStats keys as Gear.lua reads them)
+  -- the item's kind: the first match (stats by the gear model's names)
   KINDS = {
     -- #768: a shield with caster or healer stats (spell power, healing, mp5) is not a tank shield
     { kind = "tank", test = function(s, p) return (s.defense or 0) > 0 or (p.shield and (s.int or 0) <= 0
-      and (s.damageDone or 0) <= 0 and (s.heal or 0) <= 0 and (s.mp5 or 0) <= 0) end },
-    { kind = "heal", test = function(s) return (s.heal or 0) > 0 or ((s.int or 0) > 0 and (s.spi or 0) > 0) end },
-    { kind = "caster", test = function(s) return (s.int or 0) > 0 or (s.damageDone or 0) > 0 end },
+      and (s.sp or 0) <= 0 and (s.healing or 0) <= 0 and (s.mp5 or 0) <= 0) end },
+    { kind = "heal", test = function(s) return (s.healing or 0) > 0 or ((s.int or 0) > 0 and (s.spi or 0) > 0) end },
+    { kind = "caster", test = function(s) return (s.int or 0) > 0 or (s.sp or 0) > 0 end },
     { kind = "str", test = function(s) return (s.str or 0) > 0 and (s.str or 0) >= (s.agi or 0) end },
     { kind = "agi", test = function(s) return (s.agi or 0) > 0 or (s.ap or 0) > 0 end },
   },
@@ -375,13 +430,6 @@ D.ROLL = {
   },
   ROLES = { "tank", "healer", "dps" },
   GROUP_ROLE = { TANK = "tank", HEALER = "healer", DAMAGER = "dps" },
-  -- GetItemStats keys (Gear.lua's STAT_KEY, plus healing)
-  STAT_KEY = { ITEM_MOD_STAMINA_SHORT = "sta", ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi",
-    ITEM_MOD_INTELLECT_SHORT = "int", ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "defense",
-    ITEM_MOD_SPELL_POWER_SHORT = "damageDone", ITEM_MOD_ATTACK_POWER_SHORT = "ap",
-    ITEM_MOD_SPELL_HEALING_DONE_SHORT = "heal", ITEM_MOD_SPELL_HEALING_DONE = "heal",
-    ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "damageDone", ITEM_MOD_SPELL_DAMAGE_DONE = "damageDone",
-    ITEM_MOD_MANA_REGENERATION_SHORT = "mp5" },
   -- the hover sentences, by verdict row
   SAY = {
     [1] = "The game doesn't let you need this.",
@@ -408,6 +456,14 @@ do
     return best
   end
 
+  local function samePartyAs(a, b)
+    if type(a) ~= "table" or #a ~= #b then return false end
+    for i, p in ipairs(b) do
+      local o = a[i]
+      if o.name ~= p.name or o.class ~= p.class or o.role ~= p.role or o.level ~= p.level or o.unit ~= p.unit then return false end
+    end
+    return true
+  end
   -- The party (party1..4): {name, class, role, level, unit}; {} solo. Cached until GROUP_ROSTER_UPDATE.
   function D.Party()
     if D.party then return D.party end
@@ -431,8 +487,9 @@ do
           role = role, level = lv and lv > 0 and lv or nil, unit = u }
       end
     end
-    D.party = out
-    return out
+    D.party = samePartyAs(D.partyKept, out) and D.partyKept or out -- #1024: the same party is the same table (D.Memo)
+    D.partyKept = D.party
+    return D.party
   end
   DR:On("GROUP_ROSTER_UPDATE", function() D.party = nil end)
 
@@ -473,12 +530,7 @@ do
     p.shield = ((cls == 4 and sub == R.SHIELD_SUB) or inv == 14) or nil
     local slots = inv and INV_SLOTS[inv]
     p.slot = slots and SLOT_NAME[slots[1]] or nil
-    local f = C_Item and C_Item.GetItemStats or GetItemStats
-    local t
-    if f then
-      local ok, v = pcall(f, "item:" .. item)
-      t = ok and DR.Plain(v) or nil
-    end
+    local t = DR.ItemStats("item:" .. item)
     local cached = true
     if C_Item and C_Item.IsItemDataCachedByID then
       local ok, v = pcall(C_Item.IsItemDataCachedByID, item)
@@ -490,7 +542,7 @@ do
     end
     local s = {}
     for k, v in pairs(t) do
-      local key, n = R.STAT_KEY[k], num(v)
+      local key, n = DR.Names.API[k], num(v)
       if key and n then s[key] = (s[key] or 0) + n end
     end
     p.stats, p.known = s, true
@@ -546,7 +598,7 @@ do
   local function itemWords(p)
     local s = p.stats or {}
     local w = R.KIND_WORDS[p.kind]
-    if p.kind == "heal" and (s.heal or 0) > 0 then w = "healing"
+    if p.kind == "heal" and (s.healing or 0) > 0 then w = "healing"
     elseif p.kind == "caster" and (s.int or 0) <= 0 then w = "spell power"
     elseif p.kind == "agi" and (s.agi or 0) <= 0 then w = "attack power"
     elseif p.kind == "tank" and (s.defense or 0) <= 0 then w = nil end
@@ -618,6 +670,7 @@ do
       et.rule, et.why = 2, S[2]
     end
     if D.SetRule then D.SetRule(et, item, p) end -- new #115: a piece of a gear set
+    if D.ForeignRoll then D.ForeignRoll(et, item, party) end -- #1040: a piece of another class's set
     if canNeed == false then et.rule, et.roll, et.why, et.more = 1, "GREED", S[1], nil end
     if not p.known and et.kind ~= "none" then et.more = et.more and (et.more .. " " .. S.UNKNOWN) or S.UNKNOWN end
     return et
@@ -640,34 +693,113 @@ end
 D.ADVICE = D.ADVICE or { SLICE_MS = 6 }
 local advice, adviceGen, pickGen = {}, 0, 0
 D.advice = advice
-function D.AdviceDirty(item)
-  if item then advice[tonumber(item) or 0], pickGen = nil, pickGen + 1 else adviceGen = adviceGen + 1 end
+-- #1024: D.AdviceDirty() (an event, a party change, data) only asks: D.AdviceCheck compares what the advice reads
+-- (A_FIELDS) and the advice goes when one moved. A fight, a loot or an event with nothing changed keeps it.
+local due, aNow, aSeen = "first look", {}, {}
+local A_FIELDS = { "talents", "talent tree", "party", "mode", "character", "spec", "gear settings", "model loads", "pve", "pvp",
+  "pvp type", "data", "model" }
+local function inputs(t)
+  local GS, A, c = DR.GearSettings, DR.GearAdvise, D.Char()
+  local okM, mode = pcall(D.Active, D)
+  t[1], t[2], t[3] = D.TalentSig(), D.ActiveTree() or false, D.PartySig and D.PartySig() or false
+  t[4], t[5], t[6] = okM and type(mode) == "table" and mode.key or false, c or false, type(c) == "table" and c.spec or false
+  t[7], t[8] = GS and GS.gen or 0, DR.GearMath and DR.GearMath.loads or 0
+  t[9] = GS and GS.ShowPve and GS.ShowPve() or false
+  t[10] = GS and GS.ShowPvp and GS.ShowPvp() or false
+  t[11] = GS and GS.PvpType and GS.PvpType() or false
+  t[12], t[13] = D.Data() or false, A and A.Model and A.Model() or false
+  return 13
+end
+function D.AdviceDirty(item, why, ask)
+  if item then
+    item = tonumber(item) or 0
+    advice[item], pickGen = nil, pickGen + 1
+    if D.warm then D.warm.job = nil end -- #1024: the next paint's warm job makes it again, never the paint
+    for _, t in pairs(D.verdicts) do t[item] = nil end
+    adviceWhy(why or "an item")
+    return
+  end
+  pickGen = pickGen + 1
+  local Perf = DR.Perf
+  why = why or (Perf and Perf.On() and Perf.ctx) or "asked"
+  if ask then due = due or why return end
+  adviceGen = adviceGen + 1 -- (D.Dirty(): data, a mode, a test's stubs: always)
+  adviceWhy(why)
+  due = "restamp"
 end
 function D.AdviceGen() return adviceGen end
--- worn gear or the level changed with no event seen: the kept advice goes (18 cheap reads, nothing allocated)
-local worn = {}
+function D.AdviceDue() return due ~= nil end
+-- worn gear or the level changed with no event seen: the kept advice goes (18 cheap reads, nothing allocated); when
+-- asked (due), the rest of what it reads too
 function D.AdviceCheck()
-  local changed = false
+  local moved
   for inv = 1, 18 do
     local id = GetInventoryItemID and num(GetInventoryItemID("player", inv)) or 0
-    if worn[inv] ~= id then worn[inv], changed = id, true end
+    if worn[inv] ~= id then worn[inv], moved = id, moved or "worn gear" end
   end
   local lv = myLevel()
-  if worn.level ~= lv then worn.level, changed = lv, true end
-  if changed then adviceGen = adviceGen + 1 end
+  if worn.level ~= lv then worn.level, moved = lv, moved or "level" end
+  if due then
+    local why = due
+    due = nil
+    for i = 1, inputs(aNow) do
+      if aSeen[i] ~= aNow[i] then aSeen[i], moved = aNow[i], moved or A_FIELDS[i] end
+    end
+    worn.talents = aNow[1]
+    if why == "first look" then moved = why
+    elseif why == "restamp" then moved = nil -- (after a forced one: what it read now, nothing went)
+    elseif not moved then adviceWhy("kept (" .. tostring(why) .. ")") end
+  end
+  if moved then adviceGen = adviceGen + 1; adviceWhy(moved) end
 end
 function D.PickGen() return adviceGen * 1048576 + pickGen end -- the quest reward picks': one item's data ends them too
 -- item's kept advice {gen, roll, why, up, et}, made now when stale. lazy: the kept one of any age, nil when none.
 function D.Advised(item, lazy)
+  if due and not lazy then D.AdviceCheck() end -- (asked since the last paint: what moved is looked at first)
   local a = advice[item]
   if a and (lazy or a.gen == adviceGen) then return a end
   if lazy then return nil end
+  if D.scopeBy then adviceWhy("inline judge by " .. tostring(D.scopeBy)) end -- #1024: a paint made it (should be none)
   local gen = adviceGen
   local roll, why, up, et = D.RollAdvice(item)
   a = { gen = gen, roll = roll, why = why, up = up, et = et }
   advice[item] = a
   return a
 end
+
+-- #915 (#844): a bag update only marks the bags; the next paint out of combat reads DR.Bags() once and the tiles go stale
+-- only when something they read came or went: a wearable piece, an item a build asked about (D.bagAsk) or one a boss or
+-- a quest needs (Goto.ITEMS). A looting group's junk and growing stacks rebuild nothing.
+local had, has = nil, {}
+local function bagMatters(id)
+  local G = DR.Goto
+  return D.bagAsk[id] or (G and type(G.ITEMS) == "table" and G.ITEMS[id] ~= nil) or invType(id) ~= nil
+end
+function D.BagCheck()
+  if not D.bagStale or (InCombatLockdown and InCombatLockdown()) then return false end
+  D.bagStale = nil
+  local was, cur = had, has
+  local changed = not (was and C_Container and C_Container.GetContainerItemInfo) -- (the first look, or no bag API: as before)
+  for k in pairs(cur) do cur[k] = nil end
+  for _, s in ipairs(DR.Bags()) do
+    local id = num(s.info.itemID)
+    if id then
+      cur[id] = true
+      if not changed and not was[id] and bagMatters(id) then changed = true end
+    end
+  end
+  if not changed then
+    for id in pairs(was) do if not cur[id] and bagMatters(id) then changed = true break end end
+  end
+  had, has = cur, was or {}
+  if not changed then return false end
+  D.Dirty(nil, "bags: a piece of gear came or went")
+  D.MarkTile()
+  return true
+end
+local function bagDirty() D.bagStale = true end
+DR:On("BAG_UPDATE_DELAYED", bagDirty)
+DR:On("LOOT_CLOSED", bagDirty)
 
 -- #153: the locals the later parts use (each re-localizes them from D._)
 D._ = {}

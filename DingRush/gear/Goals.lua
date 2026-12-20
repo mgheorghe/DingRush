@@ -5,7 +5,7 @@ local floor, ceil, min, max, huge, sqrt, abs = math.floor, math.ceil, math.min, 
 local format, tonumber, tostring, type, pairs, ipairs, pcall = string.format, tonumber, tostring, type, pairs, ipairs, pcall
 local tsort, tconcat = table.sort, table.concat
 local CACHE_SEC, K, SLOT_INV, SLOT_LABEL = Gear._.CACHE_SEC, Gear._.K, Gear._.SLOT_INV, Gear._.SLOT_LABEL
-local LINE, STAT_LABEL, STAT_KEY, STAT_ORDER = Gear._.LINE, Gear._.STAT_LABEL, Gear._.STAT_KEY, Gear._.STAT_ORDER
+local LINE, STAT_ORDER, N = Gear._.LINE, Gear._.STAT_ORDER, DR.Names
 local STAT_NOTE, FAVOR_VENDOR, num = Gear._.STAT_NOTE, Gear._.FAVOR_VENDOR, Gear._.num
 local GQ, NF, side, faction, myLevel = Gear._.GQ, Gear._.NF, Gear._.side, Gear._.faction, Gear._.myLevel
 local itemName, count, professions = Gear._.itemName, Gear._.count, Gear._.professions
@@ -188,13 +188,13 @@ end
 local function stats(item)
   local G = GQ()
   local s = G and type(G.Data.itemStats) == "table" and G.Data.itemStats[item]
-  if type(s) == "table" then return s end
-  local f = C_Item and C_Item.GetItemStats or GetItemStats
-  if not f then return {} end
-  local ok, t = pcall(f, "item:" .. item)
   local out = {}
-  if ok and type(t) == "table" then
-    for k, v in pairs(t) do if STAT_KEY[k] and num(v) then out[STAT_KEY[k]] = num(v) end end
+  if type(s) == "table" then
+    for k, v in pairs(s) do out[N.GQ[k] or k] = v end
+    return out
+  end
+  for k, v in pairs(DR.ItemStats("item:" .. item) or {}) do -- points only: the chances are fractions of a percent
+    if N.API[k] and not N.RATING[k] and num(v) then out[N.API[k]] = num(v) end
   end
   return out
 end
@@ -204,12 +204,9 @@ end
 function Gear.ItemDPS(item)
   local link = type(item) == "string" and item or nil
   local id = type(item) == "number" and item or (link and tonumber(link:match("item:(%d+)"))) or nil
-  local f = C_Item and C_Item.GetItemStats or GetItemStats
   local function own(arg)
-    if not (f and arg) then return nil end
-    local ok, t = pcall(f, arg)
-    if not (ok and type(t) == "table") then return nil end
-    local v = num(t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT)
+    local t = DR.ItemStats(arg)
+    local v = t and num(t.ITEM_MOD_DAMAGE_PER_SECOND_SHORT)
     return v and v > 0 and v or nil
   end
   local v = link and own(link)
@@ -228,8 +225,8 @@ local function edge(a, b, class, spec)
   local parts = {}
   for _, k in ipairs(STAT_ORDER) do
     local va, vb = num(sa[k]) or 0, num(sb[k]) or 0
-    if va > vb and #parts < 2 and not (k == "heal" and (num(sa.damageDone) or 0) > (num(sb.damageDone) or 0)) then
-      parts[#parts + 1] = format("+%d %s%s", va, STAT_LABEL[k] or k, notes[k] and (" for " .. notes[k]) or "")
+    if va > vb and #parts < 2 and not (k == "healing" and (num(sa.sp) or 0) > (num(sb.sp) or 0)) then
+      parts[#parts + 1] = format("+%d %s%s", va, N.WORD[k] or k, notes[k] and (" for " .. notes[k]) or "")
     end
   end
   return tconcat(parts, ", ")
@@ -250,7 +247,7 @@ end
 local function equipped(slotName, ranked)
   local weakest
   for _, inv in ipairs(SLOT_INV[slotName] or {}) do
-    local id = GetInventoryItemID and num(GetInventoryItemID("player", inv))
+    local id = DR.WornId(inv)
     if not id then return { inv = inv, empty = true } end
     local r = ranked[id]
     local e = { inv = inv, item = id, rank = r and r.rank, score = r and r.score }
@@ -288,7 +285,7 @@ local function goalsNow()
       local eq = equipped(slotName, ranked)
       local other = {}
       for _, inv in ipairs(SLOT_INV[slotName]) do
-        local id = GetInventoryItemID and num(GetInventoryItemID("player", inv))
+        local id = DR.WornId(inv)
         if id then other[id] = true end
       end
       local reachable, later = {}, nil

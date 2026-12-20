@@ -167,16 +167,24 @@ local function hookRelease()
   end)
 end
 
--- #684: rank each slot's worn, bag and bank pieces; a bag offer that is not its slot's best moves to the best bag upgrade
-local function rankAll(L, pieces, eq, eval, level)
+-- #1012: the rank of every piece you own (GearRank.Run), before GR.Scan: the scan job runs it in slices (pause) and
+-- hands the answer {ok, byKey} to GR.Scan, which then asks the model nothing.
+function GR.RankPre(L, pieces, eq, eval, level, pause)
   local R = DR.GearRank
-  if not (R and R.Run) then return end
+  if not (R and R.Run) then return nil end
   local bank = {}
   for _, b in ipairs(GR.BankGear()) do
     local req = b.str and wearLevel(L, b.str)
     if req and req <= (level or 0) then bank[#bank + 1] = b end
   end
-  local ok, byKey = pcall(R.Run, L, pieces, eq, eval, bank)
+  return { (pause and R.PcallY or pcall)(R.Run, L, pieces, eq, eval, bank, pause) }
+end
+
+-- #684: rank each slot's worn, bag and bank pieces; a bag offer that is not its slot's best moves to the best bag upgrade
+local function rankAll(L, pieces, eq, eval, level, pre)
+  pre = pre or GR.RankPre(L, pieces, eq, eval, level)
+  if not pre then return end
+  local ok, byKey = pre[1], pre[2]
   GR.rank = ok and byKey or {}
   if not ok then DR:Error("gear rank", byKey) return end
   local offer = L.gearOffer
@@ -219,6 +227,7 @@ function GR.BankMark(link)
   if c and c.best and GR.mainRole then roles[#roles + 1] = GR.mainRole end
   local offRole = GR.off and GR.off.role
   if offWhy and offRole and offRole ~= GR.mainRole then roles[#roles + 1] = offRole end
+  if c and c.pvp and #roles == 0 then return { kind = "keep", why = c.pvp } end -- #950
   if #roles > 0 then return { kind = "keep", roles = roles, why = offWhy or (c and c.text) or "your best for its slot" } end
   if c and c.best == false and (c.vs or c.lost) then
     local o = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below, unit = c.unit, line = c.lost }
@@ -228,8 +237,8 @@ function GR.BankMark(link)
 end
 
 -- Scan: called by Live:ScanGear with the bag pieces, the equipped-slot reader and the evaluation table; fills
--- eval[key].off / .offNo and the GR tables above.
-function GR.Scan(L, pieces, eq, eval, level)
+-- eval[key].off / .offNo and the GR tables above. pre: GR.RankPre's answer for these pieces (the scan job's), or nil.
+function GR.Scan(L, pieces, eq, eval, level, pre)
   local res = {}
   GR.res, GR.offById, GR.bankOff, GR.wornOff = res, {}, {}, {}
   GR.worn, GR.pieces, GR.setCount = {}, pieces or {}, {}
@@ -239,7 +248,7 @@ function GR.Scan(L, pieces, eq, eval, level)
     local e = eq(slot)
     if e then GR.worn[slot] = e end
   end
-  rankAll(L, pieces, eq, eval, level)
+  rankAll(L, pieces, eq, eval, level, pre)
   local cls = myClass()
   for _, p in ipairs(pieces) do
     local ge = eval[p.key]
@@ -300,10 +309,14 @@ function GR.Pre(L, bag, slot, info, ge)
   return nil
 end
 
--- a piece of a set you wear a piece of, or hold two of: no sale, no AH (Live:GearSellAdvice asks, Bank:Decide too)
+-- a piece of a set you wear a piece of, or hold two of, or kept for a raid fight (#938, gear/Situational.lua) or for PvP
+-- (#950, its own setting: rule 2 does not end it): no sale, no AH (Live:GearSellAdvice asks, Bank:Decide too)
 function GR.SetKeep(ge)
   local s = ge and ge.set
-  if gs() and not gs().Rule("keepOther") then return nil end -- #387: rule 2 is off
+  local rule = not gs() or gs().Rule("keepOther")
+  if rule and ge and ge.situ then return { kind = "keep", why = ge.situ, verdict = "keep", situ = true } end
+  if ge and ge.pvp then return { kind = "keep", why = ge.pvp, verdict = "keep", pvp = true } end
+  if not rule then return nil end -- #387: rule 2 is off
   if s and ((ge.setHave or 0) >= 1 or (GR.setCount[s] or 0) >= 2) then
     return { kind = "keep", why = format("part of the %s set you are collecting", s), verdict = "keep", set = s }
   end

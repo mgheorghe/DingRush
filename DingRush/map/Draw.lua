@@ -47,12 +47,15 @@ function Map:Setup()
   self.nLines, self.nDots, self.nPins = 0, 0, 0
   self.dirty, self.acc = true, 0
   -- runs only while the map is open (the frame is the canvas's child); Map:Mark() only sets the flag it reads
-  f:SetScript("OnUpdate", DR.Safe("map route tick", function(_, dt)
-    Map.acc = (Map.acc or 0) + (tonumber(dt) or 0)
-    if Map.acc < C.TICK then return end
+  -- the per-frame part is plain (no Safe wrapper: a string and a pcall every frame); the tick is the Safe one
+  local tick = DR.Safe("map route tick", function() Map:Tick() end)
+  f:SetScript("OnUpdate", function(_, dt)
+    local acc = (Map.acc or 0) + (tonumber(dt) or 0)
+    Map.acc = acc
+    if acc < C.TICK then return end
     Map.acc = 0
-    Map:Tick()
-  end))
+    tick()
+  end)
   f:SetScript("OnShow", DR.Safe("map route show", function() Map:Draw() end))
   if type(wm.OnMapChanged) == "function" and hooksecurefunc then
     hooksecurefunc(wm, "OnMapChanged", DR.Safe("map route changed", function() Map:Draw() end))
@@ -64,6 +67,7 @@ end
 function Map:Tick()
   local wm = worldMap()
   if not (self.frame and wm) then return end
+  if wm.IsShown and not wm:IsShown() then return end -- hidden: no position read; Draw runs when it opens (dirty / OnShow)
   local moved = false
   local m, x, y = DR.Pos()
   local at = self.at
@@ -245,6 +249,7 @@ function Map:Draw()
   end
   if not (wm.IsShown and wm:IsShown()) then return nil end -- stays marked for when it opens
   self.dirty = false
+  Map.draws = (Map.draws or 0) + 1 -- the count the perf block reads
   local shown = shownMap(wm)
   self.shown = shown
   local m, x, y = DR.Pos()

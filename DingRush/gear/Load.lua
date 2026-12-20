@@ -9,23 +9,16 @@ G.FIVE = { "str", "agi", "sta", "int", "spi" }
 G.WEIGHT = { "str", "agi", "sta", "int", "spi", "ap", "rap", "sp", "healing", "crit", "hit",
   "spell_crit", "spell_hit", "defense", "dodge", "parry", "block", "armor", "mp5", "block_value",
   "weapon_dps", "faster_swing" }
-G.PURPOSES = { leveling = true, tank = true, group = true, heal = true }
+G.PURPOSES = { leveling = true, tank = true, group = true, heal = true, pvp = true, pvp_heal = true, pvp_fc = true }
 G.KINDS = { white = true, strike = true, per_swing = true, weapon_proc = true, spell = true, ap = true,
-  threat_only = true, on_block = true, heal = true, pet = true }
--- measured best, assumed worst. The index is the rank (tools/gearmath.py SOURCE_RANK).
+  threat_only = true, on_block = true, heal = true, pet = true, mana_from_health = true }
+-- measured best, assumed worst. The index is the rank (tools/gearmath_data.py SOURCE_RANK).
 G.RANK = { measured = 1, game = 2, ["game-offset"] = 3, official = 4, classic = 5, calculator = 6,
   derived = 7, assumed = 8 }
-G.alias = {
-  strength = "str", agility = "agi", stamina = "sta", intellect = "int", spirit = "spi",
-  str = "str", agi = "agi", sta = "sta", int = "int", spi = "spi",
-  armor = "armor", health = "health", mana = "mana", ap = "ap", ["attack power"] = "ap",
-  rap = "rap", sp = "sp", ["spell power"] = "sp", healing = "healing",
-  hit = "hit", crit = "crit", spell_crit = "spell_crit", spell_hit = "spell_hit",
-  defense = "defense", dodge = "dodge", parry = "parry", block = "block",
-}
+G.alias = DR.Names.STAT_OF
 
 function M.Register(class, doc)
-  if type(class) == "string" and type(doc) == "table" then G.docs[class] = doc end
+  if type(class) == "string" and type(doc) == "table" then G.docs[class], M.loads = doc, (M.loads or 0) + 1 end -- (#1010)
 end
 
 local function addon_api(name)
@@ -42,7 +35,7 @@ function M.Ensure(class)
   local doc = G.docs[class]
   if doc then return doc end
   local load = addon_api("LoadAddOn")
-  if load then pcall(load, "DingRush_Gear_" .. class) end
+  if load then DR.Perf.Load(load, "DingRush_Gear_" .. class) end
   doc = G.docs[class]
   if not doc and type(G.load) == "function" then
     pcall(G.load, class)
@@ -70,16 +63,18 @@ function G.copy(v)
   return o
 end
 
+-- The character with its own item list, stats and talents. The item records and the live totals are shared (#1045: a ranking
+-- makes thousands of these), so nothing may change one in place: put a changed copy in the list.
 function G.copy_char(c)
   local items = {}
-  for i, it in ipairs(c.items or {}) do items[i] = G.copy(it) end
+  for i, it in ipairs(c.items or {}) do items[i] = it end
   local stats, talents = {}, {}
   for k, v in pairs(c.stats or {}) do stats[k] = v end
   for k, v in pairs(c.talents or {}) do talents[k] = v end
   return {
     race = c.race, class = c.class, spec = c.spec, level = c.level, purpose = c.purpose,
-    items = items, stats = stats, talents = talents, form = c.form, role = c.role,
-    live = c.live and G.copy(c.live) or nil,
+    items = items, stats = stats, talents = talents, form = c.form, role = c.role, pvp_type = c.pvp_type,
+    live = c.live, owned = c.owned,
   }
 end
 

@@ -166,7 +166,11 @@ do
   function Radar:SetMarker(f, now)
     self:ClearMarker()
     local tt = _G.TomTom
-    if not (type(tt) == "table" and type(tt.AddWaypoint) == "function" and f.map and f.x and f.y) then return false end
+    if not (f.map and f.x and f.y) then return false end
+    if not (type(tt) == "table" and type(tt.AddWaypoint) == "function") then -- #1072: no TomTom, our own pin
+      if self.SetPin and self:SetPin(f) then self.marker = { pin = true, t = now, name = f.name } return true end
+      return false
+    end
     local ok, uid = pcall(tt.AddWaypoint, tt, f.map, f.x / 100, f.y / 100, { title = f.name .. " (seen here)",
       persistent = false, minimap = true, world = true, crazy = false, silent = true, from = "DingRush radar" })
     if ok and uid then self.marker = { uid = uid, t = now, name = f.name } return true end
@@ -175,7 +179,8 @@ do
   function Radar:ClearMarker()
     local m, tt = self.marker, _G.TomTom
     self.marker = nil
-    if m and type(tt) == "table" and type(tt.RemoveWaypoint) == "function" then pcall(tt.RemoveWaypoint, tt, m.uid) end
+    if self.ClearPin then self:ClearPin() end
+    if m and m.uid and type(tt) == "table" and type(tt.RemoveWaypoint) == "function" then pcall(tt.RemoveWaypoint, tt, m.uid) end
   end
 
   ---------------------------------------------------------------- detection

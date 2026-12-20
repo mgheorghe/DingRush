@@ -74,18 +74,18 @@ function PZ.Leg(here, dest)
   return dest
 end
 
--- The maps with node data for gathering profession g (GatherMate2, the confirmed blips, GatherMate2_Data).
+-- The maps with node data for gathering profession g (GatherMate2, the confirmed blips, GatherMate2_Data or DingRush_Nodes).
 function PZ.Maps(g)
   local out, seen = {}, {}
   local function add(t)
     if type(t) ~= "table" then return end
-    for m in pairs(t) do if type(m) == "number" and not seen[m] then seen[m] = true; out[#out + 1] = m end end
+    for m, v in pairs(t) do if type(m) == "number" and v ~= "" and not seen[m] then seen[m] = true; out[#out + 1] = m end end
   end
   local gm = Live._.GM and Live._.GM()
   local db = gm and gm.gmdbs and gm.gmdbs[g.gm]
   if type(db) == "table" then pcall(add, db) end
   add(Live.adhoc and Live.adhoc[g.gm])
-  add(_G[g.data])
+  add(_G[g.data] or DR.NodeData and DR.NodeData[g.gm])
   tsort(out)
   return out
 end

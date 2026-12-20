@@ -4,8 +4,8 @@
 -- npcs[id] = { name, faction (A, H, AH), { UiMap, x, y }, ... } (spawns; percent coordinates).
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "supply", made = 1797423536, source = "data/questdb.sqlite and QuestieDB 1.1.15 (QuestieDB_Forever.toc); your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, {
-  made = 1797423536, source = "data/questdb.sqlite and QuestieDB 1.1.15 (QuestieDB_Forever.toc); your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it",
+DR.Data:Register({ kind = "supply", made = 1797669291, source = "data/questdb.sqlite and QuestieDB 1.1.15 (QuestieDB_Forever.toc); your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it" }, {
+  made = 1797669291, source = "data/questdb.sqlite and QuestieDB 1.1.15 (QuestieDB_Forever.toc); your own Questie data (data/questdb.sqlite, the baked QuestieDB): local only, never ship it",
   items = {
     [117] = { "Tough Jerky", req = 1, v = { 982, 1464, 2365, 2388, 2814, 3025, 3089, 3312, 3368, 3411, 3489, 3621, 3705, 3881, 3882, 3933, 3935, 3960, 4084, 4169, 4255, 4782, 4875, 4879, 4891, 4894, 4954, 4963, 5111, 5124, 5611, 5620, 5870, 6928, 6929, 6930, 7485, 7731, 7733, 7736, 7941, 8125, 9356, 10367, 11118, 11187, 12196, 12959, 14624, 15174, 254089, 255894, 255940, 257057, 259863, 261313, 265347, 271006 } },
     [414] = { "Dalaran Sharp", req = 5, v = { 295, 465, 483, 1237, 2352, 2364, 3298, 3546, 4255, 4782, 4891, 4894, 4981, 5620, 6746, 6790, 6930, 9501, 10367, 11106, 11116, 32413, 32631, 251955, 252080, 255703, 265730 } },

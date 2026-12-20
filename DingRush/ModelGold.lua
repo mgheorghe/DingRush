@@ -1,14 +1,14 @@
--- The one cost model's second part (#75, #153): the price of gold and the tools (the mount, XP food, First Aid). No game
--- calls, as Model.lua: every loader of Model.lua loads this file after it.
+-- The one cost model's second part (#75, #153): the price of gold and the tools (the mount, XP food, First Aid) and the
+-- kill memo (#1027). No game calls, as Model.lua: every loader of Model.lua loads this file after it.
 local _, DR = ...
 local Model = DR.Model
 local floor, max, min = math.floor, math.max, math.min
 local ipairs, tonumber = ipairs, tonumber
 local K = Model.K
 ---------------------------------------------------------------------------------------------------- gold
--- The price of gold (DESIGN-V6 section 4; tools/budget.py, ported). Copper per hour rates throughout.
+-- The price of gold (DESIGN-V6 section 4). Copper per hour rates throughout.
 Model.GOLD = {
-  FLOOR_SHARE = 0.25,   -- gold is worth a quarter of the time it takes to earn (budget.py LAMBDA_FLOOR_SHARE)
+  FLOOR_SHARE = 0.25,   -- gold is worth a quarter of the time it takes to earn
   COIN_EXP = 1.5,       -- coin and vendor value per kill ~ mob level^1.5
   UPKEEP_EXP = 1.0,     -- food and drink ~ level
   REPAIR_COMBAT = 25,   -- 25c x level per hour of kill loop
@@ -58,7 +58,7 @@ function Model.GoldNet(G, L)
 end
 
 -- The floor: gold after the purchases is worth FLOOR_SHARE of the time to earn it, at the higher of the income measured
--- (G.earned, gross; 1g/h unknown) and the net income at the purchase level (budget.py floor_at: a new character's first
+-- (G.earned, gross; 1g/h unknown) and the net income at the purchase level (a new character's first
 -- hours earn a few silver). G.gold_value (seconds a gold) is used as given.
 function Model.GoldFloor(G, L)
   if G.gold_value then return max(0, G.gold_value / GK.GOLD) end
@@ -181,9 +181,9 @@ Model.TOOLS = {
   FOOD = { pct = 0.05, dur = 900, eat = 10, level = 15, copper = 20, stack = 40, buy = 180 },
   FIRST_AID = { level = 5, BANDAGE = 8, EAT_EQ = 18, DEBUFF = 60, CRAFT = 3, CLOTH = 0.6, TRAIN = 1200, COPPER = 20000,
     HEALTH = { WARRIOR = 1, ROGUE = 1, HUNTER = 0.7, WARLOCK = 0.5, MAGE = 0.3 } },
-  -- #485 the Cozy Sleeping Bag (item 211527): +pct quest XP for dur s of play, setup s in it each time (XPBuff's KNOWN,
-  -- measured); kills false until the game shows kill XP rises too; chain: the quests that earn it from level (ESTIMATE)
-  BAG = { item = 211527, level = 14, pct = 0.03, dur = 7200, setup = 180, kills = false, chain = 7200 },
+  -- #485 the Cozy Sleeping Bag (item 211527): +pct XP for dur s of play, setup s in it each time (XPBuff's KNOWN,
+  -- measured); kills: 40 recorded same-mob pairs at x1.03 (212 -> 218, 293 -> 302); chain: the quests that earn it (ESTIMATE)
+  BAG = { item = 211527, level = 14, pct = 0.03, dur = 7200, setup = 180, kills = true, chain = 7200 },
   -- #554 potions: cd and the ranks are cMaNGOS item_template/spell_template (rank: level, mean restore, vendor copper,
   -- item, name); use, buy, stack and MANA (the share of a class's rest that is mana) are ESTIMATEs (TunablesRegB)
   POTION = { level = 1, cd = 120, use = 0.5, buy = 30, stack = 10,
@@ -201,7 +201,7 @@ Model.TOOLS = {
 local TK = Model.TOOLS
 
 -- The mount (riding at MOUNT.level: every walked yard +60 %, PlanSearch's mountF): its copper for a class, 100 g
--- with the first mount, 90 g at Honored (the home city), free for the class mounts (budget.py's B4). MOUNT.trip:
+-- with the first mount, 90 g at Honored (the home city), free for the class mounts (tools/budget_costs.py has the same). MOUNT.trip:
 -- the trainer and the vendor, or the class quest. Model.MountLevel: the level its gold is in hand at.
 function Model.MountCost(cls, honored)
   if TK.MOUNT.free[cls or ""] then return 0 end
@@ -367,4 +367,88 @@ function Model.GearXP(c0, c1, level, levels)
   local span = 0
   for l = L, L + math.floor(n) - 1 do span = span + (DR.Plan and DR.Plan.XP and DR.Plan.XP[l] or 0) end
   return span * Model.K.GEAR_SHARE * (1 - c1 / c0)
+end
+
+---------------------------------------------------------------------------------------------------- the kill memo
+-- #1027: RawParts, Raw, Kill and MobXP answer from tables of what they computed for the same arguments (pure in Model.K
+-- and Model.ClassF; elite counts only as true or false). Model.Forget() empties them: Tunables' refresh after a set, a new ClassF.
+local rawParts, raw, kill, mobXP, partyOf = Model.RawParts, Model.Raw, Model.Kill, Model.MobXP, Model.PartyOf
+local MEMO_MAX = 50000 -- entries before a wipe (fractional levels would grow it without end)
+local mRP, mRaw, mKill, mXP, cfSeen, nMemo
+function Model.Forget()
+  mRP, mRaw, mKill, mXP, cfSeen, nMemo = {}, {}, {}, { {}, {} }, Model.ClassF, 0
+end
+Model.Forget()
+
+local function slotOf(m, c, s, level)
+  local a = m[c]
+  if not a then a = {}; m[c] = a end
+  local b = a[s]
+  if not b then b = {}; a[s] = b end
+  local t = b[level]
+  if not t then t = {}; b[level] = t end
+  return t
+end
+local function counted()
+  nMemo = nMemo + 1
+  if nMemo > MEMO_MAX then Model.Forget() end
+end
+
+function Model.RawParts(level, ml, elite, cls)
+  if Model.ClassF ~= cfSeen then Model.Forget() end
+  if level == nil or level ~= level or ml ~= ml then return rawParts(level, ml, elite, cls) end
+  local t = slotOf(mRP, cls or K.REF_CLASS, elite and 2 or 1, level)
+  local e = t[ml]
+  if not e then
+    local f, r, pd, xp = rawParts(level, ml, elite, cls)
+    e = { f, r, pd, xp }
+    t[ml] = e
+    counted()
+  end
+  return e[1], e[2], e[3], e[4]
+end
+
+function Model.Raw(level, ml, elite, cls)
+  if Model.ClassF ~= cfSeen then Model.Forget() end
+  if level == nil or level ~= level or ml ~= ml then return raw(level, ml, elite, cls) end
+  local t = slotOf(mRaw, cls or K.REF_CLASS, elite and 2 or 1, level)
+  local e = t[ml]
+  if not e then
+    local s, pd, xp = raw(level, ml, elite, cls)
+    e = { s, pd, xp }
+    t[ml] = e
+    counted()
+  end
+  return e[1], e[2], e[3]
+end
+
+-- (stored at f = 1, x f on the way out: Kill's own last step, so the same bits)
+function Model.Kill(level, ml, elite, cls, party, f)
+  if Model.ClassF ~= cfSeen then Model.Forget() end
+  if level == nil or level ~= level or ml ~= ml then return kill(level, ml, elite, cls, party, f) end
+  local n = party == nil and 1 or partyOf(party)
+  local t = slotOf(mKill, cls or K.REF_CLASS, (elite and 5 or 0) + n, level)
+  local e = t[ml]
+  if not e then
+    local s, pd, xp = kill(level, ml, elite, cls, n, 1)
+    e = { s, pd, xp }
+    t[ml] = e
+    counted()
+  end
+  return e[1] * (f or 1), e[2], e[3]
+end
+
+function Model.MobXP(pl, ml, elite)
+  local p, m = floor(pl), floor(ml + 0.5)
+  if p ~= p or m ~= m then return mobXP(pl, ml, elite) end
+  local b = mXP[elite and 2 or 1]
+  local t = b[p]
+  if not t then t = {}; b[p] = t end
+  local x = t[m]
+  if not x then
+    x = mobXP(p, m, elite)
+    t[m] = x
+    counted()
+  end
+  return x
 end

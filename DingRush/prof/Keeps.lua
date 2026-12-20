@@ -280,15 +280,20 @@ local function bagHas(r, seen)
   return false
 end
 
+-- the skill p's advice reaches (its plan to the milestone), at least your rank
+local function keepReach(self, p, side, ahead, myLevel)
+  local okA, adv = PCallJ(self.Advise, self, p, side, ahead, myLevel)
+  return max(p.rank, okA and type(adv) == "table" and num(adv.reach) or 0)
+end
+
 -- Adds to idx (item -> entry) every reagent of p's recipes that (a) still give skill at your skill, (b) are learned or
 -- obtainable soon (Craft.RecipeSource), (c) need a skill you have or the plan reaches. Only recipes with a reagent in the
--- bags are looked at. A learned recipe beats one to get; then the shorter detour.
+-- bags are looked at. A learned recipe beats one to get; then the shorter detour. Returns the reach it read.
 function Craft:AddKeeps(idx, p, side, ahead, myLevel, here, rstops, seen)
   local book = self:Book(p.name, p.rank)
   if not book then return end
   seen = seen or {}
-  local okA, adv = PCallJ(self.Advise, self, p, side, ahead, myLevel)
-  local reach = max(p.rank, okA and type(adv) == "table" and num(adv.reach) or 0)
+  local reach = keepReach(self, p, side, ahead, myLevel)
   local opts = { ahead = ahead, myLevel = myLevel, max = p.max, here = here, stops = rstops }
   for _, r in ipairs(book) do
     Pause(0) -- #108: in the keep index's job, a slice ends here
@@ -310,12 +315,17 @@ function Craft:AddKeeps(idx, p, side, ahead, myLevel, here, rstops, seen)
       end
     end
   end
+  return reach
 end
 
 -- item -> entry for the bags. #183: rebuilt when the bags, skills, quests, equipment, level, zone or route step
 -- change (Craft.Memo.Key), you move (the "40 yd" texts), it is marked dirty (a merchant scan) or Craft.MEMO.SEC old.
-local KEEP_KEYS = { "bag", "skills", "quest", "equip", "zone", "level" }
+local KEEP_KEYS = { "skills", "equip", "zone", "level" } -- (#1023: the bag and quest marks first, keepKey)
 local unpackK = table.unpack or unpack
+local KEEP_NAMES = Craft.Memo.Names({ "bag", "quest" }, KEEP_KEYS)
+local function keepKey()
+  return Craft.BagKey() .. ":" .. Craft.QuestMark() .. ":" .. Craft.Memo.Key(unpackK(KEEP_KEYS))
+end
 -- #114: the dirty marks are counted (Craft.keepMarks: a mark and the keep build that clears it count one each), so
 -- LaterIndex can tell the mark its index was made under from a new one. Every mark goes through MarkKeepDirty
 -- (tests/test_v114_keepdirty.py holds it).
@@ -331,18 +341,19 @@ function Craft:KeepIndex()
   -- step asks DR.Bank, whose decisions ask this index): the last index, or none yet
   if self.keepBuilding and Craft.JOBS.On() then Craft.Memo.Served() end -- (#108: being made in a job: what is built on it is made again)
   if self.keepBuilding then return c and c.idx or {} end
-  local key = Craft.Memo.Key(unpackK(KEEP_KEYS))
+  local key = keepKey()
   if c and not self.keepDirty and Craft.Memo.Hit(c, key, true) then return c.idx end
   local J = Craft.JOBS
   -- #171: not inside an advice build (Compute -> a MAIL step -> DR.Bank -> KeepFor): AddKeeps would ask that
   -- advice again. The last index; in a job the new one in its own job, else at the next call outside
+  local why = J.Counting() and ("keep: " .. (self.keepDirty and "marked" or Craft.Memo.Why(c, key, true, KEEP_NAMES))) or nil
   if Craft.AdviseOpen() then
-    if J.Inside() then J.Add("keep", Craft.KeepJob, { self, key, n = 2 }, Craft.KeepErr); Craft.Memo.Served() end
+    if J.Inside() then J.Add("keep", Craft.KeepJob, { self, key, n = 2 }, Craft.KeepErr, true, why); Craft.Memo.Served() end
     return c and c.idx or {}
   end
     -- #108: in the game the last index now (none before the first: Craft.KeepPending says so), the new one in a job
   if J.On() and not J.Inside() then
-    J.Add("keep", Craft.KeepJob, { self, key, n = 2 }, Craft.KeepErr)
+    J.Add("keep", Craft.KeepJob, { self, key, n = 2 }, Craft.KeepErr, true, why)
     Craft.Memo.Served()
     return c and c.idx or {}
   end
@@ -355,7 +366,16 @@ function Craft:KeepIndex()
   return idx
 end
 
+-- #1023: what one profession's part reads: its rank, max, goal and recipe book, your level, the advice's inputs
+local function partKey(p, side, ahead, myLevel)
+  local s = side and side[p.name]
+  return format("%s:%s:%s:%s:%d:", tostring(p.rank), tostring(p.max), tostring(myLevel), tostring(type(s) == "table" and s.goal),
+    Craft.BookMark(p.name)) .. Craft.BagKey(p.name) .. ":" .. Craft.QuestMark() .. ":"
+    .. Craft.Memo.Key("equip", "zone", "level") .. ":" .. tostring(Craft.holdVer or 0)
+end
+
 function Craft:KeepBuild(now)
+  if self.keepDirty then self.keepParts = nil end -- (a dirty mark makes every part again)
   self.keepDirty = false
     -- (#114: the clear counts too, so an index made under the mark before this build is never taken for one made
     -- under the next mark, even when that mark is a bare keepDirty = true with no MarkKeepDirty)
@@ -366,12 +386,28 @@ function Craft:KeepBuild(now)
   local here, rstops = routeStops()
   Pause(0)
   local seen = {} -- #307: the build's bag counts, shared by the professions
+  -- #1023: each profession's part is kept while its own inputs hold (partKey, where you stand); the index is the
+  -- parts merged in profession order by the same rule as inside one (the shorter detour wins, the first on a tie)
+  local parts = self.keepParts or {}
+  self.keepParts = parts
   for _, p in ipairs(Craft.MyProfessions()) do
     if type(p) == "table" and p.name and LINE[p.name] and not GATHER[p.name] and (num(p.rank) or 0) > 0
       and (num(p.max) or 0) > 0 and not Craft.Quiet(p.name) then -- #109: a quiet profession keeps nothing
-      local ahead = stops and (stops[p.name] or false) or nil
-      local ok, err = PCallJ(self.AddKeeps, self, idx, p, side, ahead, myLevel, here, rstops, seen)
-      if not ok then DR:Error("craft keep " .. tostring(p.name), err) end
+      local ahead = Craft.AheadFor(stops, p.name)
+      local pk = partKey(p, side, ahead, myLevel)
+      local part = parts[p.name]
+      local reach = part and self:Book(p.name, p.rank) and keepReach(self, p, side, ahead, myLevel)
+      if not (part and part.reach == reach and Craft.Memo.Same(part.ahead, ahead) and Craft.Memo.Hit(part, pk, true)) then
+        part = { idx = {}, ahead = Craft.Memo.Copy(ahead) }
+        local ok, err = PCallJ(self.AddKeeps, self, part.idx, p, side, ahead, myLevel, here, rstops, seen)
+        part.reach = err -- (AddKeeps returns the advice's reach it read)
+        if ok then parts[p.name] = Craft.Memo.Set(part, pk, true)
+        else parts[p.name] = nil; DR:Error("craft keep " .. tostring(p.name), err) end
+      end
+      for item, e in pairs(part.idx) do
+        local old = idx[item]
+        if not old or e.sec < old.sec then idx[item] = e end
+      end
     end
   end
   self.keepIdx = { t = now, idx = idx }
@@ -400,9 +436,13 @@ function Craft.KeepAhead(wait)
   local J = Craft.JOBS
   if debugprofilestop == nil or Craft.MEMO.off or J.off or Craft.keepBuilding or J.Held() then return false end
   local c = Craft.keepIdx
-  local key = Craft.Memo.Key(unpackK(KEEP_KEYS))
+  local key = keepKey()
   if c and not Craft.keepDirty and Craft.Memo.HitNow(c, key, true) then return false end
-  if not J.byKey.keep then J.Add("keep", Craft.KeepJob, { Craft, key, n = 2 }, Craft.KeepErr) end
+  if not J.byKey.keep then
+    local why = J.Counting() and ("keep: " .. (Craft.keepDirty and "marked" or Craft.Memo.Why(c, key, true, KEEP_NAMES))) or nil
+    J.Add("keep", Craft.KeepJob, { Craft, key, n = 2 }, Craft.KeepErr, nil, why)
+  end
+  J.Now("keep") -- (#1011: the plan waits for it)
   local t0, k = GetTime and GetTime() or 0, 0
   while J.byKey.keep and k < KEEP_FRAMES and (GetTime and GetTime() or 0) - t0 < KEEP_WAIT do
     k = k + 1
@@ -431,7 +471,7 @@ Craft.LATER = { GAP = 10, SPAN = 100, SEC = 30 }
 function Craft:LaterIndex()
   local now = GetTime and GetTime() or 0
   local c = self.laterIdx
-  local key = Craft.Memo.Key(unpackK(KEEP_KEYS))
+  local key = keepKey()
   local dirty = self.keepDirty
   if c and (not dirty or c.dirtyAt == Craft.keepMarks) and Craft.Memo.Hit(c, key) then return c.idx end
   local idx = {}

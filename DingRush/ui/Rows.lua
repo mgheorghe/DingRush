@@ -297,6 +297,17 @@ end
 
 -- #165: the ride NOW's title and where rows: "[Fly] Ironforge" / "Shellei Brondir, gryphon master · here"; in the air
 -- "Landing in Ironforge ~1:20".
+-- a ride's where row: at its master, "here" or the distance (#1009: follows the position)
+UI.RideWhere = UI.PosDep(function(Nav, errand, hearth)
+  local r = errand.ride
+  local place = tostring(r.place or r.short or "")
+  -- #169: cast where you stand (the Hearthstone button on the tip row)
+  if hearth then return place .. DOT .. format("%d s cast", tonumber(r.cast) or 10) end
+  local d, dx, dy = Nav.Vector(errand.map, errand.x, errand.y)
+  if d and d <= UI.CoreK.RIDE_NEAR then return place .. DOT .. "here" end
+  return place .. distPart(Nav, d, dx, dy, errand.map, errand.x, errand.y)
+end)
+
 function UI.RideRows(rows, Nav, errand)
   local r = errand.ride
   if r.riding then
@@ -313,16 +324,7 @@ function UI.RideRows(rows, Nav, errand)
   local hearth = r.mode == "hearth"
   rows.title = format("|cff%s[%s]|r %s", hearth and TYPE_COLOR.HEARTH or TYPE_COLOR.FLY, tostring(r.label),
     tostring(r.short or ""))
-  local d, dx, dy = Nav.Vector(errand.map, errand.x, errand.y)
-  local place = tostring(r.place or r.short or "")
-  if hearth then
-    -- #169: cast where you stand (the Hearthstone button on the tip row)
-    rows.where = place .. DOT .. format("%d s cast", tonumber(r.cast) or 10)
-  elseif d and d <= UI.CoreK.RIDE_NEAR then
-    rows.where = place .. DOT .. "here"
-  else
-    rows.where = place .. distPart(Nav, d, dx, dy, errand.map, errand.x, errand.y)
-  end
+  rows.where = UI.RideWhere(Nav, errand, hearth)
   local tip = { { title = format("%s to %s", tostring(r.label), tostring(r.toName or r.short)) } }
   if r.says then tip[#tip + 1] = "The way: " .. tostring(r.says) end
   if tonumber(r.sec) then tip[#tip + 1] = format("~%s to the step, the ride included", Nav.FmtTime(r.sec)) end
@@ -459,6 +461,7 @@ local function travelLeaves(Nav, step)
   return format("leaves %d %s %s for later (see /dr why)", n, hereName, word),
     format("leaves %s: %d %s in your log %s parked (see /dr why)", hereName, n, word, be)
 end
+travelLeaves = UI.PosDep(travelLeaves)
 
 function UI.TravelFor(Nav, step, ride, rows)
   if type(step) ~= "table" then return nil end
@@ -551,6 +554,7 @@ function UI.TravelRide(Nav, step)
   end
   return { mode = mode, rideSec = rideSec, sec = rideSec + after, walkTo = 0, after = after, short = step.to }, howAt, served
 end
+UI.TravelRide = UI.PosDep(UI.TravelRide)
 
 function UI.TravelLegRows(rows, Nav, step, errand)
   if type(rows) ~= "table" then return end

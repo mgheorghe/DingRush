@@ -8,7 +8,7 @@
 -- this build writes only the bits in 2 (a Questie-source DingRush_Data: the time limits)
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "qflags", made = 1797423536, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
+DR.Data:Register({ kind = "qflags", made = 1797669291, source = "cMaNGOS classic-db (GPL-3.0, https://github.com/cmangos/classic-db), converted by #10" }, {
   flags = {
     [28] = 2,
     [29] = 2,

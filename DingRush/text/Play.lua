@@ -114,13 +114,14 @@ function Text.Pending(log, marks, maxRecords, maxSessions)
   local list = type(log) == "table" and type(log.sessions) == "table" and log.sessions or {}
   local pending, newMarks, waiting = {}, {}, 0
   for _, s in ipairs(list) do
-    local recs, start = type(s) == "table" and s.recs, type(s) == "table" and tonumber(s.start)
-    if type(recs) == "table" and start then
-      local from = min((tonumber(marks[start]) or 0) + 1, #recs + 1)
+    local start = type(s) == "table" and tonumber(s.start)
+    if start and DR.Recs.Has(s) then
+      local n = DR.Recs.Count(s)
+      local from = min((tonumber(marks[start]) or 0) + 1, n + 1)
       newMarks[start] = from - 1
-      if from <= #recs then
-        pending[#pending + 1] = { s = s, start = start, from = from, to = #recs }
-        waiting = waiting + #recs - from + 1
+      if from <= n then
+        pending[#pending + 1] = { s = s, start = start, from = from, to = n }
+        waiting = waiting + n - from + 1
       end
     end
   end
@@ -145,7 +146,7 @@ end
 -- Records from..to of session s, scrubbed, joined by new lines (one line a record: the scrub drops theirs).
 function Text.ScrubRecs(s, from, to, names)
   local lines = {}
-  for r = from, to do lines[#lines + 1] = scrub(s.recs[r]) end
+  for _, rec in DR.Recs.Iter(s, from, to) do lines[#lines + 1] = scrub(rec) end
   return scrubNames(concat(lines, "\n"), names)
 end
 
@@ -170,6 +171,7 @@ function Text.PayloadOf(log, info, opts, sessions, left)
     settings = info.settings and hideInValue(info.settings, opts.names, 0),
     done = type(log) == "table" and type(log.done) == "table" and log.done or nil,
     held = info.held,
+    profs = info.profs,
     left = left,
     sessions = sessions,
   }
@@ -212,14 +214,21 @@ local function addonMeta(addon, field)
 end
 
 -- The gear (weapons, armour: item class 2 or 4) this character holds, from DingRushDB.stock (#681):
--- {bags = {{id, n}}, bagsAt, bank = {{id, n}}, bankAt}, ids ascending, at most HELD_MAX each; nil with no snapshot.
-local HELD_MAX = 300
-local function heldList(counts)
+-- {bags = {{id, n, roll...}}, bagsAt, bank = {{id, n, roll...}}, bankAt}, ids ascending, at most HELD_MAX each; nil with
+-- no snapshot. wornBags (#968, DR.WornBags) and wornBagsAt: the bags worn. roll (#938): each copy's random suffix id, 0 for none; left out when the snapshot has none.
+local HELD_MAX, ROLLS_MAX = 300, 10
+local function heldList(counts, rolls)
   local ids = {}
   for id in pairs(counts) do ids[#ids + 1] = id end
   sort(ids)
   local out = {}
-  for i = 1, min(#ids, HELD_MAX) do out[i] = { ids[i], counts[ids[i]] } end
+  for i = 1, min(#ids, HELD_MAX) do
+    out[i] = { ids[i], counts[ids[i]] }
+    local seen = {}
+    for _, r in ipairs(type(rolls) == "table" and rolls[ids[i]] or {}) do
+      if not seen[r] and #out[i] < ROLLS_MAX + 2 then seen[r], out[i][#out[i] + 1] = true, r end
+    end
+  end
   return out
 end
 function Text.HeldGear()
@@ -236,16 +245,76 @@ function Text.HeldGear()
       local okI, _, _, _, _, _, classID = pcall(info, id)
       if id and n and n > 0 and okI and (classID == 2 or classID == 4) then bags[id] = n end
     end
-    out.bags, out.bagsAt = heldList(bags), tonumber(e.t)
+    out.bags, out.bagsAt = heldList(bags, e.bagRolls), tonumber(e.t)
   end
   if type(e.bankGear) == "table" then
+    local rolls = {}
     for _, b in ipairs(e.bankGear) do
       local id = type(b) == "table" and tonumber(b.id)
-      if id then bank[id] = (bank[id] or 0) + 1 end
+      if id then
+        bank[id] = (bank[id] or 0) + 1
+        rolls[id] = rolls[id] or {}
+        if b.str then rolls[id][#rolls[id] + 1] = DR.RollOf(b.str) end
+      end
     end
-    out.bank, out.bankAt = heldList(bank), tonumber(e.bankGearT)
+    out.bank, out.bankAt = heldList(bank, rolls), tonumber(e.bankGearT)
   end
-  if not (out.bags or out.bank) then return nil end
+  if type(e.wornBags) == "table" and tonumber(e.wornBagsT) then
+    out.wornBags, out.wornBagsAt = e.wornBags, tonumber(e.wornBagsT)
+  end
+  if not (out.bags or out.bank or out.wornBags) then return nil end
+  return out
+end
+
+-- The professions this character has (#861), from the game's skill lines: {{name, skill, max, kind}}, by name;
+-- kind is primary or secondary; nil without the skill API or a profession. #983 adds known, knownAt and specs.
+local PROFS = { Alchemy = "primary", Blacksmithing = "primary", Enchanting = "primary", Engineering = "primary",
+  Herbalism = "primary", Leatherworking = "primary", Mining = "primary", Skinning = "primary", Tailoring = "primary",
+  Cooking = "secondary", ["First Aid"] = "secondary", Fishing = "secondary" }
+-- The specialisation spells of each profession (server/app/profs.py SPECS).
+local SPECS = { Blacksmithing = { 9787, 9788, 17039, 17040, 17041 }, Leatherworking = { 10656, 10658, 10660 },
+  Engineering = { 20219, 20222 } }
+local KNOWN_MAX = 800
+-- #983: the recipe spells known when the profession's window was last open, ascending, and when; nil when it never was,
+-- or when the scan is of a higher skill (the profession was dropped and learned again).
+local function knownRecipes(name, skill)
+  local books = type(DingRushLog) == "table" and DingRushLog.recipes
+  local book = type(books) == "table" and books[name]
+  if type(book) ~= "table" or type(book.recipes) ~= "table" or not tonumber(book.t) then return nil end
+  if (tonumber(book.skill) or 0) > skill then return nil end
+  local ids = {}
+  for id, r in pairs(book.recipes) do
+    if tonumber(id) and type(r) == "table" and r.learned == true then ids[#ids + 1] = tonumber(id) end
+  end
+  sort(ids)
+  for i = #ids, KNOWN_MAX + 1, -1 do ids[i] = nil end
+  return ids, tonumber(book.t)
+end
+-- #983: the specialisation spells the character has, {} for none; nil for a profession without any or with no API to ask.
+local function specsHeld(name)
+  local SB, known = _G.C_SpellBook, DR.Train and DR.Train.Known
+  if not (SPECS[name] and known) then return nil end
+  if not ((type(SB) == "table" and SB.IsSpellKnown) or _G.IsSpellKnown or _G.IsPlayerSpell) then return nil end
+  local out = {}
+  for _, id in ipairs(SPECS[name]) do if known(id) then out[#out + 1] = id end end
+  return out
+end
+function Text.Professions()
+  local count, line = _G.GetNumSkillLines, _G.GetSkillLineInfo
+  if type(count) ~= "function" or type(line) ~= "function" then return nil end
+  local okN, n = pcall(count)
+  local out, seen = {}, {}
+  for i = 1, (okN and tonumber(n)) or 0 do
+    local ok, name, isHeader, _, rank, _, _, maxRank = pcall(line, i)
+    if ok and not isHeader and PROFS[name] and not seen[name] and tonumber(rank) then
+      seen[name] = true
+      out[#out + 1] = { name = name, skill = tonumber(rank), max = tonumber(maxRank) or tonumber(rank),
+        kind = PROFS[name], specs = specsHeld(name) }
+      out[#out].known, out[#out].knownAt = knownRecipes(name, tonumber(rank))
+    end
+  end
+  if #out == 0 then return nil end
+  sort(out, function(a, b) return a.name < b.name end)
   return out
 end
 
@@ -264,6 +333,7 @@ function Text.GameInfo()
     client = client, build = build, tocv = tocv,
     settings = Text.SettingsInUse(),
     held = Text.HeldGear(),
+    profs = Text.Professions(),
   }
 end
 

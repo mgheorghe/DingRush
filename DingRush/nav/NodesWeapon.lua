@@ -36,10 +36,8 @@ end
 local function dpsOf(item)
   local G = DR.Gear
   if G and G.ItemDPS then return G.ItemDPS(item) end
-  local f = (C_Item and C_Item.GetItemStats) or GetItemStats
-  if not (f and item) then return nil end
-  local ok, st = pcall(f, type(item) == "number" and ("item:" .. item) or item)
-  return ok and type(st) == "table" and tonumber(DR.Plain(st.ITEM_MOD_DAMAGE_PER_SECOND_SHORT)) or nil
+  local st = DR.ItemStats(type(item) == "number" and ("item:" .. item) or item)
+  return st and tonumber(DR.Plain(st.ITEM_MOD_DAMAGE_PER_SECOND_SHORT)) or nil
 end
 local function itemName(link)
   local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -68,29 +66,21 @@ end
 Nodes.WeaponFee = feeFor
 
 -- #159: an item's stats (GetItemStats keys): a link's or the item's own, else GearQuest's itemStats
-local GQ_STAT = { sta = "ITEM_MOD_STAMINA_SHORT", str = "ITEM_MOD_STRENGTH_SHORT", agi = "ITEM_MOD_AGILITY_SHORT",
-  int = "ITEM_MOD_INTELLECT_SHORT", spi = "ITEM_MOD_SPIRIT_SHORT", defense = "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT",
-  damageDone = "ITEM_MOD_SPELL_POWER_SHORT", sp = "ITEM_MOD_SPELL_POWER_SHORT", ap = "ITEM_MOD_ATTACK_POWER_SHORT",
-  armor = "RESISTANCE0_NAME", dps = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT",
-  TWO_HAND = { [1] = true, [5] = true, [6] = true, [8] = true, [10] = true } } -- weapon subclasses held in both hands
+local TWO_HAND = { [1] = true, [5] = true, [6] = true, [8] = true, [10] = true } -- weapon subclasses held in both hands
 local function statsOf(item)
   local out = {}
-  local f = (C_Item and C_Item.GetItemStats) or GetItemStats
-  local arg = type(item) == "number" and ("item:" .. item) or item
-  if f and arg then
-    local ok, t = pcall(f, arg)
-    if ok and type(t) == "table" then
-      for k, v in pairs(t) do v = tonumber(DR.Plain(v)); if v then out[k] = v end end
-    end
-  end
+  local t = DR.ItemStats(type(item) == "number" and ("item:" .. item) or item)
+  for k, v in pairs(t or {}) do v = tonumber(DR.Plain(v)); if v then out[k] = v end end
   for _ in pairs(out) do return out end
   local id = type(item) == "number" and item or (type(item) == "string" and tonumber(item:match("item:(%d+)"))) or nil
   local G = _G.GearQuest
   local s = id and type(G) == "table" and type(G.Data) == "table" and type(G.Data.itemStats) == "table"
     and G.Data.itemStats[id] or nil
   for k, v in pairs(type(s) == "table" and s or {}) do
-    local key = type(k) == "string" and GQ_STAT[k] or nil
-    if type(key) == "string" and tonumber(v) then out[key] = (out[key] or 0) + tonumber(v) end
+    -- not its healing (a total, the spell power in it) nor its chances (the unit is not known)
+    local N = DR.Names
+    local key = N.KEY[N.GQ[k] or k]
+    if key and key ~= N.KEY.healing and not N.RATING[key] and tonumber(v) then out[key] = (out[key] or 0) + tonumber(v) end
   end
   return out
 end
@@ -102,8 +92,8 @@ local function valueOf(item)
   st.ITEM_MOD_DAMAGE_PER_SECOND_SHORT = dps > 0 and dps or nil
   local L = DR.Live
   local score, dpsW
-  if L and L.StatScore then
-    local ok, a, b = pcall(L.StatScore, L, st, K.HYBRID_SP)
+  if L and L.StatScore and (not L.HasWeights or L:HasWeights()) then
+    local ok, a, b = pcall(L.StatScore, L, st)
     if ok then score, dpsW = tonumber(a), tonumber(b) end
   end
   dpsW = dpsW or 1
@@ -152,7 +142,7 @@ local function judge(me, sub, item, name)
   if not (w and me.can[sub] and item) or knows(w[1]) then return nil end
   local v, d, dv = valueOf(item)
   if not (d and d > 0) then return nil end
-  local ranged, two = RANGED[sub], GQ_STAT.TWO_HAND[sub]
+  local ranged, two = RANGED[sub], TWO_HAND[sub]
   local cur, new, than
   if ranged then
     cur, new, than = me.cur[18] or 0, v, me.than[18]

@@ -72,11 +72,11 @@ function DP.Preview(all)
   local chosen, _, waiting = Text.Pending(log, not all and log.textMarks or nil)
   local secs = 0
   for _, p in ipairs(chosen) do
-    local recs = p.s.recs
-    local t0 = p.from > 1 and recT(recs[p.from - 1]) or 0
-    secs = secs + math.max(0, recT(recs[p.to]) - t0)
+    local At = DR.Recs.At
+    local t0 = p.from > 1 and recT(At(p.s, p.from - 1)) or 0
+    secs = secs + math.max(0, recT(At(p.s, p.to)) - t0)
     out.records = out.records + p.to - p.from + 1
-    local first = p.start + recT(recs[p.from])
+    local first = p.start + recT(At(p.s, p.from))
     if not out.since or first < out.since then out.since = first end
   end
   out.sessions, out.hours, out.left = #chosen, secs / 3600, waiting - out.records
@@ -105,6 +105,13 @@ function DP.PreviewLines(all)
     lines[#lines + 1] = "Lost the last text before you pasted it (a /reload)? \"Make the last text again\" builds it anew."
   end
   return lines, pv
+end
+
+-- #1026: the upload notice's line while recorded play is not reaching the website (DR.UploadNote), else nil.
+function DP.UploadLine()
+  local N = DR.UploadNote
+  local st = N and N.Now()
+  return st and st.why and N.Line(st) or nil
 end
 
 -- The export job: payload, columns (a slice a frame), deflate (#828: the client's in C where it has one, else

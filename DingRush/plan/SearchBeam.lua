@@ -39,10 +39,10 @@ PS.K = {
   seed = 82,           -- the draws' and the neighbourhood's random stream
   unver = 0.25,        -- #266: a stage's unverified seconds (x 1 - its option's ver) count this much more in the score
                        -- (on the gate, 4 Dec: 0.25 the best of unver 0.25 and 0.5)
-  run = 7,             -- yards a second on foot (Model.K.RUN)
+  run = DR.Model.K.RUN, -- yards a second on foot
   mountF = 1.6,        -- mounted: x this ...
   mountLevel = 40,     -- ... from this level (the premise harness's rule)
-  path = 1.35, -- a straight line x this is the walk (Router's pathFactor); the fallback of the network's leg (#625)
+  path = DR.Model.K.PATH, -- a straight line x this is the walk (Router's pathFactor); the fallback of the network's leg (#625)
   hearthSec = 40,      -- the cast and the loading screen
   hearthCd = 3600,     -- its cooldown in played seconds
   bindSec = 30,        -- binding at an inn
@@ -148,10 +148,7 @@ end
 PS.MomentsOf = momentsOf
 
 -- XP
-PS.XP = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000, 17700,
-  19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600, 62800,
-  67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200,
-  147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
+PS.XP = DR.Model.XP
 local XP = PS.XP
 -- level (with its fraction) after x more XP
 local function addXP(L, x)

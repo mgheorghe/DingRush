@@ -126,7 +126,7 @@ function Value.Rate(level, lo, n, rm)
 end
 
 -- mu(L), seconds per copper: kappa / r(L). kappa: the share of the earning time a copper costs; the game's craft,
--- node and death code prices a copper at the full time (KAPPA = 1), the design and budget.py at KAPPA_PLAN 0.25.
+-- node and death code prices a copper at the full time (KAPPA = 1), the design at KAPPA_PLAN 0.25.
 function Value.Mu(level, kappa) return (kappa or K.KAPPA) / Value.Rate(level) end
 
 -- 1 / mu: the copper one second of your time is worth (r / kappa).
@@ -216,7 +216,7 @@ function Value.Of(delta, state)
 end
 
 -- Value.Point prices one point of a profession or secondary skill in seconds saved: omega = min( R(now), U + phi x pi x
--- delta(L, lref) x R(lref) ). R: Value.Replace; U: Value.Use. tools/value.py is the same pricer offline (tests/test_value.py).
+-- delta(L, lref) x R(lref) ). R: Value.Replace; U: Value.Use.
 local ceil = math.ceil
 local POINT = {
   MAX = 300,
@@ -252,7 +252,7 @@ local POINT = {
   REST_DEFAULT = { 16, 5 }, -- a kill's fight and rest seconds when the router's COST is not loaded (the warrior's)
   LOOT_DEFAULT = 8, PET_LEVEL_DEFAULT = 10,
   -- Cooking: own food replaces FOOD_SHARE of the food bought; upkeep UPKEEP c/h at UPKEEP_LEVEL, in proportion to the
-  -- level (budget.py PRIOR_UPKEEP); POINTS_PER_LEVEL on the curve; a class that conjures its food: 0
+  -- level (budget_costs.py PRIOR_UPKEEP); POINTS_PER_LEVEL on the curve; a class that conjures its food: 0
   FOOD_SHARE = 0.5, UPKEEP = 465, UPKEEP_LEVEL = 27.5, POINTS_PER_LEVEL = 5, NO_FOOD = { MAGE = true },
   -- the rank caps, and the level the rank after each is trained at (Classic: Journeyman 10, Expert 20, Artisan 35)
   CAPS = { 75, 150, 225, 300 },

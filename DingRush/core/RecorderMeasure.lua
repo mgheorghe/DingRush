@@ -1,6 +1,6 @@
 -- Recorder, gear measure: combat-log counters for what the gear model assumes (uses, damage, procs, hits taken, mana, mobs).
--- Threat is read on the threat events: at the end of a fight the target is usually dead (#447).
--- The log handler only increments counters; gf and ab (ability use, #497) are written when the fight ends, gm is the session's sum at logout.
+-- gf and ab (ability use, #497) are written when the fight ends, gm (the session's sum) at logout; threat is read on its events (#447).
+-- Forever gives addons no combat log: casts then come from UNIT_SPELLCAST_SUCCEEDED and what only the log knows stays empty.
 local _, DR = ...
 local Recorder = DR.Recorder
 local Rec = Recorder._.Rec
@@ -43,20 +43,33 @@ local function noteMana(f)
   f.manaLast = m
 end
 
--- The player's threat on the living target and whether it holds it; the last readable sample stays.
+-- UnitThreatSituation's answer when the detailed one is hidden: 2 and 3 mean the player holds the target.
+local function holds()
+  if type(UnitThreatSituation) ~= "function" then return nil end
+  local ok, s = pcall(UnitThreatSituation, "player", "target")
+  s = ok and Plain(s) or nil
+  if type(s) ~= "number" then return nil end
+  return s >= 2
+end
+
+-- The player's threat on the living target and whether it holds it; the last readable sample stays. A hidden value
+-- still leaves who holds the target.
 local function noteThreat(f)
-  local get = UnitDetailedThreatSituation
-  if not f or type(get) ~= "function" then return end
-  local ok, tanking, _, _, _, value = pcall(get, "player", "target")
-  if not ok then return end
-  value = Plain(value)
-  if type(value) ~= "number" then return end
-  tanking = Plain(tanking)
-  f.threat, f.threatAt = value, GetTime()
+  if not f then return end
+  local get, tanking, value = UnitDetailedThreatSituation, nil, nil
+  if type(get) == "function" then
+    local ok, t, _, _, _, v = pcall(get, "player", "target")
+    if ok then tanking, value = Plain(t), Plain(v) end
+  end
+  if tanking == nil then tanking = holds() end
+  if type(value) == "number" then f.threat = value
+  elseif f.threat or tanking == nil then return end
+  f.threatAt = GetTime()
   if tanking == nil then f.held = nil else f.held = tanking and 1 or 0 end
 end
 
 local function onThreat(_, unit)
+  unit = Plain(unit)
   if unit == "target" or unit == "player" then noteThreat(M.fight) end
 end
 
@@ -129,6 +142,19 @@ local function outgoing(f, ev, id, d, g, h)
   elseif ev == "SPELL_ENERGIZE" then bump(f.direct, id)
   elseif ev == "SPELL_CAST_FAILED" and wasted(d) then bump(f.failed, id)
   end
+end
+
+-- A cast of the player or the pet on a client without the combat log (a triggered spell counts too). The spell may be secret.
+function M.OnCast(unit, id)
+  local f = M.fight
+  if not f or f.log then return end
+  unit, id = Plain(unit), tonumber(Plain(id))
+  if not id or AUTO[id] then return end
+  if unit == "pet" then bump(f.uses, -id) return end
+  if unit ~= "player" then return end
+  f.cast[id] = true
+  bump(f.uses, id)
+  if f.openerN < 3 then f.openerN = f.openerN + 1; f.opener[f.openerN] = id end
 end
 
 -- The combat-log line. Counters only: no strings, no fresh tables after a spell or mob is seen once.
@@ -243,15 +269,16 @@ local function joinIds(ids, textOf)
   return concat(parts, ";")
 end
 
-local function useText(uses, dmg)
-  return joinIds(sortedIds(uses), function(id) return id .. ":" .. uses[id] .. ":" .. (dmg[id] or 0) end)
+local function useText(b)
+  local uses, dmg = b.uses, b.dmg
+  return joinIds(sortedIds(uses), function(id) return id .. ":" .. uses[id] .. (b.log and ":" .. (dmg[id] or 0) or "") end)
 end
 
 local function procText(procs)
   return joinIds(sortedIds(procs), function(id) return id .. ":" .. procs[id] end)
 end
 
--- "id:casts:hits:crits:misses:damage:wasted;..." over gf's counters; the pet's ids carry a p.
+-- "id:casts:hits:crits:misses:damage:wasted;..." over gf's counters, "id:casts;..." without the log; the pet's ids carry a p.
 local function abText(f)
   local seen = {}
   for _, map in pairs({ f.uses, f.dmg, f.direct, f.miss, f.failed }) do
@@ -263,7 +290,9 @@ local function abText(f)
     return math.abs(x) < math.abs(y)
   end)
   return joinIds(ids, function(id)
-    return (id < 0 and "p" .. -id or id) .. ":" .. (f.uses[id] or 0) .. ":" .. (f.direct[id] or 0) .. ":"
+    local head = (id < 0 and "p" .. -id or id) .. ":" .. (f.uses[id] or 0)
+    if not f.log then return head end
+    return head .. ":" .. (f.direct[id] or 0) .. ":"
       .. (f.crit[id] or 0) .. ":" .. (f.miss[id] or 0) .. ":" .. floor((f.dmg[id] or 0) + 0.5) .. ":" .. (f.failed[id] or 0)
   end)
 end
@@ -285,6 +314,7 @@ end
 
 local function meaningful(f)
   return f.swings > 0 or f.hits > 0 or f.deaths > 0 or f.openerN > 0 or next(f.uses) or next(f.aura) or next(f.direct)
+    or f.threatAt
 end
 
 local function blankTotal()
@@ -295,8 +325,13 @@ local function blankTotal()
 end
 
 local function writeMeasure(kind, b, opener, ...)
-  Rec(kind, b.secs, b.swings, b.hits, b.blocks, b.dodges, b.parries, floor(b.taken + 0.5), floor(b.mana + 0.5),
-    b.deaths, b.mobs, opener or "", useText(b.uses, b.dmg), procText(b.procs), b.worn, b.class, b.spec, b.level, ...)
+  local mana = b.manaRead and floor(b.mana + 0.5) or ""
+  if not b.log then
+    Rec(kind, b.secs, "", "", "", "", "", "", mana, "", "", opener or "", useText(b), "", b.worn, b.class, b.spec, b.level, ...)
+    return
+  end
+  Rec(kind, b.secs, b.swings, b.hits, b.blocks, b.dodges, b.parries, floor(b.taken + 0.5), mana,
+    b.deaths, b.mobs, opener or "", useText(b), procText(b.procs), b.worn, b.class, b.spec, b.level, ...)
 end
 
 local function finish()
@@ -314,11 +349,11 @@ local function finish()
   local row = {
     secs = secs, swings = f.swings, hits = f.hits, blocks = f.blocks, dodges = f.dodges, parries = f.parries,
     taken = f.taken, mana = f.mana, deaths = f.deaths, mobs = mobs, uses = {}, dmg = f.dmg, procs = procs,
-    worn = f.worn, class = class, spec = spec, level = level,
+    worn = f.worn, class = class, spec = spec, level = level, log = f.log, manaRead = f.manaLast ~= nil,
   }
   for id in pairs(f.cast) do row.uses[id] = f.uses[id] or 0 end
   local threat, held, tsecs = "", "", ""
-  if f.threat then threat, held, tsecs = floor(f.threat + 0.5), f.held or "", f.threatAt - f.t0 end
+  if f.threatAt then threat, held, tsecs = f.threat and floor(f.threat + 0.5) or "", f.held or "", f.threatAt - f.t0 end
   writeMeasure("gf", row, openerText(f.opener, f.openerN), threat, held, tsecs)
   local text = abText(f)
   if text ~= "" and (text ~= M.lastAb or DR.session ~= M.abSession) then
@@ -333,6 +368,7 @@ local function finish()
   t.taken, t.mana = t.taken + f.taken, t.mana + f.mana
   t.deaths, t.mobs = t.deaths + f.deaths, t.mobs + mobs
   t.worn, t.class, t.spec, t.level = f.worn, class, spec, level
+  t.log, t.manaRead = f.log, t.manaRead or row.manaRead
   addMap(t.uses, row.uses)
   addMap(t.dmg, f.dmg)
   addMap(t.procs, procs)
@@ -346,7 +382,7 @@ function M.Start()
     if ok then g = Plain(v) end
   end
   M.fight = {
-    t0 = GetTime(), guid = type(g) == "string" and g or "",
+    t0 = GetTime(), guid = type(g) == "string" and g or "", log = type(CombatLogGetCurrentEventInfo) == "function",
     swings = 0, hits = 0, blocks = 0, dodges = 0, parries = 0, taken = 0, mana = 0, deaths = 0, openerN = 0,
     uses = {}, dmg = {}, aura = {}, direct = {}, cast = {},
     crit = {}, miss = {}, failed = {}, opener = {}, mobs = {}, worn = wornNow(),
@@ -374,6 +410,13 @@ end
 -- Only when this client hands the log to addons (the same gate as dungeon/Events.lua).
 if type(CombatLogGetCurrentEventInfo) == "function" then
   DR:On("COMBAT_LOG_EVENT_UNFILTERED", function() M.OnLog() end)
+end
+-- DR:On hears the player only (DR.UnitEvents), so the pet's casts need a frame of their own.
+do
+  local ev, fr = "UNIT_SPELLCAST_SUCCEEDED", CreateFrame("Frame")
+  if type(fr.RegisterUnitEvent) == "function" then pcall(fr.RegisterUnitEvent, fr, ev, "player", "pet")
+  else pcall(fr.RegisterEvent, fr, ev) end
+  fr:SetScript("OnEvent", DR.Safe("measure cast", function(_, _, unit, _, id) M.OnCast(unit, id) end))
 end
 DR:On("PLAYER_REGEN_DISABLED", function() M.Start() end)
 DR:On("PLAYER_REGEN_ENABLED", function() finish() end)

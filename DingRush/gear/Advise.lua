@@ -1,5 +1,5 @@
 -- Gear advise (#384): the upgrade, the per-spec tooltip and the reward pick, from one model call on DR.GearModel
--- (#383). Without that model the answer is a stub and live/Gear.lua's WEIGHTS tables remain the fallback.
+-- (#383). Without that model the answer is a stub and the stand-in weights of live/Gear.lua answer.
 local _, DR = ...
 
 local Advise = {}
@@ -7,31 +7,7 @@ DR.GearAdvise = Advise
 
 local format, abs, floor = string.format, math.abs, math.floor
 local ICON = { tank = "shield", dps = "sword", healer = "cross", heal = "cross" }
-local STAT = {
-  ITEM_MOD_STRENGTH_SHORT = "str", ITEM_MOD_AGILITY_SHORT = "agi", ITEM_MOD_STAMINA_SHORT = "sta",
-  ITEM_MOD_INTELLECT_SHORT = "int", ITEM_MOD_SPIRIT_SHORT = "spi", ITEM_MOD_ATTACK_POWER_SHORT = "ap",
-  ITEM_MOD_SPELL_POWER_SHORT = "sp", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "healing",
-  ITEM_MOD_SPELL_HEALING_DONE = "healing", ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "defense",
-  RESISTANCE1_NAME = "holy_res", RESISTANCE2_NAME = "fire_res", RESISTANCE3_NAME = "nature_res",
-  RESISTANCE4_NAME = "frost_res", RESISTANCE5_NAME = "shadow_res", RESISTANCE6_NAME = "arcane_res",
-}
--- A random suffix's tooltip line ("+14 Attack Power") by its words (#684, #688)
-local LINE_STAT = { Strength = "str", Agility = "agi", Stamina = "sta", Intellect = "int", Spirit = "spi",
-  ["Attack Power"] = "ap", ["Healing Spells"] = "healing", ["Spell Power"] = "sp", ["Spell Damage"] = "sp",
-  ["Damage and Healing Spells"] = "sp", Defense = "defense", ["Holy Resistance"] = "holy_res",
-  ["Fire Resistance"] = "fire_res", ["Nature Resistance"] = "nature_res", ["Frost Resistance"] = "frost_res",
-  ["Shadow Resistance"] = "shadow_res", ["Arcane Resistance"] = "arcane_res",
-}
-local ALL_RES = { "fire_res", "nature_res", "frost_res", "shadow_res", "arcane_res" }
-local SLOT = {
-  INVTYPE_HEAD = "head", INVTYPE_NECK = "neck", INVTYPE_SHOULDER = "shoulder", INVTYPE_CHEST = "chest",
-  INVTYPE_ROBE = "chest", INVTYPE_WAIST = "waist", INVTYPE_LEGS = "legs", INVTYPE_FEET = "feet",
-  INVTYPE_WRIST = "wrist", INVTYPE_HAND = "hands", INVTYPE_FINGER = "finger", INVTYPE_TRINKET = "trinket",
-  INVTYPE_CLOAK = "cloak", INVTYPE_WEAPON = "mainhand", INVTYPE_WEAPONMAINHAND = "mainhand",
-  INVTYPE_2HWEAPON = "mainhand", INVTYPE_WEAPONOFFHAND = "offhand", INVTYPE_SHIELD = "offhand",
-  INVTYPE_HOLDABLE = "offhand", INVTYPE_RANGED = "ranged", INVTYPE_RANGEDRIGHT = "ranged",
-  INVTYPE_THROWN = "ranged", INVTYPE_RELIC = "ranged",
-}
+local STAT, SLOT = DR.Names.API, DR.Names.LOC_SLOT
 
 -- The margin is 0.3% of the goal (GearMath.K.TIE_MARGIN). Inside it, a piece is a tie, never an upgrade.
 function Advise.Margin()
@@ -94,17 +70,26 @@ function Advise.RowRule(row)
   return format("not an upgrade for %s, %s", name, pct(row.delta))
 end
 
+-- #1012: the model's call with a job's pause, under GearRank.PcallY (a yield crosses it); no pause: a plain pcall
+local function pcallP(pause)
+  local R = pause and DR.GearRank
+  if R and R.PcallY then return R.PcallY, pause end
+  return pcall, nil
+end
+
 -- One spec. worn nil is an empty slot. opts.loadout is {main, off}: a two-hander against one-hand plus off-hand.
+-- opts.pause: called between the model's goals (a job's yield)
 function Advise.One(spec, item, worn, opts)
   local M = Advise.Model()
   if not M then return stubRow(spec, "the gear model is not loaded (#383)") end
   opts = opts or {}
   local ok, got
+  local pc, pause = pcallP(opts.pause)
   if opts.loadout then
     if not M.Loadout then return stubRow(spec, "a one-hand and off-hand against a two-hander needs the model (#383)") end
-    ok, got = pcall(M.Loadout, M, spec, item, opts.loadout, opts.mix)
+    ok, got = pc(M.Loadout, M, spec, item, opts.loadout, opts.mix, opts.quick, pause)
   elseif M.Compare then
-    ok, got = pcall(M.Compare, M, spec, item, worn, opts.mix)
+    ok, got = pc(M.Compare, M, spec, item, worn, opts.mix, opts.quick, pause)
   else
     return stubRow(spec, "the gear model is not loaded (#383)")
   end
@@ -119,10 +104,13 @@ function Advise.One(spec, item, worn, opts)
     same = abs(delta) < 1e-9 and partsZero(parts)
   end
   if same then tie, upgrade = true, false end
+  local S = DR.GearSituational -- #938: equal but for more resistance: the resistance wins
+  local more = S and worn and not opts.loadout and delta and abs(delta) < 1e-9 and S.Points(item) - S.Points(worn) or 0
+  if more > 0 then tie, same, upgrade, delta = false, false, true, more * S.K.RES_TIE / 100 end
   local row = { upgrade = upgrade, tie = tie, same = same, delta = delta, parts = parts, stub = false,
     spec = Advise.Spec(spec), margin = margin, empty = worn == nil and not opts.loadout,
     mix = type(got.mix) == "table" and got.mix or nil, mixLabel = type(got.label) == "string" and got.label or nil }
-  row.rule = Advise.RowRule(row)
+  row.rule = more > 0 and "the same stats with more resistance" or Advise.RowRule(row)
   return row
 end
 
@@ -144,6 +132,7 @@ function Advise.Decide(item, worn, opts)
   for i, spec in ipairs(specs) do
     local row = Advise.One(spec, item, worn, opts)
     rows[i] = row
+    if opts.pause then opts.pause() end -- (#1012: the bag scan's job yields between model calls, outside their pcall)
     if row.stub then stub = true end
     if row.upgrade then
       anyUp = true
@@ -236,9 +225,24 @@ function Advise.View(verdict, style, ranks)
     upgrade = verdict.upgrade and true or false, tie = verdict.tie and true or false }
 end
 
-function Advise.Paint(tt, verdict, ranks)
+-- #1047: under the score line, which has each spec's percent: the split where it is not the stats alone
+-- ("Protection: stats +1.0%, damage and speed +2.7%, proc +0.0%"), and the verdict in words
+function Advise.Brief(verdict)
+  local out = {}
+  for _, row in ipairs(type(verdict) == "table" and verdict.rows or {}) do
+    local p = row.parts
+    if p and row.delta and abs((tonumber(p.stats) or 0) - row.delta) >= 5e-4 then
+      out[#out + 1] = format("%s: %s", row.spec and row.spec.name or "this spec", Advise.PartsText(p))
+    end
+  end
+  return out
+end
+
+-- scored: the score line is drawn too (gear/Tip.lua): its numbers are not said twice
+function Advise.Paint(tt, verdict, ranks, scored)
   if not (tt and tt.AddLine and DR.Tip and DR.Tip.Line) then return nil end
   local view = Advise.View(verdict, nil, ranks)
+  if scored then view.lines, view.tip = Advise.Brief(verdict), view.tip:gsub(", [+-]%d+%.%d%%", "") end
   for _, text in ipairs(view.lines) do DR.Tip.Line(tt, text) end
   DR.Tip.Line(tt, view.tip, { 0.45, 0.75, 1 })
   for _, text in ipairs(view.notes) do DR.Tip.Line(tt, text, { 0.6, 0.6, 0.6 }) end
@@ -266,12 +270,18 @@ local function side(l)
 end
 
 local function noteProc(item, text)
+  local E = DR.GearMath and DR.GearMath.Effects
+  if E and E.Absorbs(text) then return end -- #893: priced by the item's effects, not as a damage roll
+  local rec = E and E.ReadLine(text)
+  if rec and not rec.on then return end -- #897: a stat Equip line (spell power, dodge, hit) is an effect, no proc
+  local low = text:lower()
+  if not rec and text:find("^%s*Equip:") and not (low:find("chance", 1, true) or low:find("when struck", 1, true)
+    or low:find("every time you block", 1, true)) then return end -- #898 G6: an unread Equip line is no proc
   local proc = item.proc or { src = "tooltip", text = text }
   local mn, mx = text:match("(%d+)%s+to%s+(%d+)")
   if mn then proc.min, proc.max = tonumber(mn), tonumber(mx) end
   local school = text:match("(%a+) damage")
   if school then proc.school = school:lower() end
-  local low = text:lower()
   if low:find("every time you block", 1, true) then proc.on = "block" -- #775
   elseif low:find("when struck", 1, true) then proc.on, proc.chance = "struck", tonumber(low:match("(%d+%.?%d*)%%%s+chance")) end
   if low:find("mechanical", 1, true) and (text:find("2x", 1, true) or low:find("twice", 1, true) or low:find("2 times", 1, true)) then
@@ -285,13 +295,14 @@ function Advise.Read(lines, stats, equipLoc, name)
   local item = { name = name, slot = SLOT[equipLoc] or "gear", equipLoc = equipLoc, stats = {} }
   if equipLoc == "INVTYPE_2HWEAPON" then item.hands = "2h" end
   if equipLoc == "INVTYPE_SHIELD" then item.shield = true end
-  local speed, dps, dmin, dmax
+  local speed, dps, dmin, dmax, block
   for _, l in ipairs(lines or {}) do
     local t, r = side(l)
     speed = speed or tonumber(r:match("Speed%s+(%d+%.?%d*)") or t:match("Speed%s+(%d+%.?%d*)"))
     dps = dps or tonumber(t:match("%((%d+%.?%d*)%s+damage per second%)"))
-    if not dmin then dmin, dmax = t:match("(%d+)%s*%-%s*(%d+)%s+Damage") end
+    if not dmin then dmin, dmax = t:match("^%s*(%d+)%s*%-%s*(%d+)%s+%a*%s*Damage") end
     if t:find("Chance on hit:") or t:find("^%s*Equip:") then noteProc(item, t) end
+    if equipLoc == "INVTYPE_SHIELD" then block = block or tonumber(t:match("^%s*(%d+)%s+Block%s*$")) end -- #897
   end
   local seen = {}
   for k, v in pairs(type(stats) == "table" and stats or {}) do
@@ -299,21 +310,29 @@ function Advise.Read(lines, stats, equipLoc, name)
       if STAT[k] then seen[STAT[k]] = true end
       if k == "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" then dps = dps or v
       elseif k == "RESISTANCE0_NAME" then item.armor = v
+      elseif k == "ITEM_MOD_BLOCK_VALUE_SHORT" then item.block_value = v
       elseif STAT[k] then item.stats[STAT[k]] = v end
     end
   end
-  for _, l in ipairs(lines or {}) do -- #684: "+8 Strength" from the tooltip, which shows the random suffix
-    local n, words = side(l):match("^%s*%+(%d+)%s+([%a ]-)%s*$")
-    for i = 1, words == "All Resistances" and #ALL_RES or 1 do
-      local k = words == "All Resistances" and ALL_RES[i] or LINE_STAT[words or ""]
-      if k and not seen[k] then item.stats[k] = (item.stats[k] or 0) + tonumber(n) end
-    end
-  end
+  local E = DR.GearMath and DR.GearMath.Effects -- #684: "+8 Strength" from the tooltip, which shows the random suffix
+  for k, n in pairs(E and E.LineStats and E.LineStats(lines, seen) or {}) do item.stats[k] = (item.stats[k] or 0) + n end
   if speed then
     if not dps and dmin and dmax then dps = (tonumber(dmin) + tonumber(dmax)) / 2 / speed end
     item.weapon = { speed = speed, dps = dps, min = tonumber(dmin), max = tonumber(dmax) }
+    local kind = DR.GearMath and DR.GearMath.WeaponKind -- #898 G2: the same reader as the worn weapon
+    local skill, hands = nil, nil
+    if kind then skill, hands = kind(lines) end
+    item.weapon.skill = skill
+    if hands == "2h" then item.hands = "2h" end
   end
-  item.effects = DR.GearMath and DR.GearMath.Effects and DR.GearMath.Effects.Read(lines) -- #693
+  local E = DR.GearMath and DR.GearMath.Effects
+  if E then E.Attach(item, lines) end -- #693
+  if E and E.Settle then -- #898 G3: the Equip line's stat is the tooltip's
+    E.Settle(item.stats, item.effects)
+    item.block_value = E.BlockValue(item.block_value, block, item.effects)
+  else
+    item.block_value = item.block_value or block
+  end
   return item
 end
 
@@ -325,19 +344,20 @@ local function instant(id)
   return classID, sub, equipLoc
 end
 
-function Advise.LinkStats(link)
-  local f = (C_Item and C_Item.GetItemStats) or _G.GetItemStats
-  if not (f and link) then return nil end
-  local ok, stats = pcall(f, link)
-  if ok and type(stats) == "table" then return stats end
-  return nil
-end
+function Advise.LinkStats(link) return DR.ItemStats(link) end
 
 function Advise.Piece(link, lines, equipLoc, name)
-  local item = Advise.Read(lines, Advise.LinkStats(link), equipLoc, name)
+  local stats = Advise.LinkStats(link)
+  local item = Advise.Read(lines, stats, equipLoc, name)
   item.link = link
   if type(link) == "string" then item.id = tonumber(link:match("item:(%d+)")) end
-  return item
+  local sub = item.weapon and DR.GearMath and DR.GearMath.WeaponSubclass -- #898 G2: the client's subclass first
+  if sub and item.id then
+    local skill, hands = sub(instant(item.id))
+    if skill then item.weapon.skill = skill end
+    if hands == "2h" then item.hands = "2h" end
+  end
+  return DR.GearKnown and DR.GearKnown.Apply(item, link, stats, lines) or item -- #1046: the catalog's numbers when it has the piece
 end
 
 function Advise.ChoiceLines(link)
@@ -357,7 +377,8 @@ end
 -- True when the piece has something the model can score (stats, a weapon, armor, a shield or a proc).
 local function modelable(item)
   if type(item) ~= "table" then return false end
-  if item.weapon or item.shield or (tonumber(item.armor) or 0) > 0 or item.proc then return true end
+  if item.weapon or item.shield or (tonumber(item.armor) or 0) > 0 or item.proc or item.effects or item.procs
+    or (item.use and item.use[1]) or (item.equip and item.equip[1]) then return true end
   for _, v in pairs(item.stats or {}) do
     if type(v) == "number" and v ~= 0 then return true end
   end
@@ -365,7 +386,13 @@ local function modelable(item)
 end
 
 -- The worn piece in an inventory slot, or nil when that slot is empty.
-function Advise.Hand(live, slot)
+-- held: the pieces already read, by slot (#1012: one read per slot for a piece, or for a whole scan); nil: read now
+function Advise.Hand(live, slot, held)
+  if held then
+    local h = held[slot]
+    if h == nil then h = Advise.Hand(live, slot) or false; held[slot] = h end
+    return h or nil
+  end
   if not (live and live.EquippedEval) then return nil end
   local spec = live.GearSpec and live:GearSpec() or nil
   local ev = live:EquippedEval(slot, spec)
@@ -378,30 +405,27 @@ function Advise.Hand(live, slot)
 end
 
 -- A slot that has a link the model could not read: stand-in weights must answer instead.
-local function unread(live, slot)
-  if not (live and live.EquippedEval) then return false end
-  local spec = live.GearSpec and live:GearSpec() or nil
-  local ev = live:EquippedEval(slot, spec)
-  if not (ev and ev.link) then return false end
-  local hand = Advise.Hand(live, slot)
-  return not modelable(hand)
+-- (Hand is nil exactly when the slot has no link)
+local function unread(live, slot, held)
+  local hand = Advise.Hand(live, slot, held)
+  return hand ~= nil and not modelable(hand)
 end
 
-function Advise.WantsLoadout(equipLoc, live)
+function Advise.WantsLoadout(equipLoc, live, held)
   if equipLoc == "INVTYPE_2HWEAPON" then
-    return Advise.Hand(live, 16) ~= nil or Advise.Hand(live, 17) ~= nil
+    return Advise.Hand(live, 16, held) ~= nil or Advise.Hand(live, 17, held) ~= nil
   end
   if equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONMAINHAND"
-    or equipLoc == "INVTYPE_WEAPONOFFHAND" or equipLoc == "INVTYPE_SHIELD" then
-    local main = Advise.Hand(live, 16)
+    or equipLoc == "INVTYPE_WEAPONOFFHAND" or equipLoc == "INVTYPE_SHIELD" or equipLoc == "INVTYPE_HOLDABLE" then
+    local main = Advise.Hand(live, 16, held)
     return main and main.hands == "2h" or false
   end
   return false
 end
 
-function Advise.Targets(live, equipLoc, slots)
+function Advise.Targets(live, equipLoc, slots, held)
   if equipLoc ~= "INVTYPE_WEAPON" then return slots end
-  local off = Advise.Hand(live, 17)
+  local off = Advise.Hand(live, 17, held)
   local loc = off and off.equipLoc
   if loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONOFFHAND" then return { 16, 17 } end
   return { 16 }
@@ -409,9 +433,11 @@ end
 
 function Advise.Against(item, list, opts)
   local emptyUp, wornUp, fallback
-  for _, row in ipairs(list or {}) do
+  local each = {} -- the answer per slot (#971)
+  for i, row in ipairs(list or {}) do
     local v = Advise.Decide(item, row.item, opts)
     v.into = row.slot
+    each[i] = { into = v.into, rows = v.rows }
     if not row.item then
       if v.upgrade then emptyUp = emptyUp or v end
       fallback = fallback or v
@@ -421,25 +447,32 @@ function Advise.Against(item, list, opts)
       fallback = fallback or v
     end
   end
-  return emptyUp or wornUp or fallback
+  local best = emptyUp or wornUp or fallback
+  if best then best.each = each end
+  return best
 end
 
 -- The one call the bag scan, the tooltip and the reward pick share.
--- nil: a worn slot is equipped but the model cannot read it, so live/Gear.lua keeps the stand-in weights.
-function Advise.Judge(live, item, equipLoc, slots)
-  if Advise.WantsLoadout(equipLoc, live) then
-    if unread(live, 16) or unread(live, 17) then return nil end
-    local v = Advise.Decide(item, nil, { loadout = { main = Advise.Hand(live, 16), off = Advise.Hand(live, 17) } })
+-- nil: a worn slot is equipped but the model cannot read it, so the stand-in weights answer.
+-- pause: a job's, between goals; specs, quick: these specs, the change alone; held: worn reads kept (Advise.Hand)
+function Advise.Judge(live, item, equipLoc, slots, pause, specs, quick, held)
+  held = held or {}
+  if Advise.WantsLoadout(equipLoc, live, held) then
+    if unread(live, 16, held) or unread(live, 17, held) then return nil end
+    local R = DR.GearRank
+    local v = Advise.Decide(item, nil, { loadout = { main = Advise.Hand(live, 16, held), off = Advise.Hand(live, 17, held),
+      partners = R and R.OneHanders and R.OneHanders() or nil },
+      pause = pause, specs = specs, quick = quick })
     v.into = 16
     return v
   end
   local list = {}
-  for _, sl in ipairs(Advise.Targets(live, equipLoc, slots) or {}) do
-    if unread(live, sl) then return nil end
-    list[#list + 1] = { slot = sl, item = Advise.Hand(live, sl) }
+  for _, sl in ipairs(Advise.Targets(live, equipLoc, slots, held) or {}) do
+    if unread(live, sl, held) then return nil end
+    list[#list + 1] = { slot = sl, item = Advise.Hand(live, sl, held) }
   end
-  if #list == 0 then return Advise.Decide(item, nil, {}) end
-  return Advise.Against(item, list, {})
+  if #list == 0 then return Advise.Decide(item, nil, { pause = pause, specs = specs, quick = quick }) end
+  return Advise.Against(item, list, { pause = pause, specs = specs, quick = quick })
 end
 
 -- A bag row from the model. nil when the model is absent or cannot score the piece, so the stand-in weights still run.
@@ -448,7 +481,7 @@ function Advise.Fill(live, ctx)
   local item = Advise.Piece(ctx.link, ctx.lines, ctx.equipLoc, ctx.name)
   item.id = ctx.id or item.id
   if not modelable(item) then return nil end
-  local v = Advise.Judge(live, item, ctx.equipLoc, ctx.slots)
+  local v = Advise.Judge(live, item, ctx.equipLoc, ctx.slots, ctx.pause, nil, nil, ctx.held)
   if not v or v.stub then return nil end
   local e = { upgrade = v.upgrade and true or false, tie = v.tie and not v.same or false,
     same = v.same and true or false, model = v, into = v.into, minLevel = ctx.minLevel }
@@ -513,14 +546,37 @@ function Advise.Hover(live, tt, id, lines)
     local slots = live.EQUIP_SLOTS and equipLoc and live.EQUIP_SLOTS[equipLoc]
     if not slots then return end
     local name = type(lines) == "table" and lines[1] and (lines[1].left or lines[1].leftText) or nil
-    local okL, _, full = pcall(function() return tt.GetItem and tt:GetItem() end)
+    local okL, _, full = pcall(function() if tt.GetItem then return tt:GetItem() end end)
     local link = okL and type(full) == "string" and full:find("item:", 1, true) and full or ("item:" .. tostring(id))
     local item = Advise.Piece(link, lines, equipLoc, name)
-    local v = Advise.FollowRank(Advise.Judge(live, item, equipLoc, slots), id)
     local ranks = live.ReadRanks and live:ReadRanks(lines, live:GearSpec(), id) or nil
-    Advise.Paint(tt, v, ranks)
-    local line = DR.GearRank and DR.GearRank.TipLine(id) -- #684: the site's comparison with the slot's best
-    if line and DR.Tip and DR.Tip.Line then DR.Tip.Line(tt, line, { 0.8, 0.8, 0.8 }) end
+    local G = DR.GearSettings
+    local P = DR.GearPair
+    local side = P and P.WornLines(link, slots)
+    if side then -- #971: a worn ring or trinket says which of the two to replace, no verdict against itself
+      P.Paint(tt, side)
+      local quest = Advise.QuestLine(ranks)
+      if quest then DR.Tip.Line(tt, quest, { 0.7, 0.7, 0.7 }) end
+    elseif not (G and G.ShowPve) or G.ShowPve() then
+      local T = DR.GearTip
+      local worn = T and T.WornAt(link, slots)
+      local v = not worn and Advise.Judge(live, item, equipLoc, slots) or nil
+      Advise.shown = v and { link = link, v = v } or nil -- (the score line's numbers: gear/Tip.lua)
+      local scored = T and T.On() and v and not v.stub and not (G and G.Own(1)) -- (own weights: another number)
+      if worn and T.On() then -- #1047: no verdict against itself: the score line says what it adds
+        local quest = Advise.QuestLine(ranks)
+        if quest then DR.Tip.Line(tt, quest, { 0.7, 0.7, 0.7 }) end
+      else
+        v = v or Advise.Judge(live, item, equipLoc, slots)
+        Advise.Paint(tt, Advise.FollowRank(v, id), ranks, scored)
+      end
+      if P then P.Paint(tt, P.NewLines(v, slots)) end
+      local line = DR.GearRank and DR.GearRank.TipLine(id) -- #684: the site's comparison with the slot's best
+      if line and DR.Tip and DR.Tip.Line then DR.Tip.Line(tt, line, { 0.8, 0.8, 0.8 }) end
+    else -- #950: no PvE score; GearQuest's rank is its own
+      local quest = Advise.QuestLine(ranks)
+      if quest and DR.Tip and DR.Tip.Line then DR.Tip.Line(tt, quest, { 0.7, 0.7, 0.7 }) end
+    end
     for _, s in ipairs(DR.Tip and DR.Tip.Line and Advise.SetLines(id, slots) or {}) do
       DR.Tip.Line(tt, s.text, s.good and { 0.3, 1, 0.3 } or { 1, 0.4, 0.4 })
     end
@@ -530,11 +586,13 @@ function Advise.Hover(live, tt, id, lines)
 end
 
 -- Dungeon need/greed. false: the model says it is not an upgrade. A table: it is. nil: the model did not see it.
-function Advise.Dungeon(itemId, spec)
+-- pause: a job's, between the model's goals (#1012)
+function Advise.Dungeon(itemId, spec, pause)
   local M = Advise.Model()
   if not M then return nil end
   if M.Dungeon then
-    local ok, got = pcall(M.Dungeon, M, itemId, spec)
+    local pc, p = pcallP(pause)
+    local ok, got = pc(M.Dungeon, M, itemId, spec, p)
     if not ok or got == nil then return nil end
     if got == false or (type(got) == "table" and (got.upgrade == false or got.tie)) then return false end
     if type(got) == "table" and (got.gain or got.delta or got.upgrade) then
@@ -550,7 +608,7 @@ function Advise.Dungeon(itemId, spec)
   if not slots then return nil end
   local named = live._ and live._.itemFull and live._.itemFull("item:" .. tostring(itemId))
   local item = Advise.Piece("item:" .. tostring(itemId), Advise.ChoiceLines("item:" .. tostring(itemId)), equipLoc, named)
-  local v = Advise.Judge(live, item, equipLoc, slots)
+  local v = Advise.Judge(live, item, equipLoc, slots, pause)
   if not v or v.stub then return nil end
   if not v.upgrade then return false end
   return { gain = v.delta or 0, score = v.delta or 0, slot = item.slot, src = "model", rule = v.rule }

@@ -36,6 +36,7 @@ function Nav:StepTitle(s)
       what = format("%s: sell %d item%s%s", tostring(s.city or "auction house"), tonumber(s.count) or 0,
         tonumber(s.count) == 1 and "" or "s", nb > 0 and format(", buy %d", nb) or "") -- new #115
     end
+  elseif t == "GRIND" and type(s.rep) == "table" then what = DR.Rep.GrindText(s) or s.name or "" -- #841
   elseif t == "GRIND" then
     local lvl = grindLevel(s)
     local left = Nav.GrindXPLeft(s) -- the XP left to the live target, not the plan's quota at its start

@@ -337,7 +337,7 @@ end
 function Nav:MailOffer()
   if DR.Only and DR.Only.Active() then return nil end -- #839: no mail errand under /dr only
   local B = DR.Bank
-  self.mailTsm = nil
+  self.mailTsm, self.mailKey = nil, nil
   if B and B.IsBankAlt and B:IsBankAlt() then return nil end -- the bank alt's panel sends its own
   local _, to = liveCall("MailCandidates")
   local m = self.route and self.route.mail
@@ -381,7 +381,7 @@ function Nav:MailStart(offer)
   if DR.RecUI then DR:RecUI("mail", #offer.items) end
   self.mailRun = { to = offer.to, items = offer.items, idx = 1, sent = 0, letters = 0, kind = offer.kind,
     subject = offer.subject, recipients = offer.recipients }
-  self.mailOffer = nil
+  self.mailOffer, self.mailKey = nil, nil
   self:MailBatch()
 end
 
@@ -446,24 +446,82 @@ DR:On("MAIL_SHOW", function()
     if not (Nav.atMailbox and not Nav.mailRun) then return end
     -- new #115: partial stacks of what goes are merged first; the offer is built after (its slots changed)
     local AM = DR.AltMail
-    local function build() if Nav.atMailbox and not Nav.mailRun then Nav.mailOffer = Nav:MailOffer() end end
+    local function build() if Nav.atMailbox and not Nav.mailRun then Nav:MailRemake() end end
     if AM and AM.StartMerge then AM.StartMerge(build) else build() end
   end))
 end)
--- new #115: the TSM row's count follows the bags (TSM sent them, or you moved them)
+-- #1021: what Nav:MailOffer reads, as one number: each slot (item, count, bound, locked, link), the TSM switch, the alts,
+-- the bank alt and its candidates, the advice settings, the route and the counters. The TSM row is made again when it
+-- moves, or after MAIL_KEEP s. sid numbers strings and tables (weak: a gone table's number is never reused).
+local MAIL_KEEP, GEAR_TRIES, GENS, NONE = 30, 20, { "quest", "equip", "skills", "level", "step" }, {}
+local sids, sidN, sidAt = setmetatable({}, { __mode = "k" }), 0, 0
+local function sid(x)
+  if x == nil then return 0 end
+  local n = sids[x]
+  if n then return n end
+  if sidN - sidAt > 4000 then sids, sidAt, Nav.mailKey = setmetatable({}, { __mode = "k" }), sidN, nil end
+  sidN = sidN + 1
+  sids[x] = sidN
+  return sidN
+end
+local function mix(h, v) return (h * 31 + (tonumber(v) or 0)) % 140737488355213 end
+function Nav.MailInputs()
+  local h = 7
+  for _, it in ipairs(DR.Bags(4)) do
+    local i = it.info
+    h = mix(mix(mix(h, it.bag * 100 + it.slot), i.itemID), i.stackCount or 1)
+    h = mix(mix(h, (i.isBound and 1 or 0) + (i.isLocked and 2 or 0)), sid(i.hyperlink))
+  end
+  local AM, B, L, G = DR.AltMail, DR.Bank, DR.Live, DR.Gen or {}
+  h = mix(h, AM and AM.OwnSend and AM.OwnSend() and 1 or 2)
+  h = mix(h, DR.Only and DR.Only.Active() and 1 or 2)
+  for _, a in ipairs(AM and AM.Alts and AM.Alts() or NONE) do -- (the list is made again every few s: its content)
+    h = mix(mix(mix(mix(h, sid(a.key)), sid(a.to)), a.level), (a.bankAlt and 1 or 2) + (tonumber(a.money) or 0) * 4)
+    for p in pairs(a.profs or NONE) do h = h + sid(p) end
+    for p, names in pairs(a.known or NONE) do h = h + sid(p) * 7 + sid(names) end -- (the saved list itself)
+  end
+  local c = B and B.cand
+  h = mix(mix(h, sid(B and B.Alt and B:Alt())), sid(c and c.to))
+  for _, e in ipairs(c and c.list or NONE) do
+    h = mix(mix(mix(mix(h, (e.bag or 0) * 100 + (e.slot or 0)), e.itemID), sid(e.kind)), sid(e.why))
+  end
+  h = mix(mix(mix(h, sid(L and L.adviceHold)), sid(L and L.route)), sid(L and L.gearEval))
+  h = mix(mix(h, sid(Nav.route)), sid(type(Nav.route) == "table" and Nav.route.mail or nil))
+  for _, k in ipairs(GENS) do h = mix(h, G[k]) end
+  return h
+end
+-- new #115: the TSM row's count follows the bags (TSM sent them, or you moved them). #1021: a gear scan the bag change
+-- needs runs in slices first (the mail list would run it at once); the offer is made only when its inputs moved.
+local function mailTsm(tries)
+  Nav.mailTsmT = nil
+  if not (Nav.atMailbox and not Nav.mailRun) then return end
+  local L = DR.Live
+  if tries < GEAR_TRIES and L and L.ScanGearSliced and L.GearStale and L:GearStale() then
+    L:ScanGearSliced(GetTime())
+    if L.gearJob then
+      Nav.mailTsmT = true
+      C_Timer.After(0.1, DR.Safe("nav mail tsm", function() mailTsm(tries + 1) end))
+      return
+    end
+  end
+  if Nav.mailKey and Nav.mailKey == Nav.MailInputs() and GetTime() - (Nav.mailKeyT or 0) < MAIL_KEEP then return end
+  Nav:MailRemake()
+end
+-- the offer made now, with the inputs it read (the key is taken after: the bank alt's candidates may land in it)
+function Nav:MailRemake()
+  self.mailOffer = self:MailOffer()
+  self.mailKey, self.mailKeyT = Nav.MailInputs(), GetTime()
+end
 DR:On("BAG_UPDATE_DELAYED", function()
   if not (Nav.atMailbox and Nav.mailTsm and C_Timer and C_Timer.After) then return end
   if Nav.mailTsmT then return end
   Nav.mailTsmT = true
-  C_Timer.After(0.5, DR.Safe("nav mail tsm", function()
-    Nav.mailTsmT = nil
-    if Nav.atMailbox and not Nav.mailRun then Nav.mailOffer = Nav:MailOffer() end
-  end))
+  C_Timer.After(0.5, DR.Safe("nav mail tsm", function() mailTsm(0) end))
 end)
 DR:On("MAIL_CLOSED", function()
   local m = Nav.mailRun
   if m then say(format("Mailbox closed: %d item%s sent", m.sent, m.sent == 1 and "" or "s")) end
-  Nav.atMailbox, Nav.mailOffer, Nav.mailRun = false, nil, nil
+  Nav.atMailbox, Nav.mailOffer, Nav.mailRun, Nav.mailKey = false, nil, nil, nil
   Nav.mailClosedT = GetTime() -- #201
   local s = Nav:Current()
   if s and s.type == "MAIL" then
@@ -530,7 +588,8 @@ function Nav:EquipOffer(g)
   end
   -- A bind-on-equip confirm, if any, is the game's own popup.
 end
-DR:On("PLAYER_EQUIPMENT_CHANGED", function() if DR.UI then DR.UI:Refresh() end end)
+-- #1012: a swap fires once per slot: one refresh in slices after it, never a whole one inside each fire (48 ms here)
+DR:On("PLAYER_EQUIPMENT_CHANGED", function() if DR.UI then DR.UI:Soon() end end)
 
 ---------------------------------------------------------------------------
 -- Quest item: the item to use for the current step.

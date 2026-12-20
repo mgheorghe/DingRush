@@ -188,13 +188,10 @@ local K = Plan.K
 Plan.K_DEFAULT = {}
 for k, v in pairs(K) do Plan.K_DEFAULT[k] = v end
 
-local TALK_SEC, HANDIN_SEC, PATH_FACTOR, RUN = 15, 20, 1.35, 7 -- (Router's LIVE K and DEFAULTS; Model K.RUN)
+local MK = DR.Model.K
+local TALK_SEC, HANDIN_SEC, PATH_FACTOR, RUN = MK.TALK_SEC, MK.HANDIN_SEC, MK.PATH, MK.RUN
 local FIXED = { FLY = true, HEARTH = true, BOAT = true, TRAIN = true, BIND = true, GETFP = true, TRAVEL = true, RUN = true }
--- XP to the next level, 1 to 59 (the client's table, as tools/xpmath.py)
-Plan.XP = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000, 17700,
-  19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600, 62800,
-  67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200,
-  147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
+Plan.XP = DR.Model.XP
 local function xpTo(lv) return Plan.XP[floor(lv)] or 0 end
 -- The XP from level a to level b (with their fractions).
 local function xpBetween(a, b)
