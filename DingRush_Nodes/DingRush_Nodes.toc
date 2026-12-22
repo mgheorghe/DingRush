@@ -3,6 +3,7 @@
 ## Notes: Mining and herb spots of the Classic zones (cMaNGOS), for a player without GatherMate2's data. Loaded on demand. Not part of the MIT core.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-License: GPL-3.0
 ## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)

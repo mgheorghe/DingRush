@@ -531,11 +531,19 @@ local PARTS = {
   { "dungeon", function(self, f) self:CreateDungeon(f) end }, -- #173
   { "here", function(self, f) self:CreateHere(f) end },
   { "prof", function(self, f) self:CreateProf(f, true) end },
-  { "prof show", function(self) self:ShowProf(not settings().profHidden) end },
+  -- one (the login's slices): the rows are painted by the sliced first refresh's professions part (UI.profDue)
+  { "prof show", function(self, f, one)
+    local on = not settings().profHidden
+    if not (one and on and DR.Nav and not settings().navHidden and UI.Sliceable()) then return self:ShowProf(on) end
+    self.profShown, self.profDue = true, true
+    self.profTile:SetShown(true)
+    self:LayoutTiles()
+  end },
   -- #102: there from the first frame, route or not: without one it says "Planning..." while the live router makes it
-  { "show", function(self, f)
+  { "show", function(self, f, one)
     f:SetShown(DR.Nav ~= nil and not settings().navHidden)
-    DR.Perf.Step("UI:Refresh (first)", self.Refresh, self) -- #1012
+    if one then return self:FirstRefresh() end -- #1012: in slices
+    DR.Perf.Step("UI:Refresh (first)", self.Refresh, self)
   end },
 }
 UI.CREATE_PARTS = PARTS
@@ -546,7 +554,7 @@ local function build(self, B, one)
     local p = PARTS[B.next]
     B.next = B.next + 1
     if p[1] == "controls update" then self.frame = B.f end
-    local ok, err = pcall(DR.Perf.Step, "UI:Create " .. p[1], p[2], self, B.f)
+    local ok, err = pcall(DR.Perf.Step, "UI:Create " .. p[1], p[2], self, B.f, one)
     if not ok then DR:Error("ui create " .. p[1], err) end
     if one then break end
   end

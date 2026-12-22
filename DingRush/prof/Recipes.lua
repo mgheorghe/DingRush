@@ -39,7 +39,7 @@ local function naowhAH(id)
   return v and v > 0 and v or nil
 end
 
--- #1036: our own auction scan (scan/Auction.lua, loaded later: DingRushDB.ahScan), this realm and faction only; read-only.
+-- #1036: our own auction scan (gear/scan/Auction.lua, loaded later: DingRushDB.ahScan), this realm and faction only; read-only.
 local scanKey, scanAny, scanAnyAt
 local function scanItem(id)
   local d = DingRushDB

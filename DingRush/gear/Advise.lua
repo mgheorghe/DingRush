@@ -1,5 +1,5 @@
 -- Gear advise (#384): the upgrade, the per-spec tooltip and the reward pick, from one model call on DR.GearModel
--- (#383). Without that model the answer is a stub and the stand-in weights of live/Gear.lua answer.
+-- (#383). Without that model the answer is a stub and the stand-in weights of gear/live/Gear.lua answer.
 local _, DR = ...
 
 local Advise = {}

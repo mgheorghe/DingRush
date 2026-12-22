@@ -3,6 +3,7 @@
 ## Notes: The shaman's gear model, loaded when that character is played.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-License: GPL-3.0
 ## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db); talent numbers of the wowfdb calculator (https://wowfdb.com)

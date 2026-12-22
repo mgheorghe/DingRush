@@ -1,5 +1,5 @@
 -- Trade list (#1022): the open trade-skill window's recipes, read once per list update into reused rows for the craft
--- scan (prof/Recipes.lua), Live's recipes (live/Bags.lua) and the known recipes (core/RecorderRecipes.lua).
+-- scan (prof/Recipes.lua), Live's recipes (bags/Bags.lua) and the known recipes (data/RecorderRecipes.lua).
 local _, DR = ...
 local pcall, type, ipairs, pairs = pcall, type, ipairs, pairs
 local TL = { gen = 0, learnGen = 0, rows = {}, ids = {}, n = 0, reads = { full = 0, rank = 0, quick = 0, rows = 0, static = 0 } }

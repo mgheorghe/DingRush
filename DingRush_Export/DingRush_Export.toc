@@ -3,6 +3,7 @@
 ## Notes: Keeps this character's /dr export (the QuestieDB copy for the planner) in its own saved file, loaded only by /dr export (#1026).
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## SavedVariablesPerCharacter: DingRushExport
 

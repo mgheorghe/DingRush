@@ -14,6 +14,7 @@
 ## Category-zhTW: 任務
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-DingRush-Licence: as DingRush (LICENSE, LICENSE-DATA)
 ## X-DingRush-Instances: 389

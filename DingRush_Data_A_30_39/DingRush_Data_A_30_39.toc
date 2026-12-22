@@ -1,0 +1,15 @@
+## Interface: 16001
+## Title: DingRush Data (Alliance 30-39)
+## Notes: Quests, NPCs and mobs for Alliance levels 30-39, for DingRush without Questie (GPL-3.0). Loaded on demand.
+## Author: MirceaDan
+## Dependencies: DingRush
+## Group: DingRush
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+## X-DingRush-Source: shippable
+## X-Credits: AllTheThings by its contributors (MIT, notice in LICENSE-ATT.txt); the game's own cache (ids, counts, names, levels); cMaNGOS classic-db by the CMaNGOS team and contributors; DingRush (one-word labels, sides); QuestieDB by the Questie team and contributors; DingRush world database (objective counts and drop rates: QuestieDB, VMaNGOS, cMaNGOS, Drop Tables, the game's cache)
+## X-DingRush-Kind: quests
+## X-DingRush-Faction: Alliance
+## X-DingRush-Levels: 30-39
+
+Data.lua

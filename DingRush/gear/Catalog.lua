@@ -45,6 +45,7 @@ function M.FromCatalog(row)
   if row.slot == "shield" then row.shield = true end
   if row.shield and (tonumber(row.block_value) or 0) == 0 then row.block_value = row.block end
   if type(row.proc) == "table" and row.proc[1] then row.procs, row.proc = row.proc, nil end -- priced by id (EffectData)
+  if type(row.proc) == "table" and next(row.proc) == nil then row.proc = nil end -- an empty list is no proc, as in the game
   return row
 end
 

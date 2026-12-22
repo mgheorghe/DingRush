@@ -99,6 +99,7 @@ function GearSrc.Eligible(src, level, ctx)
   end
   if src.kind == "drop" and (tonumber(src.chance) or 0) <= 0 then return false end
   if src.kind == "ah" and (tonumber(src.gold) or 0) <= 0 then return false end
+  if src.kind == "event" then return false end -- #1154: a world-event boss is never a goal while the event is off
   return true
 end
 
@@ -180,6 +181,8 @@ function GearSrc.Line(src)
     local price = priceText(src.gold)
     if price then s = s .. ", " .. price end
     return s
+  elseif kind == "event" then
+    return src.place or "Scourge Invasion event only" -- #1154: no run, no time
   elseif kind == "ah" then
     return "auction house, " .. (priceText(src.gold) or "no price")
   end

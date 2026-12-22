@@ -322,7 +322,7 @@ local function liveSheet()
   return live
 end
 
-M.Sheet = liveSheet -- shared with core/RecorderStats.lua (#495)
+M.Sheet = liveSheet -- shared with data/RecorderStats.lua (#495)
 
 local function fmt(n)
   n = tonumber(n) or 0

@@ -34,6 +34,7 @@ function Sets.Say(sets)
 end
 
 function Sets.Of(itemId) index() return pieceOf[tonumber(itemId) or -1] end
+function Sets.Get(sid) index() return byId[sid] end
 
 -- {[set id] = pieces} among the item ids (an id worn twice counts once); pvp: the PvP sets too; all: Sets.Say's too
 function Sets.Counts(ids, pvp, all)
@@ -57,10 +58,10 @@ local function idsOf(items, owned)
   return ids
 end
 
--- The model's items and, after them, each set bonus they complete as one more item with its priced rows (#898 G4), as
--- tools/gear_effects.py set_effects. owned: item ids in the bags, which count as pieces. pvp: with the PvP sets and worths,
--- unless the caller put its own PvpItem among them (gear/Live.lua).
-function Sets.With(items, owned, pvp)
+-- The model's items and, after them, each set bonus they complete as one more item with its priced rows (#898 G4).
+-- owned: bag item ids, which count as pieces. pvp: with the PvP sets and worths, unless the caller put its own PvpItem
+-- among them (gear/Live.lua). skip: {[set id] = {[bonus index] = true}}, bonuses left out (gear/SetMix.lua).
+function Sets.With(items, owned, pvp, skip)
   local ids, out = idsOf(items, owned), items
   local function add(item)
     if out == items then
@@ -71,13 +72,17 @@ function Sets.With(items, owned, pvp)
   end
   if pvp then
     for _, it in ipairs(items) do if it.slot == "set" then return items end end
-    local item = Sets.PvpItem(ids)
+    local item = Sets.PvpItem(ids, skip)
     if item then add(item) end
     return out
   end
   for sid, n in pairs(Sets.Counts(ids)) do
-    for _, b in ipairs(n > 1 and byId[sid].bonuses or {}) do
-      if b.rows and n >= b.count then add({ slot = "set", src = "classic", stats = {}, rows = b.rows }) end
+    local no = skip and skip[sid]
+    for i, b in ipairs(n > 1 and byId[sid].bonuses or {}) do
+      if n >= b.count and not (no and no[i]) then -- a bonus with no price is a mark (#1086, Effects.Marks)
+        add((b.rows or b.ab) and { slot = "set", src = "classic", stats = {}, rows = b.rows or {}, ab = b.ab, abc = b.abc }
+          or { slot = "set", src = "classic", stats = {}, mark = true })
+      end
     end
   end
   return out
@@ -85,13 +90,18 @@ end
 
 -- What the worn ids' set bonuses give in PvP as one more item for the model: {slot, stats, rows, effects} or nil. A swap's
 -- goal, worn with its own ids' item, then loses a broken bonus and gains a completed one, each once.
-function Sets.PvpItem(ids)
+function Sets.PvpItem(ids, skip)
   local more, out = DR.GearPvPData and DR.GearPvPData.more or {}, nil
   for sid, n in pairs(Sets.Counts(ids, true)) do
-    for _, b in ipairs(byId[sid].bonuses or {}) do
-      if n >= b.count then
+    local no = skip and skip[sid]
+    for i, b in ipairs(byId[sid].bonuses or {}) do
+      if n >= b.count and not (no and no[i]) then
         out = out or { slot = "set", src = "classic", stats = {}, rows = {}, effects = {} }
         for _, row in ipairs(b.rows or {}) do out.rows[#out.rows + 1] = row end
+        for _, e in ipairs(b.ab or {}) do
+          out.ab, out.abc = out.ab or {}, b.abc
+          out.ab[#out.ab + 1] = e
+        end
         for k, v in pairs(not b.rows and b.stats or {}) do
           if k == "rap" then v = v - (b.stats.ap or 0) end -- "+40 Attack Power" names both; ap counts for both
           k = KEY[k] or k
@@ -99,6 +109,7 @@ function Sets.PvpItem(ids)
         end
         local worth = b.pvp or (more[sid] or {})[b.spell]
         if worth then out.effects[#out.effects + 1] = DR.GearMath.Effects.Bonus(b.text, worth) end
+        if not (worth or b.rows or b.ab or (b.stats and next(b.stats))) then out.marks = (out.marks or 0) + 1 end -- #1086
       end
     end
   end
@@ -113,7 +124,7 @@ function Sets.All(pvp)
     if pvp or pieceOf[s.items[1]] == s.id or not pvpOf[s.items[1]] then
       local rows = {}
       for i, b in ipairs(s.bonuses or {}) do
-        rows[i] = { count = b.count, spell = b.spell, text = b.text, stats = b.stats,
+        rows[i] = { count = b.count, spell = b.spell, text = b.text, stats = b.stats, none = b.none, why = b.why,
           pvp = pvp and (b.pvp or (more[s.id] or {})[b.spell]) or nil }
       end
       out[#out + 1] = { id = s.id, name = s.name, items = s.items, bonuses = rows }
@@ -122,14 +133,17 @@ function Sets.All(pvp)
   return out
 end
 
--- What the model makes of a bonus, by its spell: "stat" for the priced part, "unvalued" for a part without a price.
+-- What the model makes of a bonus, by its spell: "stat" for priced effects, "ability" for edits of the class's abilities
+-- (#1083), "unvalued" for a part without a price, "none" for one with no combat value.
 function Sets.Kinds(spell)
   index()
   for _, s in pairs(byId) do
     for _, b in ipairs(s.bonuses or {}) do
       if b.spell == spell then
         local out = b.rows and { "stat" } or {}
+        if b.ab then out[#out + 1] = "ability" end
         if b.part then out[#out + 1] = "unvalued" end
+        if b.none then out[#out + 1] = "none" end
         return out
       end
     end

@@ -570,7 +570,7 @@ function Fish:OnSkill(value)
   self.plan = nil
 end
 
--- One "fi" record per session (its fields: core/Recorder.lua's header).
+-- One "fi" record per session (its fields: data/Recorder.lua's header).
 function Fish:EndSession()
   local s = self.session
   self.session = nil

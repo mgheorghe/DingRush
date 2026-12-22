@@ -32,7 +32,8 @@ local function auraStat(ex)
 end
 local MODS = { health = true, shield_ps = true, run_speed = true, mount_speed = true, threat_pct = true,
   haste = true, ranged_haste = true, done_pct = true, spell_done_pct = true, heal_pct = true, self_taken_pct = true, pet_pct = true, -- #962
-  slow = true, armor_down = true } -- on the target (#898)
+  slow = true, armor_down = true, -- on the target (#898)
+  goal_pct = true } -- a researched share of the goal (#1086)
 -- a priced stat as GetItemStats names it, for the stat-table scores (#775)
 local KEY = DR.Names.KEY
 -- one school's spell damage has no GetItemStats name: ours (#898 B1)
@@ -507,10 +508,12 @@ function E.Of(item, k, opt)
   local rows = E.Rows(item)
   local hps = regen(item, rows)
   if hps > 0 then out[1] = { stats = { shield_ps = hps }, uptime = 1 } end
+  local own = #out
   if rows then
     priceRows(rows, item, k, out, opt or {}, pk)
     if k.UTILITY then rowUtility(item, k) end
     for _, rec in ipairs(item.effects or {}) do price(plainStats(rec, rows), k, out, opt) end
+    out.n = #out - own
     return out
   end
   local any = false
@@ -527,7 +530,34 @@ function E.Of(item, k, opt)
       price(rec, k, out, opt, pk)
     end
   end
+  out.n = #out - own
   return out
+end
+
+-- Whether a PvP run prices one of the item's lines (DR.GearPvPData): the item counts no mark then.
+local function pvpPriced(item)
+  local fx = DR.GearPvPData and DR.GearPvPData.effects or {}
+  for _, key in ipairs({ "use", "equip", "effects" }) do
+    for _, rec in ipairs(type(item[key]) == "table" and item[key] or {}) do
+      if rec.worth or fx[rec.spell or rec.pvp or 0] then return true end
+    end
+  end
+  return false
+end
+
+-- #1086: no bonus is worth 0. The marks an item counts (K.EFFECT_MARK of the goal each): its effect lines no role has a
+-- price for (E.marks, by id), and one when it is a set bonus or has rows and nothing of it counts for this class and purpose.
+-- got: E.Of's; mine: the rows that count (Sheet.lua collect); pvp: a PvP run.
+E.marks = {}
+function E.Marks(item, got, mine, class, pvp)
+  if item.marks then return item.marks end -- a PvP run's bonuses together (Sets.PvpItem)
+  if item.bare or (pvp and pvpPriced(item)) then return 0 end -- bare: a comparison's stats alone
+  local id = item.id or (type(item.link) == "string" and item.link:match("item:(%d+)"))
+  local n = E.marks[tonumber(id) or 0] or 0
+  local rows = E.Rows(item)
+  if not (item.mark or (rows and rows[1])) or (got.n or 0) > 0 or (mine and mine[1]) or item.proc then return n end
+  if M.Ability and M.Ability.Of(item, class) then return n end
+  return n + 1
 end
 
 -- The stats the tooltip's plain Equip lines give ({ap = 44}), the ones GetItemStats may also give.
@@ -707,7 +737,7 @@ function E.Unmounted(item)
 end
 
 function E.Mods()
-  local out = { stun = 0, slow = 0, skill = {}, struck = {} }
+  local out = { stun = 0, slow = 0, skill = {}, struck = {}, marks = 0 }
   for stat in pairs(MODS) do out[stat] = 0 end
   return out
 end

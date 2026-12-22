@@ -74,7 +74,7 @@ function G.copy_char(c)
   return {
     race = c.race, class = c.class, spec = c.spec, level = c.level, purpose = c.purpose,
     items = items, stats = stats, talents = talents, form = c.form, role = c.role, pvp_type = c.pvp_type,
-    live = c.live, owned = c.owned,
+    live = c.live, owned = c.owned, noBonus = c.noBonus,
   }
 end
 

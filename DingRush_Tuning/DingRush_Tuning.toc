@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: DingRush Tuning
+## Notes: The list of DingRush's constants that decide, with a line on each: what /dr k shows and sets. Loaded when you type /dr k or /dr plan values.
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-itIT: Missioni
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-ruRU: Задания
+## Category-zhCN: 任务
+## Category-zhTW: 任務
+## Author: MirceaDan
+## Dependencies: DingRush
+## Group: DingRush
+## LoadOnDemand: 1
+## X-DingRush-Licence: as DingRush (LICENSE, LICENSE-DATA)
+
+Tunables.lua
+TunablesReg.lua
+TunablesRegB.lua
+TunablesReg2.lua
+TunablesRegC.lua
+TunablesRegD.lua

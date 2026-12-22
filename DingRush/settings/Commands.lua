@@ -28,6 +28,13 @@ DR.commands.settings = function(rest)
   local cmd, arg = rest:match("^(%S*)%s*(.-)$")
   cmd = (cmd or ""):lower()
   if cmd == "" then S:Open() return end
+  if cmd == "gear" then -- /dr settings gear ...: the Gear pages' words (DingRush_Options/ui/GearPage.lua)
+    local O = DR.Options
+    if O and O.Load() and DR.GearPage and DR.GearPage.Command then return DR.GearPage.Command(arg) end
+    say("the Gear pages did not load: is DingRush Options on in the AddOns list?")
+    return
+  end
+  if arg == "" and S.PageNames(cmd) then S.OpenPage(cmd) return end -- a page: /dr settings maps
   if cmd == "show" then say(S.Summary()) return end
   if cmd == "logfree" or cmd == "free" then -- #144
     local v = tonumber(arg)
@@ -87,6 +94,7 @@ DR.commands.settings = function(rest)
     return
   end
   if cmd == "dungeons" or cmd == "dungeon" then
+    if arg == "" then S.OpenPage("dungeons") return end
     local v = onOff(arg:lower())
     if v ~= nil then DR.SetPref("dungeons", v) say(S.Summary()) return end
     if arg:lower() == "once" then DR.SetDungeonMode("once") say(S.Summary()) return end
@@ -140,7 +148,7 @@ DR.commands.settings = function(rest)
     say(S.Summary())
     return
   end
-  say("/dr settings - open the settings page; show | solo | group | party | role <r> [<r2>] | dungeons [<name>] on|off|once | "
+  say("/dr settings - open the settings page; maps | dungeons (pages) | show | solo | group | party | role <r> [<r2>] | dungeons [<name>] on|off|once | "
     .. "professions [<name>] on|off|curve|by <level>|eventually|none | appetite level|balanced|complete | mount <level>|none | objective play|race | "
     .. "epic on|off | priority fast|balanced|gold | ah both|buy|none | mailin <gold> | "
     .. "prefer | avoid | unprefer | unavoid [here | <zone>] | bankalt <name> | me | clear")

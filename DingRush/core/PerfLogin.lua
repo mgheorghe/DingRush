@@ -13,11 +13,12 @@ local function add(key, ms, kb)
   local log = DingRushLog
   if type(log) ~= "table" then return end
   local t = log.perfLogin
-  if type(t) ~= "table" then t = {}; log.perfLogin = t end
+  -- another version's keys go (a handler's key carries its line, which moves with the code)
+  if type(t) ~= "table" or t.version ~= DR.VERSION then t = { version = DR.VERSION }; log.perfLogin = t end
   local e = t[key]
   if type(e) ~= "table" then
     local n = 0
-    for _ in pairs(t) do n = n + 1 end
+    for k in pairs(t) do if k ~= "version" then n = n + 1 end end
     if n >= MAX then return end
     e = { n = 0, sum = 0, worst = 0 }; t[key] = e
   end
@@ -40,7 +41,7 @@ end
 -- pcall(load, name) of an addon, timed as "login: load <name>"
 function Perf.Load(load, name) return Perf.Step("load " .. tostring(name), pcall, load, name) end
 
--- where a handler was registered ("nav/Events.lua:682"), from the call stack (debugstack in the game), past the addon's folder
+-- where a handler was registered ("route/nav/Events.lua:682"), from the call stack (debugstack in the game), past the addon's folder
 local function frames(level)
   local out, info = {}, debug and debug.getinfo
   if not debugstack and info then -- (outside the game: the full source names)

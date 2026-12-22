@@ -237,6 +237,7 @@ function Data:Install()
   end
 end
 function Data:Uninstall()
+  if self.Unoverlay then self:Unoverlay() end
   for _, g in ipairs(GLOBALS) do
     if _G[g] == self[g] then _G[g] = nil end
   end
@@ -534,7 +535,7 @@ end
 
 -- Make the bracket of `level` the one in memory. Returns the bracket's addon name, or nil and why.
 function Data:Want(level, faction)
-  if self.source ~= "plugin" then return nil, "questie" end
+  if self.source ~= "plugin" and not self.overOn then return nil, "questie" end
   level = tonumber(level) or (UnitLevel and UnitLevel("player")) or 1
   faction = faction or myFaction()
   local e = self:BracketFor(level, faction)
@@ -561,6 +562,7 @@ function Data:Want(level, faction)
   self.active = e.name
   self:DropExcept(e.name)
   self:Install() -- QuestieDB's globals, once there is data behind them
+  if self.overOn then self:Overlay() end -- with Questie: ours first, Questie's for the rest (DataOver.lua)
   if was ~= e.name then self:Changed() end
   return e.name
 end
@@ -666,15 +668,13 @@ Data.NEEDS_LINE = "Install Questie for live re-planning"
 
 function Data:Start()
   self:List(true)
-  if Data.HasQuestie() then
-    self.source = "questie"
-  else
-    local any
-    for _, e in ipairs(self.list) do if e.kind == "quests" then any = true end end
-    self.source = any and "plugin" or "none"
-  end
+  local any
+  for _, e in ipairs(self.list) do if e.kind == "quests" then any = true end end
+  self.source = Data.HasQuestie() and "questie" or any and "plugin" or "none"
+  self.overOn = self.source == "questie" and any or nil
   local okW, errW = pcall(self.LoadWorld, self) -- new #9: Questie or not (loaded at ADDON_LOADED already)
   if not okW then DR:Error("data world", errW) end
+  if self.overOn then self:Want() end
   if self.source == "plugin" then
     local got, why = self:Want()
     if not got and why ~= "in a fight" then
@@ -799,11 +799,11 @@ DR:On("PLAYER_ENTERING_WORLD", function()
 end)
 DR:On("PLAYER_LEVEL_UP", function(_, level)
   local lv = tonumber(DR.Plain and DR.Plain(level) or level)
-  if Data.source == "plugin" then Data:Want(lv) end
+  if Data.source == "plugin" or Data.overOn then Data:Want(lv) end
   -- (#13: then Plugins.lua's handler: a seed past its levels makes way for the next one)
 end)
 DR:On("PLAYER_REGEN_ENABLED", function()
-  if Data.pending and Data.source == "plugin" then
+  if Data.pending and (Data.source == "plugin" or Data.overOn) then
     local lv = Data.pending
     Data.pending = nil
     Data:Want(lv)
@@ -813,9 +813,9 @@ end)
 DR.commands = DR.commands or {}
 DR.commands.data = function()
   local src = Data.source or "?"
-  say("quest data: " .. (src == "questie" and "Questie" or src == "plugin" and "DingRush_Data (Questie not loaded)"
-    or "none (install Questie)"))
-  if src == "plugin" then
+  say("quest data: " .. (src == "questie" and (Data.over and "DingRush_Data, Questie for the rest" or "Questie")
+    or src == "plugin" and "DingRush_Data (Questie not loaded)" or "none (install Questie)"))
+  if src == "plugin" or Data.over then
     local b = Data.active and Data.brackets[Data.active]
     say(format("  bracket: %s%s; area table %s", tostring(Data.active or "none"),
       b and format(" (levels %d-%d)", b.lo, b.hi) or "", Data.zones and "loaded" or "missing"))

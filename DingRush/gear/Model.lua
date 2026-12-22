@@ -107,6 +107,8 @@ function M.Run(char, ctx)
     end
   end
   local goal, parts = G.goals[purpose](sh, br, k, sources)
+  -- #1086: a researched share of the goal, and a mark for each bonus the model prices at nothing for the role
+  goal = goal * (1 + (sh.goal_pct or 0) / 100 + (k.EFFECT_MARK or 0) * (sh.marks or 0))
   return { sheet = sh, breakdown = br, goal = goal, purpose = purpose,
     sources = sources, weakest = G.weakest(sources), pvp = parts }
 end

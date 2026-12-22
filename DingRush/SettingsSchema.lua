@@ -18,66 +18,73 @@ local function st()
   return DingRushDB.settings
 end
 
--- The groups, in the order the site shows them.
+-- The groups, in the site's order: the character, then the areas (S.AREAS).
 Schema.GROUPS = {
   { id = "character", label = "Who you are leveling" },
-  { id = "play", label = "How you play" },
+  { id = "route", label = "Route" },
+  { id = "maps", label = "Maps" },
   { id = "dungeons", label = "Dungeons" },
   { id = "professions", label = "Professions" },
-  { id = "zones", label = "Zones" },
-  { id = "goals", label = "Other goals" },
-  { id = "advice", label = "Advice and errands" },
   { id = "gear", label = "Gear" },
-  { id = "display", label = "Display only" },
-  { id = "recording", label = "Recording and diagnostics" },
+  { id = "bags", label = "Bags and alts" },
+  { id = "window", label = "Window and alerts" },
+  { id = "data", label = "Data" },
 }
+-- The old group of an entry with no area, and its group now.
+local OLD_GROUP = { play = "route", zones = "route", goals = "route", advice = "route", display = "window", recording = "data" }
 
--- The account toggles of Settings.lua (S.ACCOUNT) by key: group, default and whether the site offers it. A key that
--- is missing here is listed in the "advice" group with no default and fails tests/block_settings334.lua.
+-- The account toggles of Settings.lua (S.ACCOUNT) by key: default and whether the site offers it. A key missing here
+-- has no default and fails tests/block_settings334.lua.
 Schema.ACCOUNT_META = {
-  arrow = { group = "display", default = "auto", site = true },
-  autoQuest = { group = "advice", default = true, site = true },
-  autoReroute = { group = "advice", default = true, site = true },
-  mapRoute = { group = "display", default = true, site = true },
-  mapArrows = { group = "display", default = "small", site = true },
-  minimapRoute = { group = "display", default = true, site = true },
-  townSupplyLevel = { group = "advice", default = 6, site = true },
-  soulShardKeep = { group = "advice", default = 10, site = true },
-  skin = { group = "display", default = true, site = true },
-  uploadNote = { group = "recording", default = true, site = false },
-  questieFocus = { group = "display", default = true, site = true },
-  profVis = { group = "display", default = true, site = true, scope = "character",
+  arrow = { display = true, default = "auto", site = true },
+  autoQuest = { default = true, site = true },
+  autoReroute = { default = true, site = true },
+  mapRoute = { display = true, default = true, site = true },
+  mapArrows = { display = true, default = "small", site = true },
+  minimapRoute = { display = true, default = true, site = true },
+  dungeonMapAuto = { display = true, default = true, site = false, cmd = "/dr dungeon map" },
+  dungeonMapTilt = { display = true, default = false, site = false },
+  dungeonMinimap = { display = true, default = true, site = false, cmd = "/dr dungeon minimap on | off" },
+  dungeonMiniWords = { display = true, default = true, site = false },
+  dungeonMiniZoom = { display = true, default = true, site = false },
+  dungeonBig = { display = true, default = false, site = false, cmd = "/dr dungeon big on | off" },
+  townSupplyLevel = { default = 6, site = true },
+  soulShardKeep = { default = 10, site = true },
+  skin = { display = true, default = true, site = true },
+  uploadNote = { default = true, site = false },
+  questieFocus = { display = true, default = true, site = true },
+  profVis = { display = true, default = true, site = true, scope = "character",
     store = "DingRushDB.settings.profVis[<character>].smart" },
-  radarSkull = { group = "display", default = true, site = true },
-  radarNames = { group = "display", default = {}, site = false },
-  minimapButton = { group = "display", default = true, site = true, store = "DingRushDB.minimap.hide (inverted)" },
-  bankAlt = { group = "advice", default = "", site = false, scope = "realm", cmd = "/dr settings bankalt <name> | me | clear",
+  radarSkull = { display = true, default = true, site = true },
+  radarNames = { display = true, default = {}, site = false },
+  minimapButton = { display = true, default = true, site = true, store = "DingRushDB.minimap.hide (inverted)" },
+  bankAlt = { default = "", site = false, scope = "realm", cmd = "/dr settings bankalt <name> | me | clear",
     store = "DingRushDB.bank.alts[<realm and faction>]",
     note = "A character's name: set in the game." },
-  mailCloth = { group = "advice", default = true, site = true, store = "DingRushDB.account.mailRoutes.global.cloth" },
-  mailGreens = { group = "advice", default = true, site = true, store = "DingRushDB.account.mailRoutes.global.greens" },
-  mailRecipes = { group = "advice", default = true, site = true, store = "DingRushDB.account.mailRoutes.global.recipes" },
-  mailOwn = { group = "advice", default = false, site = true, store = "DingRushDB.account.mailRoutes.global.own" },
-  ignoreBattlegrounds = { group = "advice", default = true, site = false },
-  pvpRealm = { group = "advice", default = false, site = false }, -- #478: off = PvE (Model.HOSTILE.PVP)
-  debug = { group = "recording", default = false, site = false },
+  mailCloth = { default = true, site = true, store = "DingRushDB.account.mailRoutes.global.cloth" },
+  mailGreens = { default = true, site = true, store = "DingRushDB.account.mailRoutes.global.greens" },
+  mailRecipes = { default = true, site = true, store = "DingRushDB.account.mailRoutes.global.recipes" },
+  mailOwn = { default = false, site = true, store = "DingRushDB.account.mailRoutes.global.own" },
+  ignoreBattlegrounds = { default = true, site = false },
+  pvpRealm = { default = false, site = false }, -- #478: off = PvE (Model.HOSTILE.PVP)
+  debug = { default = false, site = false },
 }
--- The account settings no page shows (DingRushDB.settings.<key>), set by a command or by hand. clear: the value
--- that stores nothing (the addon's own default then applies); onNil: on is stored as nil (read as "not false").
-Schema.HIDDEN = {
-  { key = "autoSellJunk", label = "Sell grey items at a vendor", kind = "check", default = true, group = "advice" },
-  { key = "autoRepair", label = "Repair at a vendor", kind = "check", default = true, group = "advice" },
-  { key = "live", label = "Live hints (/dr live)", kind = "check", default = true, group = "advice", cmd = "/dr live on | off" },
-  { key = "stream", label = "Go live: status lines for the uploader (/dr stream)", kind = "check", default = false,
-    group = "advice", cmd = "/dr stream on | off",
+-- The account settings with no entry in S.ACCOUNT (DingRushDB.settings.<key>): an area page's row draws each (S.Entry).
+-- clear: the value that stores nothing; onNil: on is stored as nil (read as "not false"); area: its page (S.AREAS).
+Schema.PLAIN = {
+  { key = "autoSellJunk", area = "bags", label = "Sell grey items at a vendor", kind = "check", default = true },
+  { key = "autoRepair", area = "bags", label = "Repair at a vendor", kind = "check", default = true },
+  { key = "live", area = "window", label = "Live hints (/dr live)", kind = "check", default = true, cmd = "/dr live on | off" },
+  { key = "stream", area = "data", label = "Go live: status lines for the uploader (/dr stream)", kind = "check", default = false,
+    cmd = "/dr stream on | off",
     get = function() return st().stream == true end,
     set = function(v) if DR.Stream then DR.Stream.Set(v == true) else st().stream = v == true or nil end end },
-  { key = "streamCombat", label = "Go live: combat log positions (/dr stream combat)", kind = "check", default = false,
-    group = "advice", cmd = "/dr stream combat on | off",
+  { key = "streamCombat", area = "data", label = "Go live: combat log positions (/dr stream combat)", kind = "check", default = false,
+    cmd = "/dr stream combat on | off",
     get = function() return st().streamCombat == true end,
     set = function(v) st().streamCombat = v == true or nil end },
-  { key = "liveSoft", label = "Soft target for gathering nodes (changes the Interact Key settings)", kind = "check",
-    default = false, group = "advice", cmd = "/dr gather soft on | off",
+  { key = "liveSoft", area = "professions", label = "Soft target for gathering nodes (changes the Interact Key settings)", kind = "check",
+    default = false, cmd = "/dr gather soft on | off",
     get = function() return st().liveSoft == true end,
     set = function(v)
       local L = DR.Live
@@ -85,41 +92,44 @@ Schema.HIDDEN = {
       st().liveSoft = v and true or nil
       return true
     end },
-  { key = "liveGatherData", label = "Load mining and herb spots", kind = "check", default = true, onNil = true,
-    group = "advice" },
-  { key = "liveNudge", label = "Gathering node nudge", kind = "check", default = true, onNil = true, group = "display",
+  { key = "liveGatherData", area = "professions", label = "Load mining and herb spots", kind = "check", default = true, onNil = true, },
+  { key = "liveNudge", area = "professions", label = "Gathering node nudge", kind = "check", default = true, onNil = true, display = true,
     cmd = "/dr gather nudge on | off" },
-  { key = "liveGatherSound", label = "Sound on a gathering node", kind = "check", default = true, onNil = true,
-    group = "display", cmd = "/dr gather sound on | off" },
-  { key = "liveTrack", label = "Gathering tracking hint", kind = "check", default = true, onNil = true, group = "display",
+  { key = "liveGatherSound", area = "professions", label = "Sound on a gathering node", kind = "check", default = true, onNil = true,
+    display = true, cmd = "/dr gather sound on | off" },
+  { key = "liveTrack", area = "professions", label = "Gathering tracking hint", kind = "check", default = true, onNil = true, display = true,
     cmd = "/dr gather track on | off" },
-  { key = "radar", label = "Named-mob radar", kind = "check", default = true, onNil = true, group = "display",
+  { key = "radar", area = "window", label = "Named-mob radar", kind = "check", default = true, onNil = true, display = true,
     cmd = "/dr radar on | off" },
-  { key = "radarSound", label = "Radar: sound on a sighting", kind = "check", default = true, onNil = true,
-    group = "display", cmd = "/dr radar sound on | off" },
-  { key = "radarRares", label = "Radar: rares of the client", kind = "check", default = true, onNil = true,
-    group = "display", cmd = "/dr radar rares on | off" },
-  { key = "hereHidden", label = "Here tile hidden", kind = "check", default = false, group = "display",
+  { key = "radarSound", area = "window", label = "Radar: sound on a sighting", kind = "check", default = true, onNil = true,
+    display = true, cmd = "/dr radar sound on | off" },
+  { key = "radarRares", area = "window", label = "Radar: rares of the client", kind = "check", default = true, onNil = true,
+    display = true, cmd = "/dr radar rares on | off" },
+  { key = "hereHidden", area = "window", label = "Here tile hidden", kind = "check", default = false, display = true,
     cmd = "/dr here on | off" },
-  { key = "navHidden", label = "Step window hidden", kind = "check", default = false, group = "display" },
-  { key = "navLocked", label = "Step window locked", kind = "check", default = false, group = "display",
+  { key = "navHidden", area = "window", label = "Step window hidden", kind = "check", default = false, display = true },
+  { key = "navLocked", area = "window", label = "Step window locked", kind = "check", default = false, display = true,
     cmd = "/dr lock on | off" },
-  { key = "bigItemOff", label = "Big quest item button off", kind = "check", default = false, group = "display",
+  { key = "bigItemOff", area = "window", label = "Big quest item button off", kind = "check", default = false, display = true,
     cmd = "/dr useitem on | off" },
-  { key = "profHidden", label = "Professions tile hidden", kind = "check", default = false, group = "display" },
-  { key = "dungeonMapAuto", label = "Dungeon map opens on entering a dungeon", kind = "check", default = true,
-    group = "display", cmd = "/dr dungeon map" },
-  { key = "dungeonMapStyle", label = "Dungeon map style", kind = "choice", default = "plan", group = "display",
+  { key = "profHidden", area = "professions", label = "Professions tile hidden", kind = "check", default = false, display = true },
+  { key = "dungeonMapStyle", area = "maps", label = "Dungeon map style", kind = "choice", default = "plan", display = true,
     options = { { value = "plan", label = "Floor plan" }, { value = "tiles", label = "Map tiles" } },
-    note = "Floor plan where the dungeon has one (#1002); map tiles: the old minimap tiles." },
-  { key = "dungeonSetNeed", label = "Roll NEED on every piece of a set you collect", kind = "check", default = false,
-    group = "advice" },
-  { key = "copperPerMin", label = "Your time's worth in copper a minute (-1: from your level)", kind = "number",
-    lo = -1, hi = 1000000, default = -1, clear = -1, group = "advice", note = "-1: from your level (Value.CopperPerMin)." },
-  { key = "posMoving", label = "Seconds between position records while moving", kind = "number", lo = 1, hi = 60,
-    default = 5, group = "recording" },
-  { key = "posIdle", label = "Seconds between position records standing still", kind = "number", lo = 1, hi = 600,
-    default = 60, group = "recording" },
+    note = "Floor plan where the dungeon has one (#1002); map tiles: the old minimap tiles.",
+    tip = "Floor plan: the dungeon drawn as rooms on levels, where the dungeon has one. Map tiles: the game's old minimap pictures.",
+    set = function(v)
+      st().dungeonMapStyle = v
+      local D = DR.Dungeon
+      if D and D.MapDraw and D.mapFrame and D.mapFrame:IsShown() then D.MapDraw() end
+      return true
+    end },
+  { key = "dungeonSetNeed", area = "dungeons", label = "Roll NEED on every piece of a set you collect", kind = "check", default = false, },
+  { key = "copperPerMin", area = "route", label = "Your time's worth in copper a minute (-1: from your level)", kind = "number",
+    lo = -1, hi = 1000000, default = -1, clear = -1, note = "-1: from your level (Value.CopperPerMin)." },
+  { key = "posMoving", area = "data", label = "Seconds between position records while moving", kind = "number", lo = 1, hi = 60,
+    default = 5 },
+  { key = "posIdle", area = "data", label = "Seconds between position records standing still", kind = "number", lo = 1, hi = 600,
+    default = 60 },
 }
 
 local function sortedKeys(t)
@@ -289,10 +299,10 @@ end
 local function accountEntries(add)
   local KIND = { cycle = "choice", check = "check", number = "number", text = "text", names = "names" }
   for _, a in ipairs(S.ACCOUNT) do
-    local m = Schema.ACCOUNT_META[a.key] or { group = "advice", unlisted = true }
-    local e = { key = a.key, label = a.label, group = m.group, kind = KIND[a.kind] or a.kind, scope = m.scope or "account",
-      default = m.default, site = m.site and true or false, replans = false, display = m.group == "display",
-      fixed = a.locked and S.BG_LOCKED or nil, lo = a.lo, hi = a.hi, tip = a.tip, note = m.note or a.note,
+    local m = Schema.ACCOUNT_META[a.key] or { unlisted = true }
+    local e = { key = a.key, label = a.label, kind = KIND[a.kind] or a.kind, scope = m.scope or "account",
+      default = m.default, site = m.site and true or false, replans = false, display = m.display == true,
+      fixed = a.locked and S.BG_LOCKED or nil, lo = a.lo, hi = a.hi, tip = a.tip, note = m.note or a.note, area = a.area,
       store = m.store or ("DingRushDB.settings." .. a.key), cmd = m.cmd, unlisted = m.unlisted, get = a.get }
     if a.values then e.options = opts(a.values, function(v) return a.names and a.names[v] end) end
     if e.kind == "names" then
@@ -315,11 +325,12 @@ local function accountEntries(add)
     end
     add(e)
   end
-  for _, h in ipairs(Schema.HIDDEN) do
+  for _, h in ipairs(Schema.PLAIN) do
     local key = h.key
-    add({ key = key, label = h.label, group = h.group, kind = h.kind, lo = h.lo, hi = h.hi, default = h.default,
-      options = h.options, scope = "account", site = false, replans = false, page = false, cmd = h.cmd, note = h.note,
-      display = h.group == "display", store = "DingRushDB.settings." .. key,
+    add({ key = key, label = h.label, kind = h.kind, lo = h.lo, hi = h.hi, default = h.default,
+      options = h.options, scope = "account", site = false, replans = false, cmd = h.cmd, note = h.note, area = h.area,
+      tip = h.tip,
+      display = h.display == true, store = "DingRushDB.settings." .. key,
       get = h.get or function()
         local v = st()[key]
         if h.onNil then return v ~= false end
@@ -335,7 +346,7 @@ local function accountEntries(add)
   local Survey = DR.Survey
   for _, it in ipairs(Survey and Survey.ITEMS or {}) do
     local item = it.key
-    add({ key = "survey." .. item, label = "Survey: " .. it.label, group = "recording", kind = "check",
+    add({ key = "survey." .. item, label = "Survey: " .. it.label, kind = "check", area = "data",
       default = (Survey.DEFAULT and not it.off) and true or false, scope = "account", site = false, replans = false,
       store = "DingRushDB.settings.survey." .. item,
       get = function() return Survey.On(item) end,
@@ -367,6 +378,7 @@ end
 local function build()
   entries, byKey = {}, {}
   local function add(e)
+    e.group = (e.area and e.group ~= "character" and e.group ~= "gear" and e.area) or OLD_GROUP[e.group] or e.group
     entries[#entries + 1] = e
     byKey[e.key] = e
     return e
@@ -443,7 +455,7 @@ local function build()
     cmd = "/dr settings mailin <gold>" }))
   add({ key = "deathwarp", label = "Die on purpose to reach a graveyard (deathwarp)", group = "play", kind = "check",
     default = true, scope = "character", replans = true, site = false, page = false, pref = "deathwarp",
-    store = PREF .. "deathwarp", note = "No page or command sets it (DR.SetPref refuses it); off makes the warp cost more.",
+    store = PREF .. "deathwarp", note = "No page or command sets it (DR.SetPref refuses it): a yes/no on a route choice, which the router prices; off makes the warp cost more.",
     get = function() return DR.Pref("deathwarp") ~= false end,
     set = function(v)
       DR.Prefs().deathwarp = (v == false) and false or nil

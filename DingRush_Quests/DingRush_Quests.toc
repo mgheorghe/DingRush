@@ -3,6 +3,7 @@
 ## Notes: DingRush's quest dependencies (#780), read before Questie; never ship it
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-DingRush-Kind: data
 ## X-DingRush-Built: 2026-12-15T08:14:36+00:00

@@ -242,8 +242,7 @@ commands.mark = function(rest)
   say("noted: " .. (rest ~= "" and rest or "mark"))
 end
 
--- The /dr help, built from DR.commands (a new command is listed at once); DR.COMMAND_HELP gives a command's
--- "<args> - <what>", one line each; a command without one is listed by its name.
+-- DR.COMMAND_HELP gives a command's "<args> - <what>" for /dr help (core/Help.lua, which also groups them by area).
 DR.COMMAND_HELP = {
   status = "- what's recorded", version = "- the addon version", help = "[command] - this list, or one command",
   window = "- show or hide the step window", settings = "[show | solo | group | role | dungeons | ...] - the settings page",
@@ -268,7 +267,7 @@ DR.COMMAND_HELP = {
     .. "pasted in a window and run in its order",
   plans = "[all | select <n> | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | open] - every plan "
     .. "you can choose, by number or name: your planned route with and without dungeon runs, a part of it between two levels, "
-    .. "the dungeons, your own plan codes; open: the Plans page",
+    .. "the dungeons, your own plan codes; open: the Route · Plan library page",
   rebuild = "- make the plan again (keeps its log and your pins)",
   dungeon = "[name | off | runs | next | newrun] - dungeons for your level; start a dungeon's guide",
   ["dungeon!"] = "<name> - that dungeon alone", class = "[<class> | off] - class mode: every class quest, by chain, with your state", role = "[auto | tank | healer | dps | tank+healer] - the role you group as",
@@ -322,43 +321,8 @@ function DR.CommandNames()
   table.sort(out)
   return out
 end
-local function helpLine(name)
-  local h = DR.COMMAND_HELP[name]
-  return "/dr " .. name .. (h and (" " .. h) or "")
-end
-function DR.PrintHelp(only)
-  if only and only ~= "" and commands[only] then DR.Print(helpLine(only)) return end
-  DR.Print("v" .. tostring(DR.version) .. " commands (/dr <command>):") -- DR.Print puts "DingRush" in front
-  for _, n in ipairs(DR.CommandNames()) do DR.Print("  " .. helpLine(n)) end
-end
 commands.version = function() DR.Print("v" .. tostring(DR.version)) end -- DR.Print puts "DingRush" in front
-commands.help = function(rest) DR.PrintHelp((tostring(rest or ""):lower():match("^%S+"))) end
--- A command word that is not one: the closest ones, else all of them.
-function DR.UnknownCommand(word)
-  DR.Print(format("Unknown command '%s'.", tostring(word)))
-  local w, close = tostring(word):lower(), {}
-  local function dist(a, b)
-    local prev = {}
-    for j = 0, #b do prev[j] = j end
-    for i = 1, #a do
-      local cur = { [0] = i }
-      for j = 1, #b do
-        cur[j] = math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a:byte(i) == b:byte(j) and 0 or 1))
-      end
-      prev = cur
-    end
-    return prev[#b]
-  end
-  for _, n in ipairs(DR.CommandNames()) do
-    if n:find(w, 1, true) or w:find(n, 1, true) or dist(w, n) <= 2 then close[#close + 1] = n end
-  end
-  if #close > 0 then
-    for _, n in ipairs(close) do DR.Print("  " .. helpLine(n)) end
-    DR.Print("/dr help lists all the commands.")
-  else
-    DR.PrintHelp()
-  end
-end
+-- Unknown command words: DR.UnknownCommand (core/Help.lua).
 -- false (after saying what it takes) when the command's first word is not one it accepts.
 function DR.CheckCommandArgs(name, rest)
   local spec = DR.COMMAND_ARGS[name]

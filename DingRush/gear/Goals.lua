@@ -264,6 +264,22 @@ local function twoHanded()
   return ok and loc == "INVTYPE_2HWEAPON"
 end
 
+-- #1020: the build in the goals' job pauses between slots (slotPause: its own coroutine yields once the job's slice is spent)
+local slicing
+local function slotPause()
+  if not (slicing and coroutine.running() == slicing) then return end
+  local J = DR.Craft.JOBS
+  local j, t = J.cur, debugprofilestop and debugprofilestop()
+  if j and j.t0 and t and t - j.t0 >= J.MS then coroutine.yield() end
+end
+-- a sliced build whose job was dropped half made (Craft.JOBS.Clear) is closed, or every later call would get the last goals
+local function dropped(self)
+  local o = self.goalsOwner
+  local j = o and DR.Craft.JOBS.byKey["gear goals"]
+  if not o or (j and j.co == o) then return end
+  self.goalsOwner, self.goalsDepth, self.goalsSlice, slicing = nil, 0, nil, nil
+end
+
 -- goal = {slot, label, eq = {item, rank, empty}, pick = candidate, alt = candidate (same source,
 -- the next variant), later = {name, rank, why} (a better item still out of reach)}
 local function goalsNow()
@@ -276,6 +292,7 @@ local function goalsNow()
   local favor = Gear:Favor()
   local out = {}
   for slotName, rows in pairs(idx.out) do
+    slotPause()
     if SLOT_INV[slotName] and not (slotName == "SecondaryHand" and twoHanded()) then
       local list, ranked = {}, {}
       for _, r in ipairs(rows) do
@@ -341,6 +358,7 @@ function Gear:Goals()
   -- #183: the build re-enters itself (Craft.RouteStop > the MAIL step's Bank:Candidates > Craft:KeepFor > Craft:Advise
   -- > Gear:CraftGoalFor): the inner call gets the last goals, or with none yet builds once more; only a deeper call is
   -- an error (the loop overflowed the C stack before #177's Bank guard).
+  if self.goalsOwner then dropped(self) end
   local depth = self.goalsDepth or 0
   if depth > 0 then
     if self.lastGoals then
@@ -375,7 +393,19 @@ function Gear:Goals()
   self.goalsDepth = depth + 1
   if depth == 0 then self.goalsFlag = {} end
   local snap = M and M.Begin()
-  local ok, goals = pcall(goalsNow)
+  local ok, goals
+  if self.goalsSlice and depth == 0 and J and J.Inside() and not slicing then
+    -- (Gear.GoalsJob: in a coroutine of its own, which catches its errors as pcall did; its pauses pass on as the job's)
+    slicing, self.goalsOwner = coroutine.create(goalsNow), coroutine.running()
+    ok, goals = coroutine.resume(slicing)
+    while ok and coroutine.status(slicing) == "suspended" do
+      coroutine.yield()
+      ok, goals = coroutine.resume(slicing)
+    end
+    slicing, self.goalsOwner = nil, nil
+  else
+    ok, goals = pcall(goalsNow)
+  end
   self.goalsDepth = depth
   -- what was built inside on the last goals is kept only until now (Craft.Memo: the cut's builds)
   if M and depth == 0 and snap ~= M.Begin() then M.EndCut() end
@@ -387,14 +417,15 @@ function Gear:Goals()
   return goals
 end
 
--- #114: the goals made again in Craft.JOBS' coroutine (Gear:Goals builds there: JOBS.Inside), in one go: the job's
--- depth is raised so no Craft.Pause inside yields (Gear:Goals' pcall; Lua 5.1 does not yield across it)
+-- #114: the goals made again in Craft.JOBS' coroutine (Gear:Goals builds there: JOBS.Inside); the job's depth is raised
+-- so no Craft.Pause inside yields. #1020: no pcall here, so the build's pauses between slots can yield the job.
 function Gear.GoalsJob(self)
   local J = DR.Craft.JOBS
   local j = J.Enter()
-  local ok, goals = pcall(self.Goals, self)
+  self.goalsSlice = true
+  local goals = self:Goals()
+  self.goalsSlice = nil
   J.Leave(j)
-  if not ok then error(goals, 0) end
   return goals
 end
 

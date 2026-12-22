@@ -325,6 +325,11 @@ function UI.Slice(force)
 end
 function UI.Building() return build ~= nil end
 function UI.InSlices(co) return build ~= nil and build.co == co end
+UI.Sliceable = sliceable
+-- #1012: the login's first refresh (b.first) is drawn see-through; it shows when it ends or is dropped
+local function endFirst(b)
+  if b and b.first and UI.frame then UI.frame:SetAlpha(1) end
+end
 
 -- the refresh: the rows (UI.BuildRows), then the drawing; slices between the parts when sliced
 local function whole(self)
@@ -366,8 +371,8 @@ local function whole(self)
     UI.Slice(true)
     T("window: bags", self.RepaintBags, self)
   end
-  if pt >= 5 and (gk ~= self.profKey or pt >= UI.SLOW_SEC) then
-    self.profT, self.profKey = now, gk
+  if self.profDue or (pt >= 5 and (gk ~= self.profKey or pt >= UI.SLOW_SEC)) then
+    self.profT, self.profKey, self.profDue = now, gk, nil -- (#1012 profDue: the login's rows, left to this part)
     UI.Slice(true)
     T("window: professions", self.RefreshProf, self)
   end
@@ -383,6 +388,9 @@ function UI:Refresh()
   if (UI.held or 0) > 0 then UI.heldAsk = true return end
   UI.due = nil
   if build and coroutine.running() == build.co then return end -- (asked from inside the sliced one: that one is it)
+  -- #1012: the login's events during the first one: it again after it, never a whole one in their frame
+  if build and build.first and self.frame and self.frame:IsShown() then build.again = true return end
+  endFirst(build)
   build = nil -- (this one is newer than a sliced one under way)
   local f = self.frame
   if not f or not f:IsShown() or not DR.Nav then return end
@@ -424,7 +432,7 @@ function UI.BuildStep(by)
   local b = build
   if not b then return false end
   local f = UI.frame
-  if not f or not f:IsShown() or not DR.Nav then build = nil return false end
+  if not f or not f:IsShown() or not DR.Nav then endFirst(b) build = nil return false end
   local now = GetTime()
   if b.byT and b.byT ~= by and b.at == now then return true end
   b.byT, b.at = by, now
@@ -432,10 +440,15 @@ function UI.BuildStep(by)
   local saved = N.qMemo
   N.qMemo = nil
   b.t0 = debugprofilestop and debugprofilestop() or nil
-  local ok, err = coroutine.resume(b.co)
+  local ok, err
+  if b.first then -- #1012: each slice of the login's first refresh timed (n = its slices, slowest = the worst frame)
+    ok, err = DR.Perf.Step("UI:Refresh (first, a slice)", coroutine.resume, b.co)
+  else
+    ok, err = coroutine.resume(b.co)
+  end
   N.qMemo = saved
   if not ok or coroutine.status(b.co) == "dead" then
-    if build == b then build = nil end
+    if build == b then endFirst(b) build = nil end
     if not ok then error(err, 0) end
     if b.again then UI:Soon() end
   end
@@ -464,6 +477,18 @@ function UI:Soon()
   local f = self.frame
   if not f or not f:IsShown() or not DR.Nav then return end
   build = { co = coroutine.create(function() whole(UI) end) }
+  kick()
+end
+-- #1012: the login's first refresh (UI:Create's last part): in slices, see-through until its last one (the rows, cards
+-- and tiles appear together, as from one whole refresh); whole where it cannot be sliced
+function UI:FirstRefresh()
+  local f = self.frame
+  if build or (UI.held or 0) > 0 or not (sliceable() and f and f:IsShown() and DR.Nav) then
+    return DR.Perf.Step("UI:Refresh (first)", self.Refresh, self)
+  end
+  UI.due = nil
+  f:SetAlpha(0)
+  build = { co = coroutine.create(function() whole(UI) end), first = true }
   kick()
 end
 

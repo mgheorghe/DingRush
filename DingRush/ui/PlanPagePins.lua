@@ -647,7 +647,7 @@ function PP.SwapCommand(rest)
   end
   local queued = Pl.SwapWant()
   local stays = Pl.SwapStays(p)
-  say(format("swap: other zones for the next %d stays, each priced like for like to 60 (the Plan page shows them under "
+  say(format("swap: other zones for the next %d stays, each priced like for like to 60 (the Route · My plan page shows them under "
     .. "each stay you open)", #stays))
   for _, i in ipairs(stays) do
     local SL = Pl.SwapLines(p, i)
@@ -730,4 +730,7 @@ function PP.Install()
   wrap("audit", PP.AuditCommand)
 end
 PP.Install()
+local ev = CreateFrame("Frame") -- again at login, over the commands other files set since (the page is DingRush_Options's)
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:SetScript("OnEvent", DR.Safe("plan commands login", function() PP.Install() end))
 

@@ -61,7 +61,7 @@ function Rank.Margin()
 end
 
 -- The upgrade margin a piece must beat a worn one by: Advise's 0.3% of the goal on the model's score ("%"), else
--- the Gear page's factor on stat points (live/Gear.lua's rule). nil unit: no margin.
+-- the Gear page's factor on stat points (gear/live/Gear.lua's rule). nil unit: no margin.
 function Rank.Edge(c)
   if c.where ~= "worn" or not c.unit then return c.score end
   if c.unit == "%" then

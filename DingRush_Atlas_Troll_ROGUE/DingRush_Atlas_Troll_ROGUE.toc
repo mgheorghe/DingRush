@@ -3,11 +3,12 @@
 ## Notes: DingRush's Atlas: the plans to 60 of the Troll ROGUE (plain and with dungeons). Loaded on demand for that character.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-DingRush-Kind: atlas
 ## X-DingRush-Licence: CC0 (LICENSE-DATA)
 ## X-DingRush-Inputs: tools/atlas.py: the hub blocks of tools/hubs.py cut into parts and simulated again on their merged lines, ordered by DingRush/plan/SearchBeam.lua; IDs and computed numbers only
-## X-DingRush-Build: 186306697
+## X-DingRush-Build: 136351261
 ## X-DingRush-Faction: Horde
 ## X-DingRush-Keys: 8:ROGUE
 

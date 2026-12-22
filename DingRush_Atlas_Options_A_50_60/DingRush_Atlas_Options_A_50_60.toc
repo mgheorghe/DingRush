@@ -3,11 +3,12 @@
 ## Notes: DingRush's Atlas: the stage options of one faction and level bracket, for the game's repair. Loaded on demand at your level.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-DingRush-Kind: atlasopts
 ## X-DingRush-Licence: CC0 (LICENSE-DATA)
 ## X-DingRush-Inputs: tools/atlas.py: the hub blocks of tools/hubs.py cut into parts and simulated again on their merged lines, ordered by DingRush/plan/SearchBeam.lua; IDs and computed numbers only
-## X-DingRush-Build: 186306697
+## X-DingRush-Build: 136351261
 ## X-DingRush-Faction: Alliance
 ## X-DingRush-Levels: 50-60
 

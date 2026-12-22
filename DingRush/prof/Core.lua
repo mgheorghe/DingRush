@@ -264,7 +264,7 @@ local function yardsTo(map, x, y)
   return d
 end
 
--- Memos on what changed (DR.Gen), not on age (#183), shared with Supply.lua, Gear.lua and live/Waste.lua: Memo.Key / Hit / Set / Same /
+-- Memos on what changed (DR.Gen), not on age (#183), shared with Supply.lua, Gear.lua and bags/Waste.lua: Memo.Key / Hit / Set / Same /
 -- Busy / Reentry and Craft.Bump are described in docs/PROF-NOTES.md (Memos and jobs).
 do
   local MEMO = { SEC = 30, MAX = 120, MOVE_YD = 25, FLOOR = 2, off = false, builds = {} }

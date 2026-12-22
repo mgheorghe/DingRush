@@ -46,9 +46,9 @@ end
 local function collect(char, sources, ctx, purpose)
   local g = blank()
   local weapons = { main = nil, off = nil, ranged = nil, twohand = false }
-  local shield, procs, own = nil, {}, {}
+  local shield, procs, own, mineOf = nil, {}, {}, {}
   local items = char.items or {}
-  if DR.GearSets then items = DR.GearSets.With(items, char.owned, G.kn(ctx).TARGET_PLAYER) end
+  if DR.GearSets then items = DR.GearSets.With(items, char.owned, G.kn(ctx).TARGET_PLAYER, char.noBonus) end
   for _, it in ipairs(items) do
     sources[it.src or "assumed"] = true
     add_item(g, it)
@@ -62,6 +62,7 @@ local function collect(char, sources, ctx, purpose)
         if M.Effects.Counts(row, char.class, purpose) then mine[#mine + 1] = row end
       end
       own[#own + 1] = { mine, it }
+      mineOf[it] = mine
     end
     if it.proc and not rows then procs[#procs + 1] = { it.proc, it.weapon, it.src or "assumed" } end
     local w = it.weapon
@@ -106,6 +107,7 @@ local function collect(char, sources, ctx, purpose)
       end
       E.Apply(g, mods, eff)
     end
+    mods.marks = mods.marks + E.Marks(it, got, mineOf[it], char.class, k.TARGET_PLAYER) -- #1086
   end
   return g, weapons, shield, procs, mods, own
 end
@@ -405,6 +407,7 @@ local function sheet(char, ctx)
     cast_regen = min(rating.cast_regen or 0, 1),
     stopped = M.Effects.Stopped(emods), shield_ps = emods.shield_ps, struck = emods.struck, run_speed = emods.run_speed,
     mount_speed = emods.mount_speed, target_armor = emods.armor_down,
+    goal_pct = emods.goal_pct, marks = emods.marks, -- #1086
   }
   overlay(sh, char.live)
   talent_finish(sh, tal, sh.weapons)

@@ -666,7 +666,7 @@ do
     end
     job.list = nil
   end)
-  function UI.BagsRepaintSoon() -- (also when a gear scan lands with new verdicts: live/GearScan.lua)
+  function UI.BagsRepaintSoon() -- (also when a gear scan lands with new verdicts: gear/GearScan.lua)
     job.list, job.i, job.waits = nil, 0, 0
     if C_Timer and C_Timer.After then kick() else UI:RepaintBags() end
   end

@@ -321,7 +321,7 @@ function T.Lines(link, lines)
   return #out > 0 and out or nil
 end
 
--- Called for every item tooltip (live/Gear.lua's hook): the block under the other DingRush lines
+-- Called for every item tooltip (gear/live/Gear.lua's hook): the block under the other DingRush lines
 function T.Paint(tt, id, lines)
   if not (T.On() and tt and DR.Tip and DR.Tip.Line) then return end
   local okL, _, link = pcall(function() if tt.GetItem then return tt:GetItem() end end)
@@ -442,32 +442,79 @@ end
 local KNOWN_TT = { GameTooltip = true, ShoppingTooltip1 = true, ShoppingTooltip2 = true, ItemRefTooltip = true,
   ItemRefShoppingTooltip1 = true, ItemRefShoppingTooltip2 = true }
 local function note(Perf, key, ms, kb) Perf.Count(key, ms, kb) end -- (#1079: counts by reason, DingRushLog.perfWhy)
-local function timed(Perf, L, tt, data, id)
+local function timed(Perf, L, tt, data, id, name)
   local m0, t0 = Perf.Mem(), Perf.Clock()
   local what = hover(L, tt, data, id)
   local t1, m1 = Perf.Clock(), Perf.Mem()
   if not (t0 and t1) then return end
   local kb = m0 and m1 and m1 - m0 or nil
   note(Perf, "item tooltip: " .. what, t1 - t0, kb)
-  local okN, name = false, nil
-  if tt.GetName then okN, name = pcall(tt.GetName, tt) end
-  if not (okN and KNOWN_TT[name]) then
-    local okV, shown = false, nil
-    if tt.IsVisible then okV, shown = pcall(tt.IsVisible, tt) end
-    name = okV and shown and "other shown" or "other hidden"
-  end
   note(Perf, "item tooltip: on " .. name, t1 - t0, kb)
 end
+local function run(L, tt, data, id, name)
+  local Perf = DR.Perf
+  if Perf and Perf.On() then return timed(Perf, L, tt, data, id, name) end
+  hover(L, tt, data, id)
+end
 
--- The tooltip hook (live/Gear.lua): the advice (with a spec to advise for, #971) and the block, drawn again from what was
+-- #1010: another addon's tooltip off screen when its item is set (an auction or bag addon's scan) gets nothing; one that
+-- comes on screen with that item still set gets the block then (its OnShow, hooked once a frame).
+local waiting = setmetatable({}, { __mode = "k" }) -- tooltip -> {L, data, id}
+local hooked = setmetatable({}, { __mode = "k" })
+local function call(tt, m)
+  local f = tt[m]
+  if not f then return nil end
+  local ok, v = pcall(f, tt)
+  return ok and v or nil
+end
+-- Visible, and placed: a scan tooltip is ANCHOR_NONE with no point (the client may show it, it is never drawn)
+local function onScreen(tt)
+  if not tt.IsVisible then return true end
+  if not call(tt, "IsVisible") then return false end
+  local a = call(tt, "GetAnchorType")
+  return not ((a == nil or a == "ANCHOR_NONE") and tt.GetNumPoints and (call(tt, "GetNumPoints") or 0) == 0)
+end
+local function shownLate(tt)
+  local w = waiting[tt]
+  if not (w and w.data) or not onScreen(tt) then return end
+  local L, data, id = w.L, w.data, w.id
+  w.data = nil
+  local okL, _, link = false, nil, nil
+  if tt.GetItem then okL, _, link = pcall(tt.GetItem, tt) end
+  if not (okL and type(link) == "string" and tonumber(link:match("item:(%d+)")) == id) then return end -- (its content moved on)
+  local n = call(tt, "NumLines")
+  run(L, tt, data, id, "other shown")
+  if tt.Show and call(tt, "NumLines") ~= n then pcall(tt.Show, tt) end -- (lines added to a shown tooltip: its size again)
+end
+local onShow = DR.Safe and DR.Safe("live item tooltip shown", shownLate) or shownLate
+local function wait(L, tt, data, id)
+  if hooked[tt] == nil then hooked[tt] = tt.HookScript and pcall(tt.HookScript, tt, "OnShow", onShow) or false end
+  if not hooked[tt] then return false end
+  local w = waiting[tt]
+  if not w then w = {}; waiting[tt] = w end
+  w.L, w.data, w.id = L, data, id
+  return true
+end
+
+-- The tooltip hook (gear/live/Gear.lua): the advice (with a spec to advise for, #971) and the block, drawn again from what was
 -- kept while nothing it reads moved
 function T.Hover(L, tt, data)
   if not (type(data) == "table" and type(data.lines) == "table") then return end
   local id = L._.okv(data.id) and data.id or nil
   if type(id) ~= "number" then return end
-  local Perf = DR.Perf
-  if Perf and Perf.On() then return timed(Perf, L, tt, data, id) end
-  hover(L, tt, data, id)
+  local name = call(tt, "GetName")
+  if not KNOWN_TT[name] then
+    local w = waiting[tt]
+    if w then w.data = nil end
+    local seen = onScreen(tt)
+    if not seen and wait(L, tt, data, id) then
+      local Perf = DR.Perf
+      if Perf and Perf.On() then note(Perf, "item tooltip: skipped hidden", 0) end
+      return
+    end
+    name = seen and "other shown" or "other hidden" -- (hidden: a frame that takes no OnShow hook, drawn as before)
+  end
+  run(L, tt, data, id, name)
 end
 
 for _, ev in ipairs({ "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "CHARACTER_POINTS_CHANGED" }) do

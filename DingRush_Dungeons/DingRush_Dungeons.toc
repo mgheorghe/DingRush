@@ -1,0 +1,48 @@
+## Interface: 16001
+## Title: DingRush Dungeons
+## Notes: The map inside a dungeon: the map window, your place, the route on the minimap, the big minimap. Loaded when you enter a dungeon or open the map.
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-itIT: Missioni
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-ruRU: Задания
+## Category-zhCN: 任务
+## Category-zhTW: 任務
+## Author: MirceaDan
+## Dependencies: DingRush
+## Group: DingRush
+## LoadOnDemand: 1
+## X-DingRush-Licence: as DingRush (LICENSE, LICENSE-DATA)
+
+MapData.lua
+MapArtData.lua
+GroundData.lua
+AreaData.lua
+Map.lua
+SpawnData.lua
+Pos.lua
+PosDoor.lua
+PosFight.lua
+PosFixes.lua
+PosRoom.lua
+PosProbe.lua
+MapArt.lua
+Plan.lua
+PlanDraw.lua
+PlanGround.lua
+WalkData.lua
+MapRoute.lua
+PlanView.lua
+MapUi.lua
+MapRun.lua
+MapGuide.lua
+MiniRoute.lua
+MiniFix.lua
+MiniWords.lua
+MiniZoom.lua
+MiniBig.lua
+Loaded.lua

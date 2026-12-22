@@ -86,6 +86,10 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = {
+          { on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "tank" },
+          { on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" },
+        },
         spell = 1302380,
         text = "Falling below 25% health grants Return to Sender, reflecting the next spell cast on you within 6 sec. Can only occur once every 3 min.",
       },
@@ -124,7 +128,13 @@ DR.GearSetData = {
         spell = 1292546,
         text = "Reduces the duration of all movement impairing effects on you by 10%.",
       },
-      { count = 4, part = true, spell = 18676, text = "+5 All Resistances." },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { all_res = 5 } } },
+        spell = 18676,
+        stats = { all_res = 5 },
+        text = "+5 All Resistances.",
+      },
       {
         count = 5,
         rows = { { on = "equip", st = { hit = 2 } }, { on = "equip", st = { spell_hit = 2 } } },
@@ -151,7 +161,13 @@ DR.GearSetData = {
         spell = 1299737,
         text = "Harmful spell casts have a chance to steal 28 life from the target enemy.",
       },
-      { count = 4, part = true, spell = 18676, text = "+5 All Resistances." },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { all_res = 5 } } },
+        spell = 18676,
+        stats = { all_res = 5 },
+        text = "+5 All Resistances.",
+      },
       {
         count = 5,
         rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
@@ -179,7 +195,13 @@ DR.GearSetData = {
         spell = 1299740,
         text = "Grants your melee attacks a chance to wound the target, causing them to Bleed for 70 damage over 10 sec.",
       },
-      { count = 4, part = true, spell = 18676, text = "+5 All Resistances." },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { all_res = 5 } } },
+        spell = 18676,
+        stats = { all_res = 5 },
+        text = "+5 All Resistances.",
+      },
       {
         count = 5,
         rows = { { on = "equip", st = { crit = 1.5, spell_crit = 1.5 } } },
@@ -208,9 +230,19 @@ DR.GearSetData = {
         spell = 1299743,
         text = "Grants a chance when struck in combat to increase damage and healing done by magical spells and effects by up to 70 for 10 sec.",
       },
-      { count = 4, part = true, spell = 18676, text = "+5 All Resistances." },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { all_res = 5 } } },
+        spell = 18676,
+        stats = { all_res = 5 },
+        text = "+5 All Resistances.",
+      },
       {
         count = 5,
+        rows = {
+          { on = "equip", st = { threat_pct = 3 }, who = "tank" },
+          { on = "equip", st = { done_pct = 1.6 }, who = "group leveling" },
+        },
         spell = 1213289,
         text = "Reduces the chance for your attacks to be dodged or parried by 2%.",
       },
@@ -240,7 +272,23 @@ DR.GearSetData = {
         spell = 18979,
         text = "10% chance of dealing 15 to 25 Nature damage on a successful melee attack.",
       },
-      { count = 3, part = true, spell = 23863, text = "3% chance on melee attack of restoring 18 energy." },
+      {
+        count = 3,
+        rows = {
+          {
+            c = 3,
+            cls = "ROGUE DRUID",
+            dmg = 144,
+            g = 1,
+            n = "Stormshroud Armor",
+            on = "hit",
+            s = "physical",
+            who = "group leveling",
+          },
+        },
+        spell = 23863,
+        text = "3% chance on melee attack of restoring 18 energy.",
+      },
       {
         count = 4,
         rows = { { on = "equip", st = { ap = 14 } } },
@@ -302,7 +350,12 @@ DR.GearSetData = {
         spell = 1292028,
         text = "Grants your melee attacks a 5% chance when striking from behind to hit a vital point, causing the target to Bleed for 75 Physical damage over 5 sec.",
       },
-      { count = 5, part = true, spell = 7534, text = "Increased Daggers +1." },
+      {
+        count = 5,
+        rows = { { on = "equip", st = { skill_dagger = 1 } } },
+        spell = 7534,
+        text = "Increased Daggers +1.",
+      },
     },
     id = 161,
     items = {10399,10400,10401,10402,10403},
@@ -361,6 +414,26 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = {
+          {
+            c = 46,
+            dmg = 26,
+            g = 1,
+            n = "Chain of the Scarlet Crusade",
+            on = "hit",
+            s = "holy",
+            who = "tank",
+          },
+          {
+            c = 12,
+            dmg = 26,
+            g = 1,
+            n = "Chain of the Scarlet Crusade",
+            on = "hit",
+            s = "holy",
+            who = "group leveling",
+          },
+        },
         spell = 1293674,
         text = "Taking damage has a 15% chance to grant Enraging Light for 10 sec, causing your melee attacks to deal 20 Holy damage. Deals 3 times as much damage to Undead.",
       },
@@ -384,7 +457,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { sp = 18 } }, { on = "equip", st = { healing = 18 } } },
@@ -394,7 +473,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { c = 2, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.3 } },
         spell = 27867,
         text = "When struck in combat has a 2% chance of freezing the attacker in place for 3 sec. Can only occur once every 60 sec.",
       },
@@ -418,7 +497,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { sp = 18 } }, { on = "equip", st = { healing = 18 } } },
@@ -452,7 +537,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { sp = 18 } }, { on = "equip", st = { healing = 18 } } },
@@ -462,7 +553,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { c = 2, dur = 2, icd = 60, on = "struck", stun = 1 } },
         spell = 27780,
         text = "When struck in combat has a 2% chance of causing the attacker to flee in terror for 2 sec. Can only occur once every 60 sec.",
       },
@@ -486,7 +577,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { ap = 30 } } },
@@ -496,10 +593,27 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
         spell = 1302698,
         text = "When struck in combat, has a 5% chance to remove a Snare effect from yourself. Can only occur once every 60 sec.",
       },
-      { count = 5, part = true, spell = 27787, text = "Chance on melee attack to restore 20 Energy." },
+      {
+        count = 5,
+        rows = {
+          {
+            cls = "ROGUE",
+            dmg = 160,
+            g = 1,
+            n = "Shadowcraft Armor",
+            on = "hit",
+            p = 1,
+            s = "physical",
+            who = "group leveling",
+          },
+        },
+        spell = 27787,
+        text = "Chance on melee attack to restore 20 Energy.",
+      },
       {
         count = 6,
         rows = { { on = "equip", st = { shield_ps = 3 } } },
@@ -513,7 +627,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { ap = 30 } } },
@@ -536,6 +656,29 @@ DR.GearSetData = {
       },
       {
         count = 5,
+        rows = {
+          { c = 3, cls = "DRUID", mana = 200, on = "heal", who = "heal" },
+          { c = 3, cls = "DRUID", mana = 200, on = "cast", who = "group leveling" },
+          {
+            cls = "DRUID",
+            dmg = 160,
+            g = 1,
+            n = "Wildheart Raiment",
+            on = "hit",
+            p = 1.08,
+            s = "physical",
+            who = "group leveling",
+          },
+          {
+            cls = "DRUID",
+            dmg = 120,
+            n = "Wildheart Raiment",
+            on = "struck",
+            p = 1.08,
+            s = "physical",
+            who = "tank",
+          },
+        },
         spell = 450608,
         text = "Chance on spellcast to restore 200 Mana, on melee attack to regenerate 20 Energy over 5 sec, and when struck by a melee attack to generate 10 Rage.",
       },
@@ -553,7 +696,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { ap = 30 } } },
@@ -563,6 +712,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = { { cls = "HUNTER", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "group leveling" } },
         spell = 1302712,
         text = "When struck in combat, has a 8% chance to remove a Root effect from yourself. Can only occur once every 60 sec.",
       },
@@ -586,7 +736,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { sp = 18 } }, { on = "equip", st = { healing = 18 } } },
@@ -596,6 +752,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = { { c = 5, dur = 4, icd = 60, on = "struck", stun = 1, w = 0.4 } },
         spell = 1302718,
         text = "When struck in melee combat, has a 5% chance of Disarming the attacker for 4 sec. Can only occur once every 60 sec.",
       },
@@ -622,7 +779,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { sp = 18 } }, { on = "equip", st = { healing = 18 } } },
@@ -632,6 +795,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = { { c = 7, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.25 } },
         spell = 1302716,
         text = "When struck by a harmful spell, has a 7% chance of Silencing the caster for 3 sec. Can only occur once every 60 sec.",
       },
@@ -658,7 +822,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { str = 15 } } },
@@ -668,6 +838,16 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = {
+          {
+            cd = 60,
+            cls = "WARRIOR",
+            dur = 2,
+            on = "use",
+            st = { done_pct = 50, heal_pct = 50 },
+            who = "tank",
+          },
+        },
         spell = 1302721,
         text = "When struck in combat, has a 10% chance to remove a Disarm effect from yourself. Can only occur once every 60 sec.",
       },
@@ -699,7 +879,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", st = { spell_done_pct = 0.25 }, who = "group leveling" } },
         spell = 26175,
         text = "Decreases the magical resistances of your spell targets by 10.",
       },
@@ -718,7 +898,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", st = { heal_pct = 1.5 }, who = "heal" } },
         spell = 21973,
         text = "-0.1 sec to the casting time of your Flash Heal spell.",
       },
@@ -730,7 +910,7 @@ DR.GearSetData = {
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", st = { heal_pct = 1.2 }, who = "heal" } },
         spell = 23550,
         text = "Increases your chance of a critical hit with Prayer of Healing by 25%.",
       },
@@ -743,17 +923,22 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", pve = 1, st = { goal_pct = 0.2 }, who = "group leveling" } },
         spell = 23554,
         text = "Health or Mana gained from Drain Life and Drain Mana increased by 15%.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
         spell = 21741,
         text = "Your pet gains 15 stamina and 100 spell resistance against all schools of magic.",
       },
-      { count = 8, part = true, spell = 23553, text = "Mana cost of Shadow spells reduced by 15%." },
+      {
+        count = 8,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 2 }, who = "group leveling" } },
+        spell = 23553,
+        text = "Mana cost of Shadow spells reduced by 15%.",
+      },
     },
     id = 203,
     items = {16803,16804,16805,16806,16807,16808,16809,16810},
@@ -763,12 +948,32 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "group leveling" } },
         spell = 21874,
         text = "Reduces the cooldown of your Vanish ability by 30 sec.",
       },
-      { count = 5, part = true, spell = 21975, text = "Increases your maximum Energy by 10." },
-      { count = 8, part = true, spell = 23582, text = "Heals the rogue for 500 when Vanish is performed." },
+      {
+        count = 5,
+        rows = {
+          {
+            cd = 120,
+            cls = "ROGUE",
+            dmg = 80,
+            n = "Nightslayer Armor",
+            on = "use",
+            s = "physical",
+            who = "group leveling",
+          },
+        },
+        spell = 21975,
+        text = "Increases your maximum Energy by 10.",
+      },
+      {
+        count = 8,
+        rows = { { cd = 300, cls = "ROGUE", on = "use", shield = 500, w = 0.3 } },
+        spell = 23582,
+        text = "Heals the rogue for 500 when Vanish is performed.",
+      },
     },
     id = 204,
     items = {16820,16821,16822,16823,16824,16825,16826,16827},
@@ -778,7 +983,18 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = {
+          {
+            cls = "DRUID",
+            dmg = 4,
+            g = 1,
+            n = "Cenarion Raiment",
+            on = "hit",
+            p = 60,
+            s = "nature",
+            who = "tank",
+          },
+        },
         spell = 23557,
         text = "Damage dealt by Thorns increased by 4 and duration increased by 50%.",
       },
@@ -790,7 +1006,7 @@ DR.GearSetData = {
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "DRUID", on = "equip", st = { heal_pct = 2 }, who = "heal" } },
         spell = 23556,
         text = "Reduces the cooldown of your Tranquility and Hurricane spells by 50%.",
       },
@@ -803,19 +1019,20 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" } },
         spell = 23560,
         text = "Increases the range of your Mend Pet spell by 50% and the effect by 10%. Also reduces the cost by 30%.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
         spell = 21926,
         text = "Increases your pet's stamina by 30 and all spell resistances by 40.",
       },
       {
+        ab = { { a = "Multi-Shot", f = "damage", m = "mult", v = 0.15 } },
+        abc = "HUNTER",
         count = 8,
-        part = true,
         spell = 23566,
         text = "Increases the damage of Multi-shot and Volley by 15%.",
       },
@@ -828,19 +1045,19 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "heal group leveling" } },
         spell = 21895,
         text = "The radius of your totems that affect friendly targets is increased to 30 yd.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", st = { mp5 = 20 }, who = "heal" } },
         spell = 23572,
         text = "After casting your Healing Wave or Lesser Healing Wave spell, gives you a 25% chance to gain Mana equal to 35% of the base cost of the spell.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", st = { heal_pct = 5 }, who = "heal" } },
         spell = 23573,
         text = "Your Healing Wave will now jump to additional nearby targets. Each jump reduces the effectiveness of the heal by 80%, and the spell will jump to up to two additional targets.",
       },
@@ -853,7 +1070,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PALADIN", on = "equip", st = { shield_ps = 0.6 }, who = "tank group leveling" } },
         spell = 23564,
         text = "Increases the chance of triggering a Judgement of Light heal by 10%.",
       },
@@ -890,13 +1107,23 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        part = true,
+        rows = {
+          {
+            c = 20,
+            cls = "WARRIOR",
+            dmg = 12,
+            n = "Battlegear of Might",
+            on = "struck",
+            s = "physical",
+            who = "tank",
+          },
+        },
         spell = 21838,
         text = "Gives you a 20% chance to generate an additional Rage point whenever damage is dealt to you.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", st = { threat_pct = 3.5 }, who = "tank" } },
         spell = 23561,
         text = "Increases the threat generated by Sunder Armor by 15%.",
       },
@@ -909,19 +1136,19 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.2 }, who = "group leveling" } },
         spell = 21879,
         text = "Reduces the threat generated by your Scorch, Arcane Missiles, Fireball, and Frostbolt spells.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
         spell = 23549,
         text = "Increases the radius of Arcane Explosion, Flamestrike, and Blizzard by 25%.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", st = { done_pct = 4 }, who = "group leveling" } },
         spell = 22007,
         text = "10% chance after casting Arcane Missiles, Fireball, or Frostbolt that your next spell with a casting time under 10 seconds cast instantly.",
       },
@@ -934,19 +1161,19 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PRIEST DRUID", on = "equip", st = { mp5 = 20 } } },
         spell = 21894,
         text = "Allows 15% of your Mana regeneration to continue while casting.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "heal group leveling" } },
         spell = 21853,
         text = "When struck in melee there is a 50% chance you will Fade for 4 sec.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", st = { heal_pct = 5 }, who = "heal" } },
         spell = 22010,
         text = "Your Greater Heals now have a heal over time component equivalent to a rank 5 Renew.",
       },
@@ -966,13 +1193,13 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "group leveling" } },
         spell = 21922,
         text = "Your pet gains 20 stamina and 130 spell resistance against all schools of magic.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
         spell = 23555,
         text = "Reduces the threat generated by your Destruction spells by 20%.",
       },
@@ -985,11 +1212,27 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = {
+          {
+            c = 5,
+            cls = "ROGUE",
+            dmg = 130,
+            g = 1,
+            n = "Bloodfang Armor",
+            on = "hit",
+            s = "nature",
+            who = "group leveling",
+          },
+        },
         spell = 21881,
         text = "Increases the chance to apply poisons to your target by 5%.",
       },
-      { count = 5, part = true, spell = 23558, text = "Improves the threat reduction of Feint by 25%." },
+      {
+        count = 5,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "group leveling" } },
+        spell = 23558,
+        text = "Improves the threat reduction of Feint by 25%.",
+      },
       {
         count = 8,
         rows = {
@@ -1008,19 +1251,19 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PRIEST DRUID", on = "equip", st = { mp5 = 20 } } },
         spell = 21894,
         text = "Allows 15% of your Mana regeneration to continue while casting.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "DRUID", on = "equip", st = { heal_pct = 1.5 }, who = "heal" } },
         spell = 21872,
         text = "Reduces the casting time of your Regrowth spell by 0.2 sec.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "DRUID", on = "equip", st = { heal_pct = 3.5 }, who = "heal" } },
         spell = 21871,
         text = "Increases the duration of your Rejuvenation spell by 3 sec.",
       },
@@ -1033,19 +1276,19 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", st = { rap = 24 } } },
         spell = 23559,
         text = "Increases the Ranged Attack Power bonus of your Aspect of the Hawk by 20%.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "group leveling" } },
         spell = 21928,
         text = "Increases your pet's stamina by 40 and all spell resistances by 60.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", st = { rap = 135 } } },
         spell = 23578,
         text = "You have a chance whenever you deal ranged damage to apply an Expose Weakness effect to the target. Expose Weakness increases the Ranged Attack Power of all attackers against that target by 450 for 7 sec.",
       },
@@ -1058,7 +1301,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", st = { heal_pct = 4 }, who = "heal" } },
         spell = 21899,
         text = "Increases the amount healed by Chain Heal to targets beyond the first by 30%.",
       },
@@ -1070,7 +1313,7 @@ DR.GearSetData = {
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "heal" } },
         spell = 23551,
         text = "When you cast a Healing Wave or Lesser Healing Wave, there is a 25% chance the target also receives a free Lightning Shield that causes 50 Nature damage to attacker on hit.",
       },
@@ -1081,7 +1324,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 3, part = true, spell = 23565, text = "Increases the radius of a Paladin's auras by 10." },
+      {
+        count = 3,
+        none = "does nothing for any paladin role: it changes Concentration Aura, Devotion Aura, Fire Resistance Aura and 3 more, not used in the model's rotation",
+        part = true,
+        spell = 23565,
+        text = "Increases the radius of a Paladin's auras by 10.",
+      },
       {
         count = 5,
         rows = { { on = "equip", st = { sp = 47 } }, { on = "equip", st = { healing = 47 } } },
@@ -1091,7 +1340,18 @@ DR.GearSetData = {
       },
       {
         count = 8,
-        part = true,
+        rows = {
+          {
+            cls = "PALADIN",
+            dmg = 63,
+            g = 1,
+            n = "Judgement Armor",
+            on = "hit",
+            p = 6,
+            s = "holy",
+            who = "tank group leveling",
+          },
+        },
         spell = 23591,
         text = "Inflicts 60 to 66 additional Holy damage on the target of a Paladin's Judgement.",
       },
@@ -1104,17 +1364,24 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", st = { ap = 30 } } },
         spell = 23563,
         text = "Increases the attack power granted by Battle Shout by 30.",
       },
       {
         count = 5,
-        part = true,
+        rows = {
+          { cls = "WARRIOR", dmg = 60, g = 1, n = "Battlegear of Wrath", on = "hit", p = 4, s = "physical" },
+        },
         spell = 21890,
         text = "20% chance after using an offensive ability requiring rage that your next offensive ability requires 5 less rage to use.",
       },
-      { count = 8, part = true, spell = 23548, text = "4% chance to parry the next attack after a block." },
+      {
+        count = 8,
+        rows = { { cls = "WARRIOR", on = "equip", st = { parry = 1.2 }, who = "tank" } },
+        spell = 23548,
+        text = "4% chance to parry the next attack after a block.",
+      },
     },
     id = 218,
     items = {16959,16960,16961,16962,16963,16964,16965,16966},
@@ -1135,7 +1402,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18681, text = "+10 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 10 } } },
+        spell = 18681,
+        stats = { all_res = 10 },
+        text = "+10 All Resistances.",
+      },
       {
         count = 2,
         rows = { { on = "equip", st = { sp = 53 }, w = 0.04, wp = 0 } },
@@ -1163,7 +1436,10 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = {
+          { on = "equip", pve = 1, st = { goal_pct = 0.5 }, who = "tank" },
+          { on = "equip", pve = 1, st = { goal_pct = 3 }, who = "group leveling" },
+        },
         spell = 22648,
         text = "1% chance on a melee hit to call forth the spirit of Eskhandar to protect you in battle for 2 min.",
       },
@@ -1171,6 +1447,88 @@ DR.GearSetData = {
     id = 261,
     items = {18202,18203,18204,18205},
     name = "Spirit of Eskhandar",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 22738,
+        text = "Reduces the cooldown of your Intercept ability by 5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 281,
+    items = {272477,272478,272479,272480,272481,272637},
+    name = "Champion's Battlegear",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 22738,
+        text = "Reduces the cooldown of your Intercept ability by 5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 282,
+    items = {272716,272717,272738,272739,272740,272741},
+    name = "Lieutenant Commander's Battlegear",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 4,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 301,
+    items = {272485,272488,272489,272609,272625,272647},
+    name = "Champion's Earthshaker",
   },
   {
     bonuses = {
@@ -1189,6 +1547,11 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        rows = {
+          { on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "tank" },
+          { on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "group leveling" },
+        },
         spell = 1302372,
         text = "Imperial discipline prevents your movement speed from being reduced below 80%.",
       },
@@ -1221,6 +1584,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        none = "does nothing for any mage role: it changes Blink, not used in the model's rotation",
         part = true,
         spell = 23025,
         text = "Reduces the cooldown of your Blink spell by 1.5 sec.",
@@ -1248,7 +1612,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
         spell = 23044,
         text = "Increases the duration of your Psychic Scream spell by 1 sec.",
       },
@@ -1268,12 +1632,122 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        none = "does nothing for any mage role: it changes Blink, not used in the model's rotation",
+        part = true,
+        spell = 23025,
+        text = "Reduces the cooldown of your Blink spell by 1.5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 343,
+    items = {272701,272703,272722,272723,272724,272725},
+    name = "Lieutenant Commander's Regalia",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 344,
+    items = {272810,272812,272814,272815,272816,272817},
+    name = "Lieutenant Commander's Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 1 }, who = "group leveling" } },
+        spell = 23047,
+        text = "Reduces the casting time of your Immolate spell by 0.2 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 345,
+    items = {272548,272549,272552,272553,272630,272643},
+    name = "Champion's Threads",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 1 }, who = "group leveling" } },
+        spell = 23047,
+        text = "Reduces the casting time of your Immolate spell by 0.2 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 346,
+    items = {272657,272671,272794,272796,272800,272801},
+    name = "Lieutenant Commander's Threads",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
         rows = { { on = "equip", st = { parry = 1 } } },
         spell = 13665,
         text = "Increases your chance to parry an attack by 1%.",
       },
       {
         count = 4,
+        none = "does nothing for any rogue role: it changes Gouge, not used in the model's rotation",
         part = true,
         spell = 23048,
         text = "Reduces the cooldown of your Gouge ability by 1 sec.",
@@ -1289,6 +1763,618 @@ DR.GearSetData = {
     id = 347,
     items = {16498,16499,16505,16506,16507,16508},
     name = "Champion's Vestments",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        count = 4,
+        none = "does nothing for any rogue role: it changes Gouge, not used in the model's rotation",
+        part = true,
+        spell = 23048,
+        text = "Reduces the cooldown of your Gouge ability by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 348,
+    items = {272704,272708,272726,272727,272728,272729},
+    name = "Lieutenant Commander's Vestments",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { agi = 20 } } },
+        spell = 14384,
+        stats = { agi = 20 },
+        text = "+20 Agility.",
+      },
+      {
+        count = 4,
+        none = "does nothing for any hunter role: it changes Concussive Shot, not used in the model's rotation",
+        part = true,
+        spell = 23158,
+        text = "Reduces the cooldown of your Concussive Shot by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 361,
+    items = {272490,272491,272492,272495,272496,272640},
+    name = "Champion's Pursuit",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { agi = 20 } } },
+        spell = 14384,
+        stats = { agi = 20 },
+        text = "+20 Agility.",
+      },
+      {
+        count = 4,
+        none = "does nothing for any hunter role: it changes Concussive Shot, not used in the model's rotation",
+        part = true,
+        spell = 23158,
+        text = "Reduces the cooldown of your Concussive Shot by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 362,
+    items = {272713,272715,272734,272735,272736,272737},
+    name = "Lieutenant Commander's Pursuit",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 381,
+    items = {272705,272709,272730,272731,272732,272733},
+    name = "Lieutenant Commander's Sanctuary",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 382,
+    items = {272462,272469,272470,272471,272472,272614},
+    name = "Champion's Sanctuary",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 22738,
+        text = "Reduces the cooldown of your Intercept ability by 5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 383,
+    items = {16541,16542,16543,16544,16545,16548,272506,272507,272508,272509,272510,272513},
+    name = "Warlord's Battlegear",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 22738,
+        text = "Reduces the cooldown of your Intercept ability by 5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 384,
+    items = {16477,16478,16479,16480,16483,16484,272786,272787,272788,272789,272792,272793},
+    name = "Field Marshal's Battlegear",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 3,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 386,
+    items = {16573,16574,16577,16578,16579,16580,272538,272539,272542,272543,272544,272545},
+    name = "Warlord's Earthshaker",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        none = "does nothing for any mage role: it changes Blink, not used in the model's rotation",
+        part = true,
+        spell = 23025,
+        text = "Reduces the cooldown of your Blink spell by 1.5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 387,
+    items = {16533,16534,16535,16536,16539,16540,272498,272499,272500,272501,272504,272505},
+    name = "Warlord's Regalia",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        none = "does nothing for any mage role: it changes Blink, not used in the model's rotation",
+        part = true,
+        spell = 23025,
+        text = "Reduces the cooldown of your Blink spell by 1.5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 388,
+    items = {16437,16440,16441,16442,16443,16444,272746,272749,272750,272751,272752,272753},
+    name = "Field Marshal's Regalia",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 389,
+    items = {17602,17603,17604,17605,17607,17608,272818,272819,272820,272821,272823,272824},
+    name = "Field Marshal's Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 390,
+    items = {17618,17620,17622,17623,17624,17625,272570,272572,272574,272575,272576,272577},
+    name = "Warlord's Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 1 }, who = "group leveling" } },
+        spell = 23047,
+        text = "Reduces the casting time of your Immolate spell by 0.2 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 391,
+    items = {17586,17588,17590,17591,17592,17593,272554,272556,272558,272559,272560,272561},
+    name = "Warlord's Threads",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 1 }, who = "group leveling" } },
+        spell = 23047,
+        text = "Reduces the casting time of your Immolate spell by 0.2 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 392,
+    items = {17578,17579,17580,17581,17583,17584,272802,272803,272804,272805,272807,272808},
+    name = "Field Marshal's Threads",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        none = "does nothing for any rogue role: it changes Gouge, not used in the model's rotation",
+        part = true,
+        spell = 23048,
+        text = "Reduces the cooldown of your Gouge ability by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 393,
+    items = {16558,16560,16561,16562,16563,16564,272523,272525,272526,272527,272528,272529},
+    name = "Warlord's Vestments",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        none = "does nothing for any rogue role: it changes Gouge, not used in the model's rotation",
+        part = true,
+        spell = 23048,
+        text = "Reduces the cooldown of your Gouge ability by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 394,
+    items = {16446,16453,16454,16455,16456,16457,272755,272762,272763,272764,272765,272766},
+    name = "Field Marshal's Vestments",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        none = "does nothing for any hunter role: it changes Concussive Shot, not used in the model's rotation",
+        part = true,
+        spell = 23158,
+        text = "Reduces the cooldown of your Concussive Shot by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { agi = 20 } } },
+        spell = 14384,
+        stats = { agi = 20 },
+        text = "+20 Agility.",
+      },
+    },
+    id = 395,
+    items = {16462,16463,16465,16466,16467,16468,272771,272772,272774,272775,272776,272777},
+    name = "Field Marshal's Pursuit",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        none = "does nothing for any hunter role: it changes Concussive Shot, not used in the model's rotation",
+        part = true,
+        spell = 23158,
+        text = "Reduces the cooldown of your Concussive Shot by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { agi = 20 } } },
+        spell = 14384,
+        stats = { agi = 20 },
+        text = "+20 Agility.",
+      },
+    },
+    id = 396,
+    items = {16565,16566,16567,16568,16569,16571,272530,272531,272532,272533,272534,272536},
+    name = "Warlord's Pursuit",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 397,
+    items = {16448,16449,16450,16451,16452,16459,272757,272758,272759,272760,272761,272768},
+    name = "Field Marshal's Sanctuary",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 398,
+    items = {16549,16550,16551,16552,16554,16555,272514,272515,272516,272517,272519,272520},
+    name = "Warlord's Sanctuary",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        count = 4,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 401,
+    items = {272852,272853,272854,272855,273363,273365},
+    name = "Lieutenant Commander's Aegis",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 402,
+    items = {16471,16472,16473,16474,16475,16476,273329,273330,273331,273332,273333,273334},
+    name = "Field Marshal's Aegis",
   },
   {
     bonuses = {
@@ -1601,11 +2687,28 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        part = true,
+        rows = {
+          { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "tank group leveling" },
+        },
         spell = 24456,
         text = "Decreases the cooldown of Intimidating Shout by 15 sec.",
       },
-      { count = 5, part = true, spell = 24431, text = "Decrease the rage cost of Whirlwind by 3." },
+      {
+        count = 5,
+        rows = {
+          {
+            cd = 10,
+            cls = "WARRIOR",
+            dmg = 36,
+            n = "Vindicator's Battlegear",
+            on = "use",
+            s = "physical",
+            who = "group leveling",
+          },
+        },
+        spell = 24431,
+        text = "Decrease the rage cost of Whirlwind by 3.",
+      },
     },
     id = 474,
     items = {19577,19822,19823,19824,19951},
@@ -1621,12 +2724,19 @@ DR.GearSetData = {
         text = "Restores 4 mana per 5 sec.",
       },
       {
+        ab = { { a = "Holy Light", f = "cooldown", m = "add", v = -0.1 } },
+        abc = "PALADIN",
         count = 3,
-        part = true,
         spell = 24457,
         text = "Reduces the casting time of your Holy Light spell by 0.1 sec.",
       },
-      { count = 5, part = true, spell = 24460, text = "Increases the duration of all Blessings by 10%." },
+      {
+        count = 5,
+        none = "does nothing for any paladin role: it changes Blessing of Freedom, Blessing of Protection, Blessing of Sacrifice and 3 more, not used in the model's rotation",
+        part = true,
+        spell = 24460,
+        text = "Increases the duration of all Blessings by 10%.",
+      },
     },
     id = 475,
     items = {19588,19825,19826,19827,19952},
@@ -1643,13 +2753,16 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" } },
         spell = 24461,
         text = "Improves the duration of your Frost Shock spell by 1 sec.",
       },
       {
         count = 5,
-        part = true,
+        rows = {
+          { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "tank" },
+          { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
         spell = 24462,
         text = "Increase the range of your Lightning Bolt spell by 5 yds.",
       },
@@ -1669,11 +2782,17 @@ DR.GearSetData = {
       },
       {
         count = 3,
+        none = "does nothing for any hunter role: it changes Concussive Shot, not used in the model's rotation",
         part = true,
         spell = 24465,
         text = "Decreases the cooldown of Concussive Shot by 1 sec.",
       },
-      { count = 5, part = true, spell = 24467, text = "Increases the duration of Serpent Sting by 3 sec." },
+      {
+        count = 5,
+        rows = { { cls = "HUNTER", on = "equip", st = { done_pct = 0.8 }, who = "group leveling" } },
+        spell = 24467,
+        text = "Increases the duration of Serpent Sting by 3 sec.",
+      },
     },
     id = 477,
     items = {19621,19831,19832,19833,19953},
@@ -1688,10 +2807,16 @@ DR.GearSetData = {
         stats = { ap = 20, rap = 20 },
         text = "+20 Attack Power.",
       },
-      { count = 3, part = true, spell = 24469, text = "Decreases the cooldown of Blind by 20 sec." },
       {
+        count = 3,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 24469,
+        text = "Decreases the cooldown of Blind by 20 sec.",
+      },
+      {
+        ab = { { a = "Eviscerate", f = "energy_add", m = "add", v = -5 } },
+        abc = "ROGUE",
         count = 5,
-        part = true,
         spell = 24471,
         text = "Decrease the energy cost of Eviscerate and Rupture by 5.",
       },
@@ -1709,10 +2834,16 @@ DR.GearSetData = {
         stats = { mp5 = 4 },
         text = "Restores 4 mana per 5 sec.",
       },
-      { count = 3, part = true, spell = 24479, text = "Increases the duration of Faerie Fire by 5 sec." },
       {
+        count = 3,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 24479,
+        text = "Increases the duration of Faerie Fire by 5 sec.",
+      },
+      {
+        ab = { { a = "Starfire", f = "crit_chance", m = "add", v = 3 } },
+        abc = "DRUID",
         count = 5,
-        part = true,
         spell = 24480,
         text = "Increases the critical hit chance of your Starfire spell 3%.",
       },
@@ -1732,12 +2863,13 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
         spell = 24482,
         text = "Increase the range of your Smite and Holy Fire spells by 5 yds.",
       },
       {
         count = 5,
+        none = "does nothing for any priest role: it changes Mind Control, not used in the model's rotation",
         part = true,
         spell = 24483,
         text = "Reduces the casting time of your Mind Control spell by 0.5 sec.",
@@ -1756,8 +2888,18 @@ DR.GearSetData = {
         stats = { heal = 12, sp = 12 },
         text = "Increases damage and healing done by magical spells and effects by up to 12.",
       },
-      { count = 3, part = true, spell = 24486, text = "Increases the damage of Corruption by 2%." },
-      { count = 5, part = true, spell = 24487, text = "Decreases the cooldown of Death Coil by 15%." },
+      {
+        count = 3,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 0.25 }, who = "group leveling" } },
+        spell = 24486,
+        text = "Increases the damage of Corruption by 2%.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "WARLOCK", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 24487,
+        text = "Decreases the cooldown of Death Coil by 15%.",
+      },
     },
     id = 481,
     items = {19605,19848,19849,19957,20033},
@@ -1774,13 +2916,14 @@ DR.GearSetData = {
       },
       {
         count = 3,
+        none = "does nothing for any mage role: it changes Arcane Brilliance, Arcane Intellect, not used in the model's rotation",
         part = true,
         spell = 24489,
         text = "Decreases the mana cost of Arcane Intellect and Arcane Brilliance by 5%.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" } },
         spell = 24491,
         text = "Reduces the casting time of your Flamestrike spell by 0.5 sec.",
       },
@@ -1940,7 +3083,7 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PRIEST DRUID", on = "equip", st = { mp5 = 20 } } },
         spell = 21894,
         text = "Allows 15% of your Mana regeneration to continue while casting.",
       },
@@ -1951,7 +3094,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18675, text = "+4 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 4 } } },
+        spell = 18675,
+        stats = { all_res = 4 },
+        text = "+4 All Resistances.",
+      },
       {
         count = 3,
         rows = { { on = "equip", st = { sp = 28 } }, { on = "equip", st = { healing = 28 } } },
@@ -1968,6 +3117,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
+        none = "a disguise for the Twilight summoning stones in Silithus: nothing in a fight",
         part = true,
         spell = 24746,
         text = "Bestows the wearer with the evil aura of a Twilight's Hammer cultist.",
@@ -1986,7 +3136,15 @@ DR.GearSetData = {
         spell = 18196,
         text = "Increased Defense +15.",
       },
-      { count = 5, part = true, spell = 26106, text = "Reduces the cooldown of Rebirth by 10 minutes." },
+      {
+        count = 5,
+        rows = {
+          { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "tank" },
+          { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "heal" },
+        },
+        spell = 26106,
+        text = "Reduces the cooldown of Rebirth by 10 minutes.",
+      },
     },
     id = 493,
     items = {21353,21354,21355,21356,21357},
@@ -1996,7 +3154,17 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = {
+          {
+            cd = 15,
+            cls = "DRUID",
+            dmg = 24,
+            n = "Symbols of Unending Life",
+            on = "use",
+            s = "physical",
+            who = "group leveling",
+          },
+        },
         spell = 26107,
         text = "Your finishing moves now refund 30 energy on a Miss, Dodge, Block, or Parry.",
       },
@@ -2006,7 +3174,14 @@ DR.GearSetData = {
     name = "Symbols of Unending Life",
   },
   {
-    bonuses = { { count = 3, part = true, spell = 26111, text = "-2 rage cost to Intercept." } },
+    bonuses = {
+      {
+        count = 3,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "group leveling" } },
+        spell = 26111,
+        text = "-2 rage cost to Intercept.",
+      },
+    },
     id = 495,
     items = {21392,21393,21394},
     name = "Battlegear of Unyielding Strength",
@@ -2015,13 +3190,13 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cd = 30, cls = "WARRIOR", dmg = 42, n = "Conqueror's Battlegear", on = "use", s = "physical" } },
         spell = 26109,
         text = "Decreases the rage cost of all Warrior shouts by 35%.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", st = { self_taken_pct = -2.5 }, who = "tank" } },
         spell = 26110,
         text = "Increase the Slow effect and damage of Thunder Clap by 50%.",
       },
@@ -2034,26 +3209,60 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
         spell = 26112,
         text = "Reduces the cooldown of your Evasion ability by -1 min.",
       },
-      { count = 5, part = true, spell = 26113, text = "15% increased damage to your Eviscerate ability." },
+      {
+        ab = { { a = "Eviscerate", f = "damage", m = "mult", v = 0.15 } },
+        abc = "ROGUE",
+        count = 5,
+        spell = 26113,
+        text = "15% increased damage to your Eviscerate ability.",
+      },
     },
     id = 497,
     items = {21359,21360,21361,21362,21364},
     name = "Deathdealer's Embrace",
   },
   {
-    bonuses = { { count = 3, part = true, spell = 26114, text = "-10 energy cost for your Slice and Dice ability." } },
+    bonuses = {
+      {
+        count = 3,
+        rows = {
+          {
+            cd = 25,
+            cls = "ROGUE",
+            dmg = 80,
+            n = "Emblems of Veiled Shadows",
+            on = "use",
+            s = "physical",
+            who = "group leveling",
+          },
+        },
+        spell = 26114,
+        text = "-10 energy cost for your Slice and Dice ability.",
+      },
+    },
     id = 498,
     items = {21404,21405,21406},
     name = "Emblems of Veiled Shadows",
   },
   {
     bonuses = {
-      { count = 3, part = true, spell = 26116, text = "5% increased damage on your Immolate spell." },
-      { count = 5, part = true, spell = 26117, text = "Reduces the mana cost of Shadow Bolt by 15%." },
+      {
+        count = 3,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 0.5 }, who = "group leveling" } },
+        spell = 26116,
+        text = "5% increased damage on your Immolate spell.",
+      },
+      {
+        ab = { { a = "Shadow Bolt", f = "cost", m = "mult", v = -0.15 } },
+        abc = "WARLOCK",
+        count = 5,
+        spell = 26117,
+        text = "Reduces the mana cost of Shadow Bolt by 15%.",
+      },
     },
     id = 499,
     items = {21334,21335,21336,21337,21338},
@@ -2063,7 +3272,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", st = { pet_pct = 5 }, who = "group leveling" } },
         spell = 26118,
         text = "5% increased damage from your summoned pets' melee attacks and damage spells.",
       },
@@ -2082,7 +3291,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", st = { heal_pct = 4 }, who = "heal" } },
         spell = 26122,
         text = "-0.4 seconds on the casting time of your Chain Heal spell.",
       },
@@ -2095,7 +3304,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", st = { done_pct = 0.3 }, who = "group leveling" } },
         spell = 26123,
         text = "Increases the chain target damage multiplier of your Chain Lightning spell by 5%.",
       },
@@ -2108,13 +3317,13 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "group leveling" } },
         spell = 26127,
         text = "Your Blizzard spell has a 30% chance to be uninterruptible.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", st = { spell_hit = 2 }, who = "group leveling" } },
         spell = 26128,
         text = "Grants +5% increased spell hit chance for 20 sec when one of your spells is resisted.",
       },
@@ -2127,7 +3336,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" } },
         spell = 26131,
         text = "15% increase to the total damage absorbed by Mana Shield.",
       },
@@ -2138,7 +3347,14 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 3, part = true, spell = 26130, text = "Increases the duration of your Judgements by 20%." },
+      {
+        count = 3,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "tank group leveling" },
+        },
+        spell = 26130,
+        text = "Increases the duration of your Judgements by 20%.",
+      },
       {
         count = 5,
         rows = { { on = "equip", st = { sp = 71 } }, { on = "equip", st = { healing = 71 } } },
@@ -2168,13 +3384,13 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", st = { heal_pct = 1 }, who = "heal" } },
         spell = 26169,
         text = "20% chance that your heals on others will also heal you 10% of the amount healed.",
       },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", st = { heal_pct = 1.8 }, who = "heal" } },
         spell = 26171,
         text = "Increases the duration of your Renew spell by 3 sec.",
       },
@@ -2187,7 +3403,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", st = { done_pct = 0.7 }, who = "group leveling" } },
         spell = 26172,
         text = "Increases the damage of your Shadow Word: Pain spell by 5%.",
       },
@@ -2198,10 +3414,15 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 3, part = true, spell = 26173, text = "Reduces the cost of your Arcane Shots by 10%." },
+      {
+        count = 3,
+        rows = { { cls = "HUNTER", on = "equip", st = { mp5 = 5 } } },
+        spell = 26173,
+        text = "Reduces the cost of your Arcane Shots by 10%.",
+      },
       {
         count = 5,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", st = { done_pct = 0.8 }, who = "group leveling" } },
         spell = 26174,
         text = "Reduces the cooldown of your Rapid Fire ability by 2 minutes.",
       },
@@ -2225,7 +3446,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
         rows = { { abs = 110, on = "hit", p = 3 } },
@@ -2247,8 +3474,30 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
-      { count = 4, part = true, spell = 27787, text = "Chance on melee attack to restore 20 Energy." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 4,
+        rows = {
+          {
+            cls = "ROGUE",
+            dmg = 160,
+            g = 1,
+            n = "Darkmantle Armor",
+            on = "hit",
+            p = 1,
+            s = "physical",
+            who = "group leveling",
+          },
+        },
+        spell = 27787,
+        text = "Chance on melee attack to restore 20 Energy.",
+      },
       {
         count = 6,
         rows = { { on = "equip", st = { ap = 40 } } },
@@ -2264,10 +3513,26 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
-        part = true,
+        rows = {
+          {
+            c = 2,
+            cls = "DRUID",
+            dmg = 120,
+            n = "Feralheart Raiment",
+            on = "struck",
+            s = "physical",
+            who = "tank",
+          },
+        },
         spell = 27781,
         text = "When struck in combat has a chance of returning 300 mana, 10 rage, or 40 energy to the wearer.",
       },
@@ -2293,7 +3558,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
         rows = { { abs = 488, c = 2, dur = 30, icd = 60, on = "struck" } },
@@ -2315,7 +3586,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
         rows = { { c = 4, g = 1, mana = 200, on = "hit" } },
@@ -2337,7 +3614,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
         rows = {
@@ -2362,10 +3645,16 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
-        part = true,
+        rows = { { c = 2, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.3 } },
         spell = 27867,
         text = "When struck in combat has a 2% chance of freezing the attacker in place for 3 sec. Can only occur once every 60 sec.",
       },
@@ -2384,10 +3673,16 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
-        part = true,
+        rows = { { c = 2, dur = 2, icd = 60, on = "struck", stun = 1 } },
         spell = 27780,
         text = "When struck in combat has a 2% chance of causing the attacker to flee in terror for 2 sec. Can only occur once every 60 sec.",
       },
@@ -2406,7 +3701,13 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 18679, text = "+8 All Resistances." },
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
       {
         count = 4,
         rows = {
@@ -2440,7 +3741,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "heal group leveling" } },
         spell = 27733,
         text = "Reduces the hit chance of Silence and Interrupt effects against you by 10%.",
       },
@@ -2453,6 +3754,10 @@ DR.GearSetData = {
       },
       {
         count = 6,
+        rows = {
+          { on = "equip", st = { self_taken_pct = -0.8 }, who = "tank" },
+          { on = "equip", st = { self_taken_pct = -0.3 }, who = "heal group leveling" },
+        },
         spell = 1302374,
         text = "The Ironweave hardens under duress, reducing damage taken while Stunned by 15%.",
       },
@@ -2465,23 +3770,26 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.5 }, who = "heal" } },
         spell = 28716,
         text = "Your Rejuvenation ticks have a chance to restore 60 mana, 8 energy, or 2 rage to your target.",
       },
       {
+        ab = { { a = "Healing Touch", f = "cost", m = "mult", v = -0.03 } },
+        abc = "DRUID",
         count = 4,
-        part = true,
         spell = 28743,
         text = "Reduces the mana cost of your Healing Touch, Regrowth, Rejuvenation, and Tranquility spells by 3%.",
       },
       {
         count = 6,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.6 }, who = "heal" } },
         spell = 28744,
         text = "Your initial cast and Regrowth ticks will increase the maximum health of your target by up to 50, stacking up to 7 times.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "DRUID", on = "equip", st = { mp5 = 15 }, who = "heal" } },
         spell = 28719,
         text = "On Healing Touch critical hits, you regain 30% of the mana cost of the spell.",
       },
@@ -2494,25 +3802,64 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        count = 4,
+        none = "does nothing for any rogue role: it changes Gouge, not used in the model's rotation",
         part = true,
+        spell = 23048,
+        text = "Reduces the cooldown of your Gouge ability by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 522,
+    items = {22856,22864,22879,22880,23257,23258,272467,272473,272474,272475,272476,272608},
+    name = "Champion's Vestments",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = {
+          {
+            cls = "WARRIOR",
+            dmg = 75,
+            g = 1,
+            n = "Dreadnaught's Battlegear",
+            on = "hit",
+            p = 9.6,
+            s = "physical",
+            who = "tank",
+          },
+        },
         spell = 28844,
         text = "Increases the damage done by your Revenge ability by 75.",
       },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" } },
         spell = 28843,
         text = "Improves your chance to hit with Taunt and Challenging Shout by 5%.",
       },
       {
         count = 6,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", st = { threat_pct = 3.5 }, who = "tank" } },
         spell = 28842,
         text = "Improves your chance to hit with Sunder Armor, Heroic Strike, Revenge, and Shield Slam by 5%.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.2 }, who = "tank" } },
         spell = 28845,
         text = "When your health drops below 20%, for the next 5 seconds healing spells cast on you help you to Cheat Death, increasing healing done by up to 160.",
       },
@@ -2531,18 +3878,40 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = {
+          {
+            cls = "ROGUE",
+            dmg = 40,
+            g = 1,
+            n = "Bonescythe Armor",
+            on = "hit",
+            p = 4.5,
+            s = "physical",
+            who = "group leveling",
+          },
+        },
         spell = 28812,
         text = "Your Backstab, Sinister Strike, and Hemorrhage critical hits cause you to regain 5 energy.",
       },
       {
         count = 6,
-        part = true,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.2 }, who = "group leveling" } },
         spell = 28811,
         text = "Reduces the threat from your Backstab, Sinister Strike, Hemorrhage, and Eviscerate abilities.",
       },
       {
         count = 8,
+        rows = {
+          {
+            cd = 180,
+            cls = "ROGUE",
+            dmg = 300,
+            n = "Bonescythe Armor",
+            on = "use",
+            s = "physical",
+            who = "group leveling",
+          },
+        },
         spell = 28814,
         text = "Your Eviscerate has a chance per combo point to reveal a flaw in your opponent's armor, granting a 100% critical hit chance for your next Backstab, Sinister Strike, or Hemorrhage.",
       },
@@ -2553,14 +3922,24 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 28807, text = "Reduces the mana cost of your Renew spell by 12%." },
+      {
+        count = 2,
+        rows = { { cls = "PRIEST", on = "equip", st = { mp5 = 10 }, who = "heal" } },
+        spell = 28807,
+        text = "Reduces the mana cost of your Renew spell by 12%.",
+      },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", st = { heal_pct = 2.5 }, who = "heal" } },
         spell = 28809,
         text = "On Greater Heal critical hits, your target will gain Armor of Faith, absorbing up to 500 damage.",
       },
-      { count = 6, part = true, spell = 28808, text = "Reduces the threat from your healing spells." },
+      {
+        count = 6,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.2 }, who = "heal" } },
+        spell = 28808,
+        text = "Reduces the threat from your healing spells.",
+      },
       {
         count = 8,
         rows = { { c = 5, dur = 30, on = "cast", st = { mp5 = 24 } } },
@@ -2574,22 +3953,27 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 28763, text = "Reduces cooldown on your Evocation by 1 minute." },
+      {
+        count = 2,
+        rows = { { cls = "MAGE", on = "equip", st = { mp5 = 4 } } },
+        spell = 28763,
+        text = "Reduces cooldown on your Evocation by 1 minute.",
+      },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" } },
         spell = 28764,
         text = "Gives your Mage Armor a chance when struck by a harmful spell to increase resistance against that school of magic by 35 for 30 sec.",
       },
       {
         count = 6,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", st = { done_pct = 3.5 }, who = "group leveling" } },
         spell = 28771,
         text = "Your damage spells have a chance to cause your target to take up to 200 increased damage from subsequent spells.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
         spell = 28761,
         text = "Your damage spells have a chance to displace you, causing the next spell cast to generate no threat.",
       },
@@ -2600,21 +3984,27 @@ DR.GearSetData = {
   },
   {
     bonuses = {
-      { count = 2, part = true, spell = 28818, text = "Reduces the mana cost of your totem spells by 12%." },
+      {
+        count = 2,
+        rows = { { cls = "SHAMAN", on = "equip", st = { mp5 = 5 } } },
+        spell = 28818,
+        text = "Reduces the mana cost of your totem spells by 12%.",
+      },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", st = { mp5 = 6.25 }, w = 0.8, who = "heal group leveling" } },
         spell = 29171,
         text = "Increases the mana gained from your Mana Spring totems by 25%.",
       },
       {
         count = 6,
+        rows = { { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.25 }, who = "heal" } },
         spell = 28823,
         text = "Your Healing Wave and Lesser Healing Wave spells have a chance to imbue your target with Totemic Power.",
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "SHAMAN", on = "equip", st = { mp5 = 12 } } },
         spell = 28821,
         text = "Your Lightning Shield spell also grants you 15 mana per 5 sec. while active.",
       },
@@ -2627,17 +4017,28 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
-        part = true,
+        rows = { { cls = "PALADIN", on = "equip", st = { shield_ps = 1 }, who = "tank group leveling" } },
         spell = 28775,
         text = "Increases the amount healed by your Judgement of Light by 20.",
       },
-      { count = 4, part = true, spell = 28774, text = "Reduces cooldown on your Lay on Hands by 12 min." },
+      {
+        count = 4,
+        rows = { { cls = "PALADIN", on = "equip", st = { shield_ps = 3 }, who = "tank" } },
+        spell = 28774,
+        text = "Reduces cooldown on your Lay on Hands by 12 min.",
+      },
       {
         count = 6,
+        rows = { { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.25 }, who = "heal" } },
         spell = 28789,
         text = "Your Flash of Light and Holy Light spells have a chance to imbue your target with Holy Power.",
       },
-      { count = 8, part = true, spell = 28787, text = "Your Cleanse spell also heals the target for 200." },
+      {
+        count = 8,
+        rows = { { cd = 30, cls = "PALADIN", hl = 200, n = "Redemption Armor", on = "use", who = "heal" } },
+        spell = 28787,
+        text = "Your Cleanse spell also heals the target for 200.",
+      },
     },
     id = 528,
     items = {22424,22425,22426,22427,22428,22429,22430,22431,23066},
@@ -2647,18 +4048,28 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", st = { shield_ps = 5 } } },
         spell = 28831,
         text = "Your Shadow Bolts now have a chance to heal you for 270 to 330.",
       },
-      { count = 4, part = true, spell = 28829, text = "Increases damage caused by your Corruption by 12%." },
+      {
+        count = 4,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 1.4 }, who = "group leveling" } },
+        spell = 28829,
+        text = "Increases damage caused by your Corruption by 12%.",
+      },
       {
         count = 6,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
         spell = 28746,
         text = "Your spell critical hits generate 25% less threat. In addition, Corruption, Immolate, Curse of Agony, and Siphon Life generate 25% less threat.",
       },
-      { count = 8, part = true, spell = 28830, text = "Reduces health cost of your Life Tap by 12%." },
+      {
+        count = 8,
+        rows = { { cls = "WARLOCK", on = "equip", st = { shield_ps = 2.5 } } },
+        spell = 28830,
+        text = "Reduces health cost of your Life Tap by 12%.",
+      },
     },
     id = 529,
     items = {22504,22505,22506,22507,22508,22509,22510,22511,23063},
@@ -2668,13 +4079,13 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", st = { done_pct = 0.3 }, who = "group leveling" } },
         spell = 28755,
         text = "Increases the duration of your Rapid Fire by 4 secs.",
       },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", st = { ap = 50 } } },
         spell = 28756,
         text = "Increases Attack Power by 50 for both you and your pet.",
       },
@@ -2686,7 +4097,7 @@ DR.GearSetData = {
       },
       {
         count = 8,
-        part = true,
+        rows = { { cls = "HUNTER", on = "equip", st = { mp5 = 12 } } },
         spell = 28751,
         text = "Reduces the mana cost of your Multi-Shot and Aimed Shot by 20.",
       },
@@ -2758,7 +4169,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
         spell = 22738,
         text = "Reduces the cooldown of your Intercept ability by 5 sec.",
       },
@@ -2784,8 +4195,9 @@ DR.GearSetData = {
         text = "+40 Attack Power.",
       },
       {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
         count = 4,
-        part = true,
         spell = 22804,
         text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
       },
@@ -2805,6 +4217,33 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 539,
+    items = {22852,22863,22877,22878,23253,23254,272464,272606,272626,272627,272641,272642},
+    name = "Champion's Refuge",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
         rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
         spell = 14047,
         stats = { heal = 23, sp = 23 },
@@ -2812,7 +4251,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
         spell = 23044,
         text = "Increases the duration of your Psychic Scream spell by 1 sec.",
       },
@@ -2839,7 +4278,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 1 }, who = "group leveling" } },
         spell = 23047,
         text = "Reduces the casting time of your Immolate spell by 0.2 sec.",
       },
@@ -2866,6 +4305,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        none = "does nothing for any mage role: it changes Blink, not used in the model's rotation",
         part = true,
         spell = 23025,
         text = "Reduces the cooldown of your Blink spell by 1.5 sec.",
@@ -2893,6 +4333,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        none = "does nothing for any hunter role: it changes Concussive Shot, not used in the model's rotation",
         part = true,
         spell = 23158,
         text = "Reduces the cooldown of your Concussive Shot by 1 sec.",
@@ -2920,7 +4361,11 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
         spell = 23302,
         text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
       },
@@ -2947,7 +4392,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        part = true,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
         spell = 22738,
         text = "Reduces the cooldown of your Intercept ability by 5 sec.",
       },
@@ -2974,7 +4419,35 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        none = "does nothing for any mage role: it changes Blink, not used in the model's rotation",
         part = true,
+        spell = 23025,
+        text = "Reduces the cooldown of your Blink spell by 1.5 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 546,
+    items = {23290,23291,23304,23305,23318,23319,272453,272455,272457,272458,272459,272680},
+    name = "Champion's Regalia",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 1 }, who = "group leveling" } },
         spell = 23047,
         text = "Reduces the casting time of your Immolate spell by 0.2 sec.",
       },
@@ -3001,6 +4474,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        none = "does nothing for any rogue role: it changes Gouge, not used in the model's rotation",
         part = true,
         spell = 23048,
         text = "Reduces the cooldown of your Gouge ability by 1 sec.",
@@ -3021,6 +4495,33 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 549,
+    items = {23288,23289,23302,23303,23316,23317,272562,272563,272564,272565,272568,272569},
+    name = "Champion's Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
         rows = { { on = "equip", st = { agi = 20 } } },
         spell = 14384,
         stats = { agi = 20 },
@@ -3028,6 +4529,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
+        none = "does nothing for any hunter role: it changes Concussive Shot, not used in the model's rotation",
         part = true,
         spell = 23158,
         text = "Reduces the cooldown of your Concussive Shot by 1 sec.",
@@ -3043,6 +4545,486 @@ DR.GearSetData = {
     id = 550,
     items = {23278,23279,23292,23293,23306,23307},
     name = "Lieutenant Commander's Pursuance",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 551,
+    items = {23280,23281,23294,23295,23308,23309,273373,273374,273375,273377,273379,273380},
+    name = "Lieutenant Commander's Refuge",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { mp5 = 8 } } },
+        spell = 18378,
+        stats = { mp5 = 8 },
+        text = "Restores 8 mana per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = {
+          { c = 3, cls = "DRUID", mana = 200, on = "heal", who = "heal" },
+          { c = 3, cls = "DRUID", mana = 200, on = "cast", who = "group leveling" },
+          {
+            cls = "DRUID",
+            dmg = 160,
+            g = 1,
+            n = "Feralheart Raiment",
+            on = "hit",
+            p = 1.08,
+            s = "physical",
+            who = "group leveling",
+          },
+          {
+            cls = "DRUID",
+            dmg = 120,
+            n = "Feralheart Raiment",
+            on = "struck",
+            p = 1.08,
+            s = "physical",
+            who = "tank",
+          },
+        },
+        spell = 450608,
+        text = "Chance on spellcast to restore 200 Mana, on melee attack to regenerate 20 Energy over 5 sec, and when struck by a melee attack to generate 10 Rage.",
+      },
+      {
+        count = 5,
+        rows = { { c = 5, dur = 8, icd = 60, on = "struck", st = { run_speed = 0.1 } } },
+        spell = 1302708,
+        text = "When struck in combat, has a 5% chance to increase your movement speed by 10% for 8 sec. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 30772,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 1667,
+    items = {226772,226773,226774,226775,226776,226777,226778,226779,226780,226781,226782,226783,226784,226785,226786,226787,226788,226789,226790,226791,226792,226793,226794,226795,226796,226797,226798,226799,226801,226802,226803,226804},
+    name = "Feralheart Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { mp5 = 8 } } },
+        spell = 18378,
+        stats = { mp5 = 8 },
+        text = "Restores 8 mana per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { c = 5, g = 1, mana = 200, on = "hit" } },
+        spell = 450577,
+        text = "Your melee and ranged autoattacks have a 5% chance to energize you for 200 mana.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "HUNTER", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "group leveling" } },
+        spell = 1302712,
+        text = "When struck in combat, has a 8% chance to remove a Root effect from yourself. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 30772,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 1669,
+    items = {226881,226882,226883,226884,226885,226886,226887,226888},
+    name = "Beastmaster Armor",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { mp5 = 8 } } },
+        spell = 18378,
+        stats = { mp5 = 8 },
+        text = "Restores 8 mana per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { c = 5, mana = 200, on = "cast" } },
+        spell = 450527,
+        text = "Your spellcasts have a 5% chance to energize you for 200 mana.",
+      },
+      {
+        count = 5,
+        rows = { { c = 2, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.3 } },
+        spell = 27867,
+        text = "When struck in combat has a 2% chance of freezing the attacker in place for 3 sec. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 1671,
+    items = {226929,226930,226931,226932,226933,226934,226935,226936},
+    name = "Sorcerer's Regalia",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { mp5 = 8 } } },
+        spell = 18378,
+        stats = { mp5 = 8 },
+        text = "Restores 8 mana per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = {
+          { dur = 10, g = 1, on = "any", p = 1.08, st = { sp = 65 } },
+          { dur = 10, g = 1, on = "any", p = 1.08, st = { healing = 65 } },
+        },
+        spell = 450625,
+        text = "Chance on melee autoattack and spellcast to increase your damage and healing done by magical spells and effects by up to 65 for 10 sec.",
+      },
+      {
+        count = 5,
+        rows = { { c = 7, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.25 } },
+        spell = 1302716,
+        text = "When struck by a harmful spell, has a 7% chance of Silencing the caster for 3 sec. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 1673,
+    items = {226969,226970,226971,226972,226973,226974,226975,226976,226977,226978,226979,226980,226981,226982,226983,226984,226985,226986,226987,226988,226989,226990,226991,226992},
+    name = "Soulforge Armor",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { mp5 = 8 } } },
+        spell = 18378,
+        stats = { mp5 = 8 },
+        text = "Restores 8 mana per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { c = 5, mana = 200, on = "cast" } },
+        spell = 450576,
+        text = "Your spellcasts have a 5% chance to energize you for 200 mana.",
+      },
+      {
+        count = 5,
+        rows = { { abs = 488, c = 2, dur = 30, icd = 60, on = "struck" } },
+        spell = 27778,
+        text = "When struck in combat has a 2% chance of shielding the wearer in a protective shield which will absorb 488 damage. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 1675,
+    items = {226945,226946,226947,226948,226949,226950,226951,226952,226953,226954,226955,226956,226957,226958,226959,226960},
+    name = "Vestments of the Virtuous",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { shield_ps = 3 } } },
+        spell = 21347,
+        text = "Restores 15 health per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = {
+          {
+            cls = "ROGUE",
+            dmg = 160,
+            g = 1,
+            n = "Darkmantle Armor",
+            on = "hit",
+            p = 1,
+            s = "physical",
+            who = "group leveling",
+          },
+        },
+        spell = 27787,
+        text = "Chance on melee attack to restore 20 Energy.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 1302698,
+        text = "When struck in combat, has a 5% chance to remove a Snare effect from yourself. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 30771,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 1676,
+    items = {226825,226826,226827,226828,226829,226830,226831,226832},
+    name = "Darkmantle Armor",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { mp5 = 8 } } },
+        spell = 18378,
+        stats = { mp5 = 8 },
+        text = "Restores 8 mana per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = {
+          { dur = 10, g = 1, on = "any", p = 1.08, st = { sp = 65 } },
+          { dur = 10, g = 1, on = "any", p = 1.08, st = { healing = 65 } },
+        },
+        spell = 450626,
+        text = "Chance on melee autoattack and spellcast to increase your damage and healing done by magical spells and effects by up to 65 for 10 sec.",
+      },
+      {
+        count = 5,
+        rows = { { c = 5, dur = 4, icd = 60, on = "struck", stun = 1, w = 0.4 } },
+        spell = 1302718,
+        text = "When struck in melee combat, has a 5% chance of Disarming the attacker for 4 sec. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 1679,
+    items = {227001,227002,227003,227004,227005,227006,227007,227008,227009,227010,227011,227012,227013,227014,227015,227016,227017,227018,227019,227020,227021,227022,227023,227024},
+    name = "The Five Thunders",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { mp5 = 8 } } },
+        spell = 18378,
+        stats = { mp5 = 8 },
+        text = "Restores 8 mana per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { abs = 300, c = 5, on = "cast" } },
+        spell = 450585,
+        text = "Your spellcasts have a 5% chance to heal you for 270 to 330.",
+      },
+      {
+        count = 5,
+        rows = { { c = 2, dur = 2, icd = 60, on = "struck", stun = 1 } },
+        spell = 27780,
+        text = "When struck in combat has a 2% chance of causing the attacker to flee in terror for 2 sec. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 1681,
+    items = {226905,226906,226907,226908,226909,226910,226911,226912},
+    name = "Deathmist Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { all_res = 8 } } },
+        spell = 18679,
+        stats = { all_res = 8 },
+        text = "+8 All Resistances.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { shield_ps = 3 } } },
+        spell = 21347,
+        text = "Restores 15 health per 5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { abs = 110, g = 1, on = "hit", p = 1.08 } },
+        spell = 450587,
+        text = "Chance on melee attack to heal for 88 to 132 and generate 10 Rage",
+      },
+      {
+        count = 5,
+        rows = {
+          {
+            cd = 60,
+            cls = "WARRIOR",
+            dur = 2,
+            on = "use",
+            st = { done_pct = 50, heal_pct = 50 },
+            who = "tank",
+          },
+        },
+        spell = 1302721,
+        text = "When struck in combat, has a 10% chance to remove a Disarm effect from yourself. Can only occur once every 60 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { str = 20 } } },
+        spell = 14492,
+        stats = { str = 20 },
+        text = "+20 Strength.",
+      },
+    },
+    id = 1778,
+    items = {226857,226858,226859,226860,226861,226862,226863,226864,226865,226866,226867,226868,226869,226870,226871,226872},
+    name = "Battlegear of Heroism",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { shadow_res = 10 } } },
+        spell = 14673,
+        stats = { shadow_res = 10 },
+        text = "+10 Shadow Resistance.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { str = 20 } } },
+        spell = 1252009,
+        stats = { str = 20 },
+        text = "+20 Strength.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { shield_ps = 4 } } },
+        spell = 1302375,
+        text = "All party members within 30 yds are blessed, restoring 20 health every 5 sec.",
+      },
+      {
+        count = 5,
+        rows = { { on = "equip", st = { hit = 2 } }, { on = "equip", st = { spell_hit = 2 } } },
+        spell = 1252013,
+        stats = { hit = 2, spell_hit = 2 },
+        text = "Improves your chance to hit by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 29 } } },
+        spell = 21518,
+        text = "Increases damage done by Holy spells and effects by up to 29.",
+      },
+    },
+    id = 1968,
+    items = {250586,250587,250588,250590,250591,250592,250593,250594},
+    name = "Blessed Plate",
   },
   {
     bonuses = {
@@ -3077,6 +5059,1636 @@ DR.GearSetData = {
     id = 2071,
     items = {21326,268873},
     name = "Teachings of the Furbolgs",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2072,
+    items = {272611,272619,272634,272649,272650,272663},
+    name = "Champion's Investiture",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 2073,
+    items = {273429,273431,273433,273434,273435,273436},
+    name = "Warlord's Investiture",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 2074,
+    items = {273421,273422,273423,273424,273426,273427},
+    name = "Field Marshal's Investiture",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "heal group leveling" } },
+        spell = 23044,
+        text = "Increases the duration of your Psychic Scream spell by 1 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2075,
+    items = {272677,272678,273443,273445,273447,273448},
+    name = "Lieutenant Commander's Investiture",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 2076,
+    items = {273413,273414,273415,273416,273418,273419},
+    name = "Warlord's Refuge",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 2077,
+    items = {273399,273400,273401,273402,273403,273404},
+    name = "Field Marshal's Refuge",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 2078,
+    items = {273391,273392,273393,273394,273395,273396},
+    name = "Field Marshal's Wildhide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 2079,
+    items = {273405,273406,273407,273408,273410,273411},
+    name = "Warlord's Wildhide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2080,
+    items = {273382,273383,273384,273385,273386,273387},
+    name = "Champion's Wildhide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { run_speed = 0.15 } } },
+        spell = 23218,
+        text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2081,
+    items = {272656,272669,272670,273368,273370,273371},
+    name = "Lieutenant Commander's Wildhide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        count = 4,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2082,
+    items = {274244,274245,274246,274247,274256,274258},
+    name = "Champion's Aegis",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 2083,
+    items = {274250,274251,274252,274253,274254,274255},
+    name = "Warlord's Aegis",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2084,
+    items = {274226,274227,274230,274231,274232,274233},
+    name = "Champion's Vindication",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 2085,
+    items = {274236,274237,274238,274239,274240,274241},
+    name = "Warlord's Vindication",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        count = 4,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2086,
+    items = {272718,272719,272742,272743,272744,272745},
+    name = "Lieutenant Commander's Vindication",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" },
+        },
+        spell = 23302,
+        text = "Reduces the cooldown of your Hammer of Justice by 10 sec.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 2087,
+    items = {272780,272781,272782,272783,272784,272785},
+    name = "Field Marshal's Vindication",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 4,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2088,
+    items = {274177,274180,274181,274192,274194,274196},
+    name = "Lieutenant Commander's Earthshaker",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 3,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { ap = 40 } } },
+        spell = 14049,
+        stats = { ap = 40, rap = 40 },
+        text = "+40 Attack Power.",
+      },
+    },
+    id = 2089,
+    items = {274183,274184,274187,274188,274189,274190},
+    name = "Field Marshal's Earthshaker",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 4,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2090,
+    items = {273355,273356,273357,273358,273359,273360},
+    name = "Champion's Wartide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 3,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 2091,
+    items = {273344,273345,273348,273349,273350,273351},
+    name = "Warlord's Wartide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 4,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2092,
+    items = {274217,274218,274219,274220,274221,274222},
+    name = "Lieutenant Commander's Wartide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 3,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { healing = 44 } }, { on = "equip", st = { sp = 15 } } },
+        spell = 467550,
+        stats = { heal = 44, sp = 15 },
+        text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
+      },
+    },
+    id = 2093,
+    items = {274206,274207,274210,274211,274212,274213},
+    name = "Field Marshal's Wartide",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 4,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2094,
+    items = {272484,272486,272487,272617,272636,272648},
+    name = "Champion's Thunderfist",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 3,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 2095,
+    items = {273336,273337,273340,273341,273342,273343},
+    name = "Warlord's Thunderfist",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 4,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+    },
+    id = 2096,
+    items = {274176,274178,274179,274193,274195,274197},
+    name = "Lieutenant Commander's Thunderfist",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { sta = 20 } } },
+        spell = 14467,
+        stats = { sta = 20 },
+        text = "+20 Stamina.",
+      },
+      {
+        ab = { { a = "Earth Shock", f = "crit_chance", m = "add", v = 2 } },
+        abc = "SHAMAN",
+        count = 3,
+        spell = 22804,
+        text = "Improves your chance to get a critical strike with all Shock spells by 2%.",
+      },
+      {
+        count = 6,
+        rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
+        spell = 14047,
+        stats = { heal = 23, sp = 23 },
+        text = "Increases damage and healing done by magical spells and effects by up to 23.",
+      },
+    },
+    id = 2097,
+    items = {274198,274199,274202,274203,274204,274205},
+    name = "Field Marshal's Thunderfist",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { hit = 1 } }, { on = "equip", st = { spell_hit = 1 } } },
+        spell = 1300947,
+        stats = { hit = 1, spell_hit = 1 },
+        text = "Improves your chance to hit by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" } },
+        spell = 1301013,
+        text = "Reduces the cooldown of your Counterspell by 5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "MAGE", on = "equip", st = { sp = 21 }, w = 0.05, who = "group leveling" } },
+        spell = 1301079,
+        text = "Increases damage done by your spells and effects by up to 21 when fighting Elementals.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { sp = 14 } }, { on = "equip", st = { healing = 14 } } },
+        spell = 1335846,
+        stats = { heal = 14, sp = 14 },
+        text = "Increases damage and healing done by magical spells and effects by up to 14.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "MAGE", on = "equip", pve = 1, st = { goal_pct = 0.9 }, who = "group leveling" } },
+        spell = 1301488,
+        text = "Reduces the cooldown on Arcane Power by 60 sec, causes Combustion to last until you have dealt 4 critical strikes, and increases your chance to trigger Fingers of Frost by 5%.",
+      },
+    },
+    id = 2098,
+    items = {273904,273905,273906,273907,280450,280451,280452,280453,280454,280455},
+    name = "Manaflare Regalia",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { hit = 1 } }, { on = "equip", st = { spell_hit = 1 } } },
+        spell = 1300956,
+        stats = { hit = 1, spell_hit = 1 },
+        text = "Improves your chance to hit by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "ROGUE", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "group leveling" } },
+        spell = 1301047,
+        text = "Reduces the cooldown of your Kidney Shot ability by 3 sec.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wp = 1 } },
+        spell = 1301088,
+        text = "Increases Attack Power against Humanoids by 36.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 24 } } },
+        spell = 1335843,
+        stats = { ap = 24, rap = 24 },
+        text = "+24 Attack Power.",
+      },
+      {
+        ab = { { a = "Eviscerate", f = "energy_add", m = "add", v = -5 } },
+        abc = "ROGUE",
+        count = 5,
+        spell = 1301708,
+        text = "Reduces the cost of your Eviscerate and Death Mark abilities by 5 Energy.",
+      },
+    },
+    id = 2099,
+    items = {273928,273929,273930,273931,280872,280875,280876,280877,280878,280879},
+    name = "Grimstitch Armor",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { hit = 1 } }, { on = "equip", st = { spell_hit = 1 } } },
+        spell = 1300966,
+        stats = { hit = 1, spell_hit = 1 },
+        text = "Improves your chance to hit by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "WARLOCK", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 1301068,
+        text = "Reduces the cast time of your Banish spell by 1.5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "WARLOCK", on = "equip", st = { sp = 21 }, w = 0.05, who = "group leveling" } },
+        spell = 1301094,
+        text = "Increases damage done by your spells and effects by up to 21 when fighting Demons.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { sp = 14 } }, { on = "equip", st = { healing = 14 } } },
+        spell = 1335846,
+        stats = { heal = 14, sp = 14 },
+        text = "Increases damage and healing done by magical spells and effects by up to 14.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "WARLOCK", on = "equip", st = { done_pct = 2 }, who = "group leveling" } },
+        spell = 1301715,
+        text = "Your Life Tap generates 20% more Mana at no additional Health cost.",
+      },
+    },
+    id = 2100,
+    items = {273940,273941,273942,273943,280882,280883,280886,280887,280888,280889},
+    name = "Demonheart Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { haste = 1 } } },
+        spell = 1300945,
+        text = "Increases your attack speed and casting speed by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "HUNTER", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "group leveling" } },
+        spell = 1301012,
+        text = "Reduces the cooldown of your Trap abilities by 3 sec.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.25, wp = 0 } },
+        spell = 1301078,
+        text = "Increases Attack Power against Beasts by 36.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 24 } } },
+        spell = 1335843,
+        stats = { ap = 24, rap = 24 },
+        text = "+24 Attack Power.",
+      },
+      {
+        ab = {
+          { a = "Multi-Shot", f = "cooldown", m = "add", v = -1 },
+          { a = "Aimed Shot", f = "cooldown", m = "add", v = -1 },
+        },
+        abc = "HUNTER",
+        count = 5,
+        spell = 1301252,
+        text = "Reduces the cooldown of your Aimed Shot, Multi-Shot, and Strider Kick abilities by 1 sec.",
+      },
+    },
+    id = 2101,
+    items = {273900,273901,273902,273903,280893,280894,280895,280896,280897,280898},
+    name = "Wildstalker Armor",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { haste = 1 } } },
+        spell = 1300968,
+        text = "Increases your attack speed and casting speed by 1%.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "tank group leveling" },
+        },
+        spell = 1301069,
+        text = "Reduces the cooldown of your Intimidating Shout ability by 30 sec.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wp = 1 } },
+        spell = 1301095,
+        text = "Increases Attack Power against Humanoids by 36.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 24 } } },
+        spell = 1335843,
+        stats = { ap = 24, rap = 24 },
+        text = "+24 Attack Power.",
+      },
+      {
+        count = 5,
+        rows = {
+          { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.8 }, who = "tank" },
+          { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.9 }, who = "group leveling" },
+        },
+        spell = 1301721,
+        text = "Reduces the cooldown of your Bloodrage ability by 30 sec.",
+      },
+    },
+    id = 2102,
+    items = {273944,273945,273946,273947,280899,280900,280901,280902,280903,280904},
+    name = "Battlegear of Glory",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { defense = 7 } } },
+        spell = 1300970,
+        text = "Increases Defense by 7.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.3 }, who = "tank" } },
+        spell = 1301071,
+        text = "Reduces the cooldown of your Challenging Shout ability by 300 sec.",
+      },
+      {
+        count = 4,
+        rows = {
+          { cls = "WARRIOR", on = "equip", st = { threat_pct = 2.2 }, who = "tank" },
+          { cls = "WARRIOR", on = "equip", st = { done_pct = 1 }, who = "group leveling" },
+        },
+        spell = 1301096,
+        text = "Reduces the chance for your melee attacks to be Dodged or Parried by 1.2%.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "WARRIOR", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "tank" } },
+        spell = 1301722,
+        text = "Reduces the cooldown of your Last Stand ability by 60 sec.",
+      },
+    },
+    id = 2103,
+    items = {273948,273949,273950,273951,280905,280906,280907,280908,280909,280910},
+    name = "Battleplate of Glory",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { spi = 10 } } },
+        spell = 1300954,
+        stats = { spi = 10 },
+        text = "Increases Spirit by 10.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "heal" },
+          { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" },
+        },
+        spell = 1301041,
+        text = "Reduces the cooldown of your Fear Ward spell by 60 sec.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { healing = 26 } }, { on = "equip", st = { sp = 9 } } },
+        spell = 1301085,
+        stats = { heal = 26, sp = 9 },
+        text = "Increases healing done by up to 26 and damage done by up to 9 for all magical spells and effects.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.8 }, who = "heal" } },
+        spell = 1301703,
+        text = "Reduces the cooldown of your Penance and Prayer of Mending spells by 1 sec.",
+      },
+    },
+    id = 2104,
+    items = {273924,273925,273926,273927,280912,280913,280914,280915,280917,280918},
+    name = "Vestments of Conviction",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { hit = 1 } }, { on = "equip", st = { spell_hit = 1 } } },
+        spell = 1300955,
+        stats = { hit = 1, spell_hit = 1 },
+        text = "Improves your chance to hit by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 1301045,
+        text = "Increases the duration of your Shackle Undead spell by 10 sec.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "PRIEST", on = "equip", st = { sp = 21 }, w = 0.15, who = "group leveling" } },
+        spell = 1301087,
+        text = "Increases damage done by your spells and effects by up to 21 when fighting Undead.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { sp = 14 } }, { on = "equip", st = { healing = 14 } } },
+        spell = 1335846,
+        stats = { heal = 14, sp = 14 },
+        text = "Increases damage and healing done by magical spells and effects by up to 14.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "PRIEST", on = "equip", pve = 1, st = { goal_pct = 0.4 }, who = "group leveling" } },
+        spell = 1301706,
+        text = "Reduces the cooldown of your Shadow Word: Death spell by 3 sec.",
+      },
+    },
+    id = 2105,
+    items = {273920,273921,273922,273923,280919,280920,280921,280922,280923,280924},
+    name = "Raiments of Conviction",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { haste = 1 } } },
+        spell = 1300951,
+        text = "Increases your attack speed and casting speed by 1%.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.07 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "heal" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" },
+        },
+        spell = 1301036,
+        text = "Reduces the cooldown of your Hammer of Justice spell by 5 sec.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.15, wp = 0 } },
+        spell = 1301084,
+        text = "Increases Attack Power against Undead by 36.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 24 } } },
+        spell = 1335843,
+        stats = { ap = 24, rap = 24 },
+        text = "+24 Attack Power.",
+      },
+      {
+        ab = { { a = "Judgement", f = "cooldown", m = "add", v = -0.5 } },
+        abc = "PALADIN",
+        count = 5,
+        spell = 1301702,
+        text = "Reduces the cooldown of your Judgement spell by 0.5 sec.",
+      },
+    },
+    id = 2106,
+    items = {273908,273909,273910,273911,280925,280926,280927,280928,280929,280930},
+    name = "Justice Battlegear",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { spi = 10 } } },
+        spell = 1300948,
+        stats = { spi = 10 },
+        text = "Increases Spirit by 10.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" } },
+        spell = 1301014,
+        text = "Reduces the cooldown of your Blessing of Protection spell by 30 sec.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { healing = 26 } }, { on = "equip", st = { sp = 9 } } },
+        spell = 1301080,
+        stats = { heal = 26, sp = 9 },
+        text = "Increases healing done by up to 26 and damage done by up to 9 for all magical spells and effects.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "PALADIN", on = "equip", st = { heal_pct = 0.3 }, who = "heal" } },
+        spell = 1301694,
+        text = "Reduces the cooldown of your Holy Shock spell by 1 sec.",
+      },
+    },
+    id = 2107,
+    items = {273912,273913,273914,273915,280931,280932,280933,280934,280935,280936},
+    name = "Justice Armor",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { defense = 7 } } },
+        spell = 1300949,
+        text = "Increases Defense by 7.",
+      },
+      {
+        count = 3,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "group leveling" },
+        },
+        spell = 1301015,
+        text = "Reduces the cast time on your Turn Undead spell by 1.5 sec.",
+      },
+      {
+        count = 4,
+        rows = {
+          { cls = "PALADIN", on = "equip", st = { threat_pct = 1 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", st = { done_pct = 1 }, who = "group leveling" },
+        },
+        spell = 1301083,
+        text = "Reduces the chance for your melee attacks to be Dodged or Parried by 1.2%.",
+      },
+      {
+        count = 5,
+        rows = {
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.03 }, who = "tank" },
+          { cls = "PALADIN", on = "equip", pve = 1, st = { goal_pct = 0.02 }, who = "heal" },
+        },
+        spell = 1301697,
+        text = "Reduces the duration of Forbearance any time you gain it by 10 sec.",
+      },
+    },
+    id = 2108,
+    items = {273916,273917,273918,273919,280937,280938,280939,280940,280941,280942},
+    name = "Justice Battleplate",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { spi = 10 } } },
+        spell = 1300960,
+        stats = { spi = 10 },
+        text = "Increases Spirit by 10.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal" } },
+        spell = 1301059,
+        text = "Increases the radius of effect of your beneficial Fire and Water totems by 10 yds.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { healing = 26 } }, { on = "equip", st = { sp = 9 } } },
+        spell = 1301093,
+        stats = { heal = 26, sp = 9 },
+        text = "Increases healing done by up to 26 and damage done by up to 9 for all magical spells and effects.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "SHAMAN", on = "equip", st = { heal_pct = 1.5 }, who = "heal" } },
+        spell = 1301713,
+        text = "Reduces the cooldown of your Riptide spell by 1 sec.",
+      },
+    },
+    id = 2109,
+    items = {273936,273937,273938,273939,280944,280945,280947,280949,280950,280951},
+    name = "The Spiritcaller",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { haste = 1 } } },
+        spell = 1300957,
+        text = "Increases your attack speed and casting speed by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "group leveling" } },
+        spell = 1301051,
+        text = "Increases the radius of effect of your beneficial Air and Earth totems by 10 yds.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wp = 0 } },
+        spell = 1301090,
+        text = "Increases Attack Power against Elementals by 36.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 24 } } },
+        spell = 1335843,
+        stats = { ap = 24, rap = 24 },
+        text = "+24 Attack Power.",
+      },
+      {
+        ab = { { a = "Stormstrike", f = "cooldown", m = "add", v = -0.5 } },
+        abc = "SHAMAN",
+        count = 5,
+        spell = 1301709,
+        text = "Reduces the cooldown of your Stormstrike ability by 0.5 sec.",
+      },
+    },
+    id = 2110,
+    items = {273932,273933,273934,273935,280952,280953,280954,280955,280956,280957},
+    name = "The Spiritcaller's Rage",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { hit = 1 } }, { on = "equip", st = { spell_hit = 1 } } },
+        spell = 1300959,
+        stats = { hit = 1, spell_hit = 1 },
+        text = "Improves your chance to hit by 1%.",
+      },
+      {
+        count = 3,
+        none = "does nothing for any shaman role: it changes Earthbind Totem, not used in the model's rotation",
+        spell = 1301053,
+        text = "Reduces the cooldown of your Earthbind Totem spell by 2 sec.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "SHAMAN", on = "equip", st = { sp = 21 }, w = 0.05, who = "group leveling" } },
+        spell = 1301092,
+        text = "Increases damage done by your spells and effects by up to 21 when fighting Elementals.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { sp = 14 } }, { on = "equip", st = { healing = 14 } } },
+        spell = 1335846,
+        stats = { heal = 14, sp = 14 },
+        text = "Increases damage and healing done by magical spells and effects by up to 14.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "SHAMAN", on = "equip", pve = 1, st = { goal_pct = 0.5 }, who = "group leveling" } },
+        spell = 1301711,
+        text = "Reduces the cooldown of your Lightning Mastery spell by 30 sec.",
+      },
+    },
+    id = 2111,
+    items = {276538,276539,276540,276541,280958,280959,280960,280961,280962,280963},
+    name = "The Spiritcaller's Storm",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { spi = 10 } } },
+        spell = 1300943,
+        stats = { spi = 10 },
+        text = "Increases Spirit by 10.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.15 }, who = "heal" } },
+        spell = 1301006,
+        text = "Increases the range of your Rebirth spell by 15 yards and reduces its Mana cost by 50%.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { healing = 26 } }, { on = "equip", st = { sp = 9 } } },
+        spell = 1301077,
+        stats = { heal = 26, sp = 9 },
+        text = "Increases healing done by up to 26 and damage done by up to 9 for all magical spells and effects.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "DRUID", on = "equip", st = { heal_pct = 2 }, who = "heal" } },
+        spell = 1301250,
+        text = "Reduces the cooldown of your Swiftmend spell by 3 sec.",
+      },
+    },
+    id = 2112,
+    items = {273892,273893,273894,273895,280965,280967,280971,280974,280976,280977},
+    name = "Grovekeeper Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { defense = 7 } } },
+        spell = 1300942,
+        text = "Increases Defense by 7.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.3 }, who = "tank" } },
+        spell = 1301005,
+        text = "Reduces the cooldown on your Challenging Roar ability by 300 sec.",
+      },
+      {
+        count = 4,
+        rows = {
+          { cls = "DRUID", on = "equip", st = { threat_pct = 2.2 }, who = "tank" },
+          { cls = "DRUID", on = "equip", st = { done_pct = 1 }, who = "group leveling" },
+        },
+        spell = 1301076,
+        text = "Reduces the chance for your melee attacks to be Dodged or Parried by 1.2%.",
+      },
+      {
+        count = 5,
+        rows = {
+          { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.5 }, who = "tank" },
+          { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.05 }, who = "heal group leveling" },
+        },
+        spell = 1301249,
+        text = "Reduces the cooldown of your Barkskin ability by 20 sec.",
+      },
+    },
+    id = 2113,
+    items = {273896,273897,273898,273899,280986,280987,280988,280989,280990,280991},
+    name = "Grovekeeper Rage",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { hit = 1 } }, { on = "equip", st = { spell_hit = 1 } } },
+        spell = 1300940,
+        stats = { hit = 1, spell_hit = 1 },
+        text = "Improves your chance to hit by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
+        spell = 1300975,
+        text = "Reduces the cooldown of your Nature's Grasp spell by 15 sec.",
+      },
+      {
+        count = 4,
+        rows = { { cls = "DRUID", on = "equip", st = { sp = 21 }, w = 0.05, who = "group leveling" } },
+        spell = 1301073,
+        text = "Increases damage done by your spells and effects by up to 21 when fighting Demons.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { sp = 14 } }, { on = "equip", st = { healing = 14 } } },
+        spell = 1335846,
+        stats = { heal = 14, sp = 14 },
+        text = "Increases damage and healing done by magical spells and effects by up to 14.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "DRUID", on = "equip", st = { done_pct = 2.5 }, who = "group leveling" } },
+        spell = 1301242,
+        text = "Increases the duration of your Insect Swarm spell by 4 sec.",
+      },
+    },
+    id = 2114,
+    items = {273884,273885,273886,273887,280998,280999,281000,281001,281002,281003},
+    name = "Grovekeeper Eclipse",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { haste = 1 } } },
+        spell = 1300934,
+        text = "Increases your attack speed and casting speed by 1%.",
+      },
+      {
+        count = 3,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 0.1 }, who = "group leveling" } },
+        spell = 1300999,
+        text = "Your Hibernate spell is now castable in Cat Form and its cast time is reduced by 1.5 sec while you are in Cat Form, but Hibernate gains a cooldown of 15 sec.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wp = 0 } },
+        spell = 1301075,
+        text = "Increases Attack Power against Demons by 36.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { ap = 24 } } },
+        spell = 1335843,
+        stats = { ap = 24, rap = 24 },
+        text = "+24 Attack Power.",
+      },
+      {
+        count = 5,
+        rows = { { cls = "DRUID", on = "equip", pve = 1, st = { goal_pct = 2 }, who = "group leveling" } },
+        spell = 1301247,
+        text = "Reduces the cooldown of your Shifting Power ability by 1 sec.",
+      },
+    },
+    id = 2115,
+    items = {273888,273889,273890,273891,280992,280993,280994,280995,280996,280997},
+    name = "Grovekeeper Ferocity",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { mount_speed = 0.05 }, w = 0.05 } },
+        spell = 1315080,
+        text = "Increases movement speed while mounted by 5% in Eastern and Western Plaguelands.",
+      },
+      {
+        count = 3,
+        rows = { { c = 15, dmg = 140, g = 1, icd = 45, n = "Lash of the Dark Rider", on = "hit", s = "shadow" } },
+        spell = 1330858,
+        text = "Chance on melee attack to lash the target, inflicting 140 Shadow damage.",
+      },
+    },
+    id = 2130,
+    items = {284100,284101,284102},
+    name = "Rider of the Plaguelands",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { str = 22 } } },
+        spell = 1317038,
+        stats = { str = 22 },
+        text = "+22 Strength.",
+      },
+      {
+        count = 2,
+        rows = { { dur = 10, g = 1, on = "hit", p = 1.08, st = { str = 50 } } },
+        spell = 1317039,
+        text = "Chance on melee swing to become Angry, increasing Strength by 50 for 10 sec.",
+      },
+    },
+    id = 2131,
+    items = {284715},
+    name = "Partners in Crime",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { run_speed = 0.05 }, w = 0.05, wd = 0 } },
+        spell = 1318244,
+        text = "Increases movement speed by 5% in The Barrens and Stonetalon Mountains.",
+      },
+    },
+    id = 2132,
+    items = {285329,285330,285331},
+    name = "Blessing of Kalimdor",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { shadow_res = 5 } } },
+        spell = 14668,
+        stats = { shadow_res = 5 },
+        text = "+5 Shadow Resistance.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { int = 10 } } },
+        spell = 9106,
+        stats = { int = 10 },
+        text = "+10 Intellect.",
+      },
+      {
+        count = 4,
+        rows = {
+          {
+            cd = 300,
+            cls = "PRIEST MAGE WARLOCK DRUID SHAMAN PALADIN HUNTER",
+            mana = 200,
+            on = "use",
+            who = "heal group leveling",
+          },
+        },
+        spell = 1321560,
+        text = "When your Mana falls below 15%, restore 200 Mana over 10 sec. Restores twice as much Mana in Haunted and Wasteland areas. May only occur once every 5 min.",
+      },
+      {
+        count = 5,
+        rows = { { c = 100, hl = 200, icd = 15, n = "Rotmender's Raiment", on = "heal", who = "heal" } },
+        spell = 1321587,
+        text = "Grants your healing spells a chance to heal for an additional 40 Health every 3 sec for 15 sec.",
+      },
+    },
+    id = 2133,
+    items = {271207,271214,286978,286979,286980},
+    name = "Rotmender's Raiment",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { arcane_res = 5 } } },
+        spell = 1324311,
+        stats = { arcane_res = 5 },
+        text = "+5 Arcane Resistance.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { spi = 10 } } },
+        spell = 1324312,
+        stats = { spi = 10 },
+        text = "+10 Spirit.",
+      },
+      {
+        count = 4,
+        rows = {
+          {
+            cls = "PRIEST MAGE WARLOCK DRUID SHAMAN",
+            on = "equip",
+            st = { mp5 = 6 },
+            who = "group leveling heal",
+          },
+        },
+        spell = 1324318,
+        text = "Chance on damaging spell to allow 15% of your Mana regeneration to continue while casting for 15 sec. This Mana Regeneration is doubled in Strongholds and Cities.",
+      },
+      {
+        count = 5,
+        rows = { { on = "equip", pve = 1, st = { goal_pct = 0.5 }, who = "group leveling" } },
+        spell = 1324323,
+        text = "Chance on damaging spell to summon an Arcane elemental to aid you in combat.",
+      },
+    },
+    id = 2134,
+    items = {273044,273051,286987,286988,286989},
+    name = "Violet Sorcerer's Vestments",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { armor = 100 } } },
+        spell = 1324287,
+        text = "+100 Armor.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { defense = 5 } } },
+        spell = 1324288,
+        text = "Increased Defense +5.",
+      },
+      {
+        count = 4,
+        rows = { { abs = 18, icd = 1, on = "struck", p = 1.08 } },
+        spell = 1324298,
+        text = "Chance on block to heal for 14 to 22. Healing is doubled in Strongholds and Cities.",
+      },
+      {
+        count = 5,
+        rows = { { dur = 30, icd = 3, on = "struck", p = 1.08, st = { sta = 1 } } },
+        spell = 1324309,
+        text = "Taking damage has a high chance to increase your Stamina by 1 for 30 sec, stacking up to 20 times.",
+      },
+    },
+    id = 2135,
+    items = {275005,275006,287012,287013,287014},
+    name = "Krol'dok Battlegear",
+  },
+  {
+    bonuses = {
+      {
+        count = 2,
+        rows = { { on = "equip", st = { nature_res = 10 } } },
+        spell = 1324673,
+        stats = { nature_res = 10 },
+        text = "+10 Fire Resistance.",
+      },
+      {
+        count = 3,
+        rows = { { on = "equip", st = { sta = 15 } } },
+        spell = 1324674,
+        stats = { sta = 15 },
+        text = "+15 Stamina.",
+      },
+      {
+        count = 4,
+        rows = { { on = "equip", st = { skill_sword = 1 } } },
+        spell = 1324675,
+        text = "Increased Swords +1.",
+      },
+      {
+        count = 5,
+        rows = {
+          {
+            dur = 20,
+            g = 1,
+            icd = 10,
+            on = "hit",
+            p = 1.08,
+            st = { crit = 2, spell_crit = 2 },
+            w = 1.08,
+            wd = 1,
+          },
+        },
+        spell = 1324684,
+        text = "Melee attacks have a chance to increase your Critical Strike chance by 2% for 20 sec. This effect is doubled in swamps.",
+      },
+    },
+    id = 2136,
+    items = {276741,276746,287019,287020,287021},
+    name = "Defias Enforcer's Garb",
   },
 }
 -- What PvP utility is worth (#949), from data/gear/pvp_effects.json
@@ -3145,862 +6757,81 @@ DR.GearPvPData = {
   more = {
     [1] = { [1301126] = { bg = 0.0056, duel = 0.0032, world = 0.0016 } },
     [121] = { [1292546] = { bg = 0.006, duel = 0.003, world = 0.002 } },
+    [2072] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [2073] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [2074] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [2075] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [2076] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [2077] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [2078] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [2079] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [2080] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [2081] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [2082] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [2083] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [2084] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [2085] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [2086] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [2087] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [2088] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2089] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2090] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2091] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2092] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2093] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2094] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2095] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2096] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [2097] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [281] = { [22738] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [282] = { [22738] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [301] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
     [341] = { [23025] = { bg = 0.015, duel = 0.015, world = 0.01 } },
     [342] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [343] = { [23025] = { bg = 0.015, duel = 0.015, world = 0.01 } },
+    [344] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [345] = { [23047] = { bg = 0.005, duel = 0.005, world = 0.005 } },
+    [346] = { [23047] = { bg = 0.005, duel = 0.005, world = 0.005 } },
     [347] = { [23048] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [348] = { [23048] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [361] = { [23158] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [362] = { [23158] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [381] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [382] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [383] = { [22738] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [384] = { [22738] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [386] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [387] = { [23025] = { bg = 0.015, duel = 0.015, world = 0.01 } },
+    [388] = { [23025] = { bg = 0.015, duel = 0.015, world = 0.01 } },
+    [389] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [390] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [391] = { [23047] = { bg = 0.005, duel = 0.005, world = 0.005 } },
+    [392] = { [23047] = { bg = 0.005, duel = 0.005, world = 0.005 } },
+    [393] = { [23048] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [394] = { [23048] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [395] = { [23158] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [396] = { [23158] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [397] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [398] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
+    [401] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [402] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
     [441] = { [24090] = { bg = 0.02, duel = 0.008, world = 0.016 } },
+    [522] = { [23048] = { bg = 0.01, duel = 0.01, world = 0.005 } },
     [537] = { [22738] = { bg = 0.03, duel = 0.03, world = 0.02 } },
     [538] = { [22804] = { bg = 0.004, duel = 0.004, world = 0.004 } },
+    [539] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
     [540] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
     [541] = { [23047] = { bg = 0.005, duel = 0.005, world = 0.005 } },
     [542] = { [23025] = { bg = 0.015, duel = 0.015, world = 0.01 } },
     [543] = { [23158] = { bg = 0.01, duel = 0.01, world = 0.005 } },
     [544] = { [23302] = { bg = 0.03, duel = 0.03, world = 0.02 } },
     [545] = { [22738] = { bg = 0.03, duel = 0.03, world = 0.02 } },
+    [546] = { [23025] = { bg = 0.015, duel = 0.015, world = 0.01 } },
     [547] = { [23047] = { bg = 0.005, duel = 0.005, world = 0.005 } },
     [548] = { [23048] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [549] = { [23044] = { bg = 0.01, duel = 0.01, world = 0.005 } },
     [550] = { [23158] = { bg = 0.01, duel = 0.01, world = 0.005 } },
+    [551] = { [23218] = { bg = 0.03, duel = 0.012, world = 0.025 } },
   },
-  sets = {
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 22738, text = "Reduces the cooldown of your Intercept ability by 5 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 281,
-      items = {16509,16510,16513,16514,16515,16516,272477,272478,272479,272480,272481,272637},
-      name = "Champion's Battlegear",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 22738, text = "Reduces the cooldown of your Intercept ability by 5 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 282,
-      items = {16405,16406,16429,16430,16431,16432,272716,272717,272738,272739,272740,272741},
-      name = "Lieutenant Commander's Battlegear",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 301,
-      items = {16518,16519,16521,16522,16523,16524,272485,272488,272489,272609,272625,272647},
-      name = "Champion's Earthshaker",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.015, duel = 0.015, world = 0.01 }, spell = 23025, text = "Reduces the cooldown of your Blink spell by 1.5 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 343,
-      items = {16369,16391,16413,16414,16415,16416,272701,272703,272722,272723,272724,272725},
-      name = "Lieutenant Commander's Regalia",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 344,
-      items = {17594,17596,17598,17599,17600,17601,272810,272812,272814,272815,272816,272817},
-      name = "Lieutenant Commander's Raiment",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.005, duel = 0.005, world = 0.005 }, spell = 23047, text = "Reduces the casting time of your Immolate spell by 0.2 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 345,
-      items = {17570,17571,17572,17573,17576,17577,272548,272549,272552,272553,272630,272643},
-      name = "Champion's Threads",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.005, duel = 0.005, world = 0.005 }, spell = 23047, text = "Reduces the casting time of your Immolate spell by 0.2 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 346,
-      items = {17562,17564,17566,17567,17568,17569,272657,272671,272794,272796,272800,272801},
-      name = "Lieutenant Commander's Threads",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23048, text = "Reduces the cooldown of your Gouge ability by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 348,
-      items = {16392,16396,16417,16418,16419,16420,272704,272708,272726,272727,272728,272729},
-      name = "Lieutenant Commander's Vestments",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { agi = 20 } } }, spell = 14384, stats = { agi = 20 }, text = "+20 Agility." },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23158, text = "Reduces the cooldown of your Concussive Shot by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 361,
-      items = {16525,16526,16527,16528,16530,16531,272490,272491,272492,272495,272496,272640},
-      name = "Champion's Pursuit",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { agi = 20 } } }, spell = 14384, stats = { agi = 20 }, text = "+20 Agility." },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23158, text = "Reduces the cooldown of your Concussive Shot by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 362,
-      items = {16401,16403,16425,16426,16427,16428,272713,272715,272734,272735,272736,272737},
-      name = "Lieutenant Commander's Pursuit",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 381,
-      items = {16393,16397,16421,16422,16423,16424,272705,272709,272730,272731,272732,272733},
-      name = "Lieutenant Commander's Sanctuary",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 382,
-      items = {16494,16496,16501,16502,16503,16504,272462,272469,272470,272471,272472,272614},
-      name = "Champion's Sanctuary",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 22738, text = "Reduces the cooldown of your Intercept ability by 5 sec." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 383,
-      items = {16541,16542,16543,16544,16545,16548,272506,272507,272508,272509,272510,272513},
-      name = "Warlord's Battlegear",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 22738, text = "Reduces the cooldown of your Intercept ability by 5 sec." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 384,
-      items = {16477,16478,16479,16480,16483,16484,272786,272787,272788,272789,272792,272793},
-      name = "Field Marshal's Battlegear",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 386,
-      items = {16573,16574,16577,16578,16579,16580,272538,272539,272542,272543,272544,272545},
-      name = "Warlord's Earthshaker",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.015, duel = 0.015, world = 0.01 }, spell = 23025, text = "Reduces the cooldown of your Blink spell by 1.5 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 387,
-      items = {16533,16534,16535,16536,16539,16540,272498,272499,272500,272501,272504,272505},
-      name = "Warlord's Regalia",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.015, duel = 0.015, world = 0.01 }, spell = 23025, text = "Reduces the cooldown of your Blink spell by 1.5 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 388,
-      items = {16437,16440,16441,16442,16443,16444,272746,272749,272750,272751,272752,272753},
-      name = "Field Marshal's Regalia",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 389,
-      items = {17602,17603,17604,17605,17607,17608,272818,272819,272820,272821,272823,272824},
-      name = "Field Marshal's Raiment",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 390,
-      items = {17618,17620,17622,17623,17624,17625,272570,272572,272574,272575,272576,272577},
-      name = "Warlord's Raiment",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.005, duel = 0.005, world = 0.005 }, spell = 23047, text = "Reduces the casting time of your Immolate spell by 0.2 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 391,
-      items = {17586,17588,17590,17591,17592,17593,272554,272556,272558,272559,272560,272561},
-      name = "Warlord's Threads",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.005, duel = 0.005, world = 0.005 }, spell = 23047, text = "Reduces the casting time of your Immolate spell by 0.2 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 392,
-      items = {17578,17579,17580,17581,17583,17584,272802,272803,272804,272805,272807,272808},
-      name = "Field Marshal's Threads",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23048, text = "Reduces the cooldown of your Gouge ability by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 393,
-      items = {16558,16560,16561,16562,16563,16564,272523,272525,272526,272527,272528,272529},
-      name = "Warlord's Vestments",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23048, text = "Reduces the cooldown of your Gouge ability by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 394,
-      items = {16446,16453,16454,16455,16456,16457,272755,272762,272763,272764,272765,272766},
-      name = "Field Marshal's Vestments",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23158, text = "Reduces the cooldown of your Concussive Shot by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { agi = 20 } } }, spell = 14384, stats = { agi = 20 }, text = "+20 Agility." },
-      },
-      id = 395,
-      items = {16462,16463,16465,16466,16467,16468,272771,272772,272774,272775,272776,272777},
-      name = "Field Marshal's Pursuit",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23158, text = "Reduces the cooldown of your Concussive Shot by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { agi = 20 } } }, spell = 14384, stats = { agi = 20 }, text = "+20 Agility." },
-      },
-      id = 396,
-      items = {16565,16566,16567,16568,16569,16571,272530,272531,272532,272533,272534,272536},
-      name = "Warlord's Pursuit",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 397,
-      items = {16448,16449,16450,16451,16452,16459,272757,272758,272759,272760,272761,272768},
-      name = "Field Marshal's Sanctuary",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 398,
-      items = {16549,16550,16551,16552,16554,16555,272514,272515,272516,272517,272519,272520},
-      name = "Warlord's Sanctuary",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 401,
-      items = {16409,16410,16433,16434,16435,16436,272852,272853,272854,272855,273363,273365},
-      name = "Lieutenant Commander's Aegis",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 402,
-      items = {16471,16472,16473,16474,16475,16476,273329,273330,273331,273332,273333,273334},
-      name = "Field Marshal's Aegis",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23048, text = "Reduces the cooldown of your Gouge ability by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 522,
-      items = {22856,22864,22879,22880,23257,23258,272467,272473,272474,272475,272476,272608},
-      name = "Champion's Vestments",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 539,
-      items = {22852,22863,22877,22878,23253,23254,272464,272606,272626,272627,272641,272642},
-      name = "Champion's Refuge",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.015, duel = 0.015, world = 0.01 }, spell = 23025, text = "Reduces the cooldown of your Blink spell by 1.5 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 546,
-      items = {23290,23291,23304,23305,23318,23319,272453,272455,272457,272458,272459,272680},
-      name = "Champion's Regalia",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 549,
-      items = {23288,23289,23302,23303,23316,23317,272562,272563,272564,272565,272568,272569},
-      name = "Champion's Raiment",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 551,
-      items = {23280,23281,23294,23295,23308,23309,273373,273374,273375,273377,273379,273380},
-      name = "Lieutenant Commander's Refuge",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2072,
-      items = {272611,272619,272634,272649,272650,272663},
-      name = "Champion's Investiture",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 2073,
-      items = {273429,273431,273433,273434,273435,273436},
-      name = "Warlord's Investiture",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 2074,
-      items = {273421,273422,273423,273424,273426,273427},
-      name = "Field Marshal's Investiture",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.01, duel = 0.01, world = 0.005 }, spell = 23044, text = "Increases the duration of your Psychic Scream spell by 1 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2075,
-      items = {272677,272678,273443,273445,273447,273448},
-      name = "Lieutenant Commander's Investiture",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 2076,
-      items = {273413,273414,273415,273416,273418,273419},
-      name = "Warlord's Refuge",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 2077,
-      items = {273399,273400,273401,273402,273403,273404},
-      name = "Field Marshal's Refuge",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 2078,
-      items = {273391,273392,273393,273394,273395,273396},
-      name = "Field Marshal's Wildhide",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 2079,
-      items = {273405,273406,273407,273408,273410,273411},
-      name = "Warlord's Wildhide",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2080,
-      items = {273382,273383,273384,273385,273386,273387},
-      name = "Champion's Wildhide",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, pvp = { bg = 0.03, duel = 0.012, world = 0.025 }, spell = 23218, text = "Increases your movement speed by 15% while in Bear, Cat, or Travel Form. Only active outdoors." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2081,
-      items = {272656,272669,272670,273368,273370,273371},
-      name = "Lieutenant Commander's Wildhide",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2082,
-      items = {274244,274245,274246,274247,274256,274258},
-      name = "Champion's Aegis",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 2083,
-      items = {274250,274251,274252,274253,274254,274255},
-      name = "Warlord's Aegis",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2084,
-      items = {274226,274227,274230,274231,274232,274233},
-      name = "Champion's Vindication",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 2085,
-      items = {274236,274237,274238,274239,274240,274241},
-      name = "Warlord's Vindication",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2086,
-      items = {272718,272719,272742,272743,272744,272745},
-      name = "Lieutenant Commander's Vindication",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.03, duel = 0.03, world = 0.02 }, spell = 23302, text = "Reduces the cooldown of your Hammer of Justice by 10 sec." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 2087,
-      items = {272780,272781,272782,272783,272784,272785},
-      name = "Field Marshal's Vindication",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-        { count = 4, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2088,
-      items = {274177,274180,274181,274192,274194,274196},
-      name = "Lieutenant Commander's Earthshaker",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { ap = 40 } } }, spell = 14049, stats = { ap = 40, rap = 40 }, text = "+40 Attack Power." },
-      },
-      id = 2089,
-      items = {274183,274184,274187,274188,274189,274190},
-      name = "Field Marshal's Earthshaker",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2090,
-      items = {273355,273356,273357,273358,273359,273360},
-      name = "Champion's Wartide",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 2091,
-      items = {273344,273345,273348,273349,273350,273351},
-      name = "Warlord's Wartide",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2092,
-      items = {274217,274218,274219,274220,274221,274222},
-      name = "Lieutenant Commander's Wartide",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { healing = 44, sp = 15 } } },
-          spell = 467550,
-          stats = { heal = 44, sp = 15 },
-          text = "Increases healing done by up to 44 and damage done by up to 15 for all magical spells and effects.",
-        },
-      },
-      id = 2093,
-      items = {274206,274207,274210,274211,274212,274213},
-      name = "Field Marshal's Wartide",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2094,
-      items = {272484,272486,272487,272617,272636,272648},
-      name = "Champion's Thunderfist",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 2095,
-      items = {273336,273337,273340,273341,273342,273343},
-      name = "Warlord's Thunderfist",
-    },
-    {
-      bonuses = {
-        {
-          count = 2,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-        { count = 4, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        { count = 6, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-      },
-      id = 2096,
-      items = {274176,274178,274179,274193,274195,274197},
-      name = "Lieutenant Commander's Thunderfist",
-    },
-    {
-      bonuses = {
-        { count = 2, rows = { { on = "equip", st = { sta = 20 } } }, spell = 14467, stats = { sta = 20 }, text = "+20 Stamina." },
-        { count = 3, part = true, pvp = { bg = 0.004, duel = 0.004, world = 0.004 }, spell = 22804, text = "Improves your chance to get a critical strike with all Shock spells by 2%." },
-        {
-          count = 6,
-          rows = { { on = "equip", st = { sp = 23 } }, { on = "equip", st = { healing = 23 } } },
-          spell = 14047,
-          stats = { heal = 23, sp = 23 },
-          text = "Increases damage and healing done by magical spells and effects by up to 23.",
-        },
-      },
-      id = 2097,
-      items = {274198,274199,274202,274203,274204,274205},
-      name = "Field Marshal's Thunderfist",
-    },
-  },
+  sets = {},
 }

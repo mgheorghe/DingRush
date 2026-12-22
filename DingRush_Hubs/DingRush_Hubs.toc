@@ -3,6 +3,7 @@
 ## Notes: Precomputed quest-hub blocks for DingRush's live router (docs/ALGORITHM.md 6.2): quest and NPC IDs and DingRush's own numbers, no names or positions. Loaded on demand.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-DingRush-Kind: hubs
 ## X-DingRush-API: 2

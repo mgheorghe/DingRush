@@ -15,6 +15,7 @@ function A.Register(class, rows)
 end
 
 function A.Of(item, class)
+  if item.ab then return item.abc == class and item.ab or nil end -- a set bonus (#1083): its edits come with it
   local rows = A.items[class]
   if not rows or item.bare then return nil end -- bare: a comparison's stats alone
   local id = item.id or (type(item.link) == "string" and item.link:match("item:(%d+)"))
@@ -44,7 +45,9 @@ end
 -- The worn items' ability effects on the sheet: edits beside the talents', block value, healing a second.
 function A.Apply(sh, char, ctx, purpose, rows, ranks)
   local late, copied
-  for _, it in ipairs(char.items or {}) do
+  local items = char.items or {}
+  if DR.GearSets then items = DR.GearSets.With(items, char.owned, G.kn(ctx).TARGET_PLAYER, char.noBonus) end
+  for _, it in ipairs(items) do
     for _, e in ipairs(A.Of(it, char.class) or {}) do
       if e.k then
         late = late or {}

@@ -29,9 +29,10 @@ WowUp installs all the DingRush folders at once and updates them when a new vers
 To update, delete the old `DingRush*` folders from `Interface\AddOns` and copy in the new ones.
 
 Most folders are plans and data that load only for the race and class you play, so keeping them all costs nothing.
-Other addons are optional. Questie is the one that adds the most: with it DingRush can plan the way again from where you
-stand, without it DingRush follows the plan it came with. TomTom, GatherMate2 and TradeSkillMaster are used when they are
-there, and DingRush has its own arrow, gathering spots and auction prices (`/dr ahscan`) when they are not.
+Other addons are optional. DingRush brings its own quest data, so it can plan the way again from where you stand
+without Questie; with Questie installed it uses its own facts first and Questie's for anything missing. TomTom,
+GatherMate2 and TradeSkillMaster are used when they are there, and DingRush has its own arrow, gathering spots and
+auction prices (`/dr ahscan`) when they are not.
 
 After an update that adds folders, restart the game: `/reload` does not find new folders.
 

@@ -477,6 +477,7 @@ do
     -- #783: the dungeon map window
     self.dungeonMapBtn = small("M", "Open or close the dungeon map (/dr dungeon map)", function()
       local D = DR.Dungeon
+      if D and D.LoadMap then D.LoadMap() end -- #1116: the map is its own addon
       if D and D.MapShow then D.MapShow() end
     end)
     self.dungeonMapBtn:SetPoint("RIGHT", self.dungeonFold, "LEFT", -2, 0)

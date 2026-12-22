@@ -32,7 +32,7 @@ Value.K = K
 local num, myLevel = DR.U.num, DR.U.level
 local function nav() return DR.Nav end
 
--- Today's XP rates and copper prices: the fallbacks with a group's switch off (plan/Price.lua); readers outside this file ask Plan.XPRate, Plan.CopperPerSec, Plan.CopperSec or Plan.Mu.
+-- Today's XP rates and copper prices: the fallbacks with a group's switch off (route/plan/Price.lua); readers outside this file ask Plan.XPRate, Plan.CopperPerSec, Plan.CopperSec or Plan.Mu.
 -- One level's usual play time in seconds: 60 x (8 + 5L).
 function Value.LevelSec(level) return 60 * (K.LEVEL_MIN + K.LEVEL_PER * level) end
 
@@ -73,7 +73,7 @@ function Value.LamRoute(level)
   return lam
 end
 
--- #262: the readers in this file ask the one price (plan/Price.lua) when it is loaded; else today's rates.
+-- #262: the readers in this file ask the one price (route/plan/Price.lua) when it is loaded; else today's rates.
 local function xpRate(level, who, use)
   local P = DR.Plan
   if P and P.XPRate then return (P.XPRate(level, who, use)) end

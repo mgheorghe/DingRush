@@ -3,6 +3,7 @@
 ## Notes: Warm starts for DingRush: picks the DingRush_Warm_* route of your race, class and level for a character with no route of its own. Optional.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## Version: 1
 
 Seeds.lua

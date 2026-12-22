@@ -4,7 +4,7 @@ local S = DR.Settings
 local format, tostring, type, pairs, ipairs, pcall = string.format, tostring, type, pairs, ipairs, pcall
 local min = math.min
 local tsort, tconcat = table.sort, table.concat
-local say, W, label, button = S._.say, S._.W, S._.label, S._.button
+local say = S._.say
 
 -- #167: the active overrides (what you told the router that differs from its plain plan): one list for the NOW
 -- card's chip and the settings page's section. Each clears through its own command's path, which replans.
@@ -233,44 +233,6 @@ do
     say("/dr overrides clear - clears them all")
   end
 
-  -- The settings page's section: a header with "Clear all" and ROWS rows (label + Clear), refreshed with the page.
+  -- The settings page's section (O.Section, DingRush_Options/settings/Page.lua) shows ROWS rows.
   O.ROWS = 6
-  function O.Section(f, y)
-    local clearAll = button(f, "Clear all", 150, y + 4, 90, function() O.ClearAll() end)
-    label(f, "Active overrides", "GameFontNormal", 12, y)
-    y = y - 26
-    local none = label(f, "None: the route is the router's own plan.", "GameFontDisable", 32, y - 4, W - 60)
-    local rows = {}
-    for i = 1, O.ROWS do
-      local ry = y - (i - 1) * 24
-      local txt = label(f, "", "GameFontHighlight", 32, ry - 4, W - 160)
-      local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-      b:SetPoint("TOPLEFT", f, "TOPLEFT", W - 110, ry + 2)
-      b:SetSize(80, 22)
-      b:SetText("Clear")
-      b:SetScript("OnClick", DR.Safe("settings override clear", function() if b.entry then O.Clear(b.entry) end end))
-      b:SetScript("OnEnter", DR.Safe("settings override tip", function(self)
-        if GameTooltip and self.entry then
-          GameTooltip:SetOwner(self, "ANCHOR_TOP")
-          GameTooltip:AddLine(tostring(self.entry.tip), 1, 1, 1, true)
-          GameTooltip:Show()
-        end
-      end))
-      b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-      rows[i] = { text = txt, btn = b }
-    end
-    S.controls[#S.controls + 1] = { refresh = function()
-      local list = O.List()
-      none:SetShown(#list == 0)
-      clearAll:SetShown(#list > 0)
-      for i, r in ipairs(rows) do
-        local e = list[i]
-        r.btn.entry = e
-        r.text:SetText(e and e.short or "")
-        r.btn:SetShown(e ~= nil)
-      end
-    end }
-    S.overrideRows = rows
-    return y - O.ROWS * 24 - 8
-  end
 end

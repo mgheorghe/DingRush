@@ -3,6 +3,7 @@
 ## Notes: The warm routes of Alliance as zone stays: the plan DingRush's v6 router holds to (DingRush/plan/*.lua loads it). Loaded on demand.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-DingRush-Kind: plan6
 ## X-DingRush-Faction: Alliance

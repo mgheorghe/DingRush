@@ -3,6 +3,7 @@
 ## Notes: Where you can walk (#667): the coarse walk grid of DingRush's live distances.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## X-DingRush-Kind: data
 
 Walk.lua

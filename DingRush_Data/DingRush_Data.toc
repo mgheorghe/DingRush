@@ -3,6 +3,7 @@
 ## Notes: World data for DingRush: area to map, supply vendors, trails, fishing pools, NPC spots, dungeon bosses and loot, where-exactly hints. Loaded on demand. Not part of the MIT core.
 ## Author: MirceaDan
 ## Dependencies: DingRush
+## Group: DingRush
 ## LoadOnDemand: 1
 ## X-License: GPL-3.0
 ## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
