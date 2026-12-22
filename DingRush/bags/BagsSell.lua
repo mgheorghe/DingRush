@@ -34,11 +34,14 @@ function Live:AHWorthIt(id, vendor)
   return nil
 end
 
--- true / false: can your class ever use this weapon or armor subclass (SELL.WEAPONS / ARMOR); nil when unknown.
+-- true / false: can your class ever use this weapon or armor subclass (weapons: gear/ClassUse.lua; armor: SELL.ARMOR);
+-- nil when unknown.
 function Live:ClassCanUse(classID, sub)
   local ok, _, file = pcall(UnitClass, "player")
   file = ok and type(file) == "string" and file:upper() or nil
-  local t = (classID == 2 and SELL.WEAPONS) or (classID == 4 and SELL.ARMOR) or nil
+  local CU = DR.GearClassUse
+  if classID == 2 and CU then return CU.Can(file, 2, sub) end
+  local t = (classID == 4 and SELL.ARMOR) or nil
   local list = t and file and t[file]
   if not list or type(sub) ~= "number" then return nil end
   if (classID == 2 and (sub == 14 or sub == 20)) or (classID == 4 and sub == 0) then return true end

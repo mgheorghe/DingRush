@@ -100,7 +100,7 @@ function GS.Margin() return 1 + (tonumber(GS.Get("margin")) or 10) / 100 end
 local K, W, L = DR.Names.KEY, DR.Names.WORD, DR.Names.LABEL
 GS.STATS = {
   { keys = { K.sta }, name = W.sta, pawn = "Stamina", cost = 1,
-    why = "10 health a point: the tank's buffer, everyone's margin." },
+    why = "15 health a point: the tank's buffer, everyone's margin." },
   { keys = { K.str }, name = W.str, pawn = "Strength", cost = 1,
     why = "Attack power (2 a point for a warrior or paladin) and block value." },
   { keys = { K.agi }, name = W.agi, pawn = "Agility", cost = 1,

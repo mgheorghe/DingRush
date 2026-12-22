@@ -6,11 +6,11 @@ DR.GearSetData = {
       {
         count = 2,
         rows = {
-          { on = "equip", pve = 1, st = { done_pct = 0.0643, heal_pct = 0.0643 }, who = "tank" },
+          { on = "equip", pve = 1, st = { done_pct = 0.3025, heal_pct = 0.3025 }, who = "tank" },
           {
             on = "equip",
             pve = 1,
-            st = { done_pct = 0.0418, heal_pct = 0.0418 },
+            st = { done_pct = 0.1095, heal_pct = 0.1095 },
             who = "group leveling heal",
           },
         },
@@ -117,11 +117,11 @@ DR.GearSetData = {
       {
         count = 3,
         rows = {
-          { on = "equip", pve = 1, st = { done_pct = 0.1917, heal_pct = 0.1917 }, who = "tank" },
+          { on = "equip", pve = 1, st = { done_pct = 0.0974, heal_pct = 0.0974 }, who = "tank" },
           {
             on = "equip",
             pve = 1,
-            st = { done_pct = 0.1032, heal_pct = 0.1032 },
+            st = { done_pct = 0.062, heal_pct = 0.062 },
             who = "group leveling heal",
           },
         },
@@ -340,7 +340,7 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        rows = { { on = "equip", st = { ap = 15 }, w = 0.4, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 15 }, w = 0.4, wm = 0.4468, wp = 1 } },
         spell = 1292025,
         text = "+15 Attack Power against Humanoids.",
       },
@@ -408,7 +408,7 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        rows = { { on = "equip", st = { ap = 30 }, w = 0.15, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 30 }, w = 0.15, wm = 0.3508, wp = 0 } },
         spell = 18074,
         text = "+30 Attack Power against Undead.",
       },
@@ -1411,7 +1411,7 @@ DR.GearSetData = {
       },
       {
         count = 2,
-        rows = { { on = "equip", st = { sp = 53 }, w = 0.04, wp = 0 } },
+        rows = { { on = "equip", st = { sp = 53 }, w = 0.04, wm = 0.0452, wp = 0 } },
         spell = 1308237,
         text = "Increases damage done to Dragonkin by magical spells and effects by up to 53.",
       },
@@ -1424,7 +1424,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
-        rows = { { on = "equip", st = { ap = 30 }, w = 0.4, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 30 }, w = 0.4, wm = 0.4468, wp = 1 } },
         spell = 1298478,
         text = "+30 Attack Power against Humanoids.",
       },
@@ -3755,7 +3755,7 @@ DR.GearSetData = {
       {
         count = 6,
         rows = {
-          { on = "equip", st = { self_taken_pct = -0.8 }, who = "tank" },
+          { on = "equip", st = { self_taken_pct = -1.167 }, who = "tank" },
           { on = "equip", st = { self_taken_pct = -0.3 }, who = "heal group leveling" },
         },
         spell = 1302374,
@@ -4110,7 +4110,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -4123,7 +4123,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -4136,7 +4136,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -4149,7 +4149,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -5852,7 +5852,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wm = 0.4468, wp = 1 } },
         spell = 1301088,
         text = "Increases Attack Power against Humanoids by 36.",
       },
@@ -5930,7 +5930,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.25, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.25, wm = 0.0682, wp = 0 } },
         spell = 1301078,
         text = "Increases Attack Power against Beasts by 36.",
       },
@@ -5974,7 +5974,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wm = 0.4468, wp = 1 } },
         spell = 1301095,
         text = "Increases Attack Power against Humanoids by 36.",
       },
@@ -6128,7 +6128,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.15, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.15, wm = 0.3508, wp = 0 } },
         spell = 1301084,
         text = "Increases Attack Power against Undead by 36.",
       },
@@ -6273,7 +6273,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wm = 0.0433, wp = 0 } },
         spell = 1301090,
         text = "Increases Attack Power against Elementals by 36.",
       },
@@ -6460,7 +6460,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wm = 0.0458, wp = 0 } },
         spell = 1301075,
         text = "Increases Attack Power against Demons by 36.",
       },

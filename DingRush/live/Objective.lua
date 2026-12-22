@@ -142,7 +142,11 @@ end
 -- [5] kill credit {{npcIds}, creditNpc, text}.
 local srcCache = {}
 -- tests (new #57): forget the cached sources, e.g. after swapping QuestDB for a fixture
-function Live.ResetQuestSources() srcCache = {} end
+function Live.ResetQuestSources() -- (and the dungeon quest ranks made from them, #1168)
+  srcCache = {}
+  local D = DR.Dungeon
+  if D and D.ResetQuestRanks then D.ResetQuestRanks() end
+end
 function Live:QuestSources(q)
   local c = srcCache[q]
   if c ~= nil then return c or nil end

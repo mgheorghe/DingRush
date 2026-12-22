@@ -119,35 +119,71 @@ function Rank.Gain(M, char, item, ctx, partner)
 end
 
 local ORDER = { "str", "agi", "sta", "int", "spi", "ap", "sp", "healing", "defense", "armor" }
+local IN_ORDER = {}
+for _, k in ipairs(ORDER) do IN_ORDER[k] = true end
+
+local function statOf(x, k) return tonumber(k == "armor" and x.armor or (x.stats or {})[k]) or 0 end
 
 -- The site's "If you replace" block: item level, each stat change with its worth (weight x change, percent of the
 -- goal), and the score change. a, b: {ilvl, stats, armor, score}; weights: GearMath weights; goal: the goal now.
+-- #1130: the ten of ORDER first, then every other stat the two differ in, the biggest worth first, none-weighted last.
 function Rank.Diff(a, b, weights, goal)
   local out = { stats = {} }
   if a.ilvl and b.ilvl then out.ilvl = a.ilvl - b.ilvl end
   local den = (goal and goal ~= 0) and goal or nil
-  for _, k in ipairs(ORDER) do
-    local va = k == "armor" and a.armor or (a.stats or {})[k]
-    local vb = k == "armor" and b.armor or (b.stats or {})[k]
-    local d = (tonumber(va) or 0) - (tonumber(vb) or 0)
-    if d ~= 0 then
-      local w = weights and tonumber(weights[k])
-      out.stats[#out.stats + 1] = { k = k, d = d, worth = (w and den) and w * d / den * 100 or nil }
+  local keys, rest, seen = {}, {}, {}
+  for _, k in ipairs(ORDER) do keys[#keys + 1] = k end
+  for _, x in ipairs({ a, b }) do
+    for k in pairs(x.stats or {}) do
+      if not IN_ORDER[k] and not seen[k] then seen[k] = true rest[#rest + 1] = k end
     end
   end
+  local function add(k, list)
+    local d = statOf(a, k) - statOf(b, k)
+    if d == 0 then return end
+    local w = weights and tonumber(weights[k])
+    list[#list + 1] = { k = k, d = d, worth = (w and den) and w * d / den * 100 or nil }
+  end
+  for _, k in ipairs(keys) do add(k, out.stats) end
+  local more = {}
+  for _, k in ipairs(rest) do add(k, more) end
+  tsort(more, function(x, y)
+    local wx, wy = x.worth and abs(x.worth) or -1, y.worth and abs(y.worth) or -1
+    if wx ~= wy then return wx > wy end
+    return x.k < y.k
+  end)
+  for _, s in ipairs(more) do out.stats[#out.stats + 1] = s end
   if a.score and b.score then out.total = a.score - b.score end
   return out
 end
 
 local function signed(x, fmt) return (x >= 0 and "+" or "") .. format(fmt, x) end
 
+-- #1130: a chance reads as percent ("+2% dodge"); a stat outside the ten reads in words ("-17 holy spell damage")
+local PCT = { dodge = true, parry = true, block = true, crit = true, hit = true, spell_crit = true, spell_hit = true }
+local function statText(s)
+  local k = s.k
+  if PCT[k] then
+    local N = DR.Names
+    return signed(s.d, "%g") .. "% " .. ((N and N.WORD and N.WORD[k]) or k:gsub("_", " "))
+  end
+  if IN_ORDER[k] then return signed(s.d, "%d") .. " " .. k end
+  local school = k:match("^(%a+)_sp$")
+  local res = k:match("^(%a+)_res$")
+  local name = school and school .. " spell damage" or res and res .. " resistance" or k:gsub("_", " ")
+  return signed(s.d, "%g") .. " " .. name
+end
+
 -- noSets: leave out the set bonuses (gear/Advise.lua paints them as their own lines)
 function Rank.DiffText(diff, unit, noSets)
   local parts = {}
   if diff.ilvl and diff.ilvl ~= 0 then parts[#parts + 1] = "item level " .. signed(diff.ilvl, "%d") end
   for _, s in ipairs(diff.stats) do
-    local t = signed(s.d, "%d") .. " " .. s.k
-    if s.worth then t = t .. " (" .. signed(s.worth, "%.2f") .. "%)" end
+    local t = statText(s)
+    if s.worth then
+      local w = tonumber(format("%.2f", s.worth)) -- #1130: a loss that rounds to zero prints "0.00", never "+-0.00"
+      t = t .. " (" .. (w == 0 and s.worth < 0 and "0.00" or signed(s.worth, "%.2f")) .. "%)"
+    end
     parts[#parts + 1] = t
   end
   if diff.total then

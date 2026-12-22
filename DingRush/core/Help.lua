@@ -28,17 +28,14 @@ local function areaOf(w) for _, a in ipairs(DR.HELP_AREAS) do if a[1] == w then 
 function DR.PrintHelp(only)
   local w = only and only ~= "" and only or nil
   local a = w and areaOf(w)
-  if w and isCommand(w) then
-    DR.Print(helpLine(w))
-    if a then DR.Print(format("/dr help %s lists all the %s commands.", a[1], a[2])) end
-    return
-  end
+  if w and isCommand(w) then DR.Print(helpLine(w)) end
   local names = DR.CommandNames()
-  if a then
-    DR.Print(a[2] .. " (/dr <command>):")
-    for _, n in ipairs(names) do if DR.COMMAND_AREA[n] == a[1] then DR.Print("  " .. helpLine(n)) end end
+  if a then -- (an area word that is also a command, as gear: its own line above, then the area's others)
+    DR.Print(a[2] .. (w and isCommand(w) and ", the area's other commands" or "") .. " (/dr <command>):")
+    for _, n in ipairs(names) do if DR.COMMAND_AREA[n] == a[1] and n ~= w then DR.Print("  " .. helpLine(n)) end end
     return
   end
+  if w and isCommand(w) then return end
   DR.Print("v" .. tostring(DR.version) .. " commands (/dr <command>):") -- DR.Print puts "DingRush" in front
   for _, ar in ipairs(DR.HELP_AREAS) do
     local words = {}

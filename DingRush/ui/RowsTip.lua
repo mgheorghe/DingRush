@@ -384,7 +384,7 @@ function UI.BarValues(Nav)
   return {
     you = you, median = median, plan = plan, best = best, scaleMax = scaleMax, color = color,
     p10 = p50 and p10 or nil, p90 = p50 and p90 or nil, uncalibrated = uncal,
-    behind = tone == "far" or (drift == nil and you ~= nil and DR.BehindPlan(you, r)) or false,
+    behind = tone == "far" or (drift == nil and you ~= nil and not (Nav.AtMax and Nav.AtMax()) and DR.BehindPlan(you, r)) or false,
     drift = drift, tone = tone, driftLabels = UI.DriftLabels(drift),
     bestOff = best ~= nil and best > scaleMax, label = labels[1], labels = labels,
   }

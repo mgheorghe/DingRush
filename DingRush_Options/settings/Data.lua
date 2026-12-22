@@ -17,6 +17,7 @@ rows[#rows + 1] = { key = "streamCombat", label = "Go live: combat log positions
   set = function(v) command("stream", v and "combat on" or "combat off") end }
 rows[#rows + 1] = { key = "posMoving", label = "Seconds between position records while moving" }
 rows[#rows + 1] = { key = "posIdle", label = "Seconds between position records standing still" }
+rows[#rows + 1] = { key = "verChannel", label = "Version check channel" }
 rows[#rows + 1] = { key = "debug", label = "Debug messages in chat" }
 
 S.AddPage({ id = "data", name = "Data", area = "data", embed = true, rows = rows })

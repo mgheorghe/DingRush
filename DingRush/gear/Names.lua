@@ -155,6 +155,16 @@ N.INV_SALE = {
   "Trinket", "Back", "Main Hand", "Off Hand", "Ranged", "Tabard",
 }
 
+-- The parts of a role's goal, as GearMath.Explain names them
+N.TERMS = {
+  threat = "Threat a second", pack_alive = "Seconds alive against the pack",
+  boss_safe = "Seconds safe against the boss", hps = "Healing a second",
+  hps_paid = "Healing a second the mana pays for", health = "Health", dps_paid = "Damage a second the mana pays for",
+  cycle = "Seconds a kill takes, all in", ttk = "Seconds to kill", walk = "Seconds walking", rest = "Seconds resting",
+  death = "Deaths, in seconds", mount = "Mount, in seconds", burst = "Burst damage", kill = "Share of a kill",
+  alive_focus = "Seconds alive when focused", utility = "Item uses", effects = "Item effects",
+}
+
 -- The talent trees in the client's order
 N.TREES = {
   WARRIOR = { "Arms", "Fury", "Protection" }, PALADIN = { "Holy", "Protection", "Retribution" },

@@ -53,7 +53,7 @@ end
 -- The saved plan that runs now, by name; nil when another code, a level range or none does
 function PC.Running()
   local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
-  return type(R) == "table" and R.code and not R.range and R.name or nil
+  return type(R) == "table" and R.code and not R.range and not R.dungeon and R.name or nil
 end
 
 function PC.Rename(word, name)

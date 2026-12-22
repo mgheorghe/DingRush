@@ -139,10 +139,16 @@ function P.parts(sh, br, k, purpose)
 end
 
 local function goal(purpose, share)
-  return function(sh, br, k, sources)
+  return function(sh, br, k, sources, out)
     sources.classic, sources.assumed = true, true
     local a, got = min(max(k[share], 0), 1), P.parts(sh, br, k, purpose)
     got.utility = M.Effects.Utility(k)
+    if out then -- #1128: Explain's parts
+      G.term(out, "burst", got.burst, "dmg", a)
+      G.term(out, "kill", got.kill, "share", nil, "burst")
+      G.term(out, "alive_focus", got.alive, "s", 1 - a)
+      G.term(out, "utility", 1 + got.utility, "x", 1)
+    end
     return got.burst ^ a * got.alive ^ (1 - a) * (1 + got.utility), got
   end
 end

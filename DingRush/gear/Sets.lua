@@ -110,6 +110,7 @@ function Sets.PvpItem(ids, skip)
         local worth = b.pvp or (more[sid] or {})[b.spell]
         if worth then out.effects[#out.effects + 1] = DR.GearMath.Effects.Bonus(b.text, worth) end
         if not (worth or b.rows or b.ab or (b.stats and next(b.stats))) then out.marks = (out.marks or 0) + 1 end -- #1086
+        if b.rows and not (worth or b.ab) then out.alone = out.alone or {}; out.alone[#out.alone + 1] = b.rows end -- #1185
       end
     end
   end

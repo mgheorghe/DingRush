@@ -273,6 +273,9 @@ end
 -- (Nav.SubzoneAt), else a child map at that spot (a city inside a zone); nil when unknown.
 local function targetSub(Nav, map, x, y, s, zone)
   local sub = s and type(s.sub) == "string" and s.sub ~= "" and s.sub or nil
+  -- #1165: an NPC inside an instance, placed at its entrance: "Blackrock Spire entrance", never the zone next door
+  local ins = not sub and s and Nav.StepInside and Nav.StepInside(s)
+  if ins and ins.e and tonumber(ins.e.map) == map then sub = ins.name .. " entrance" end
   if not sub and Nav.SubzoneAt then sub = Nav.SubzoneAt(map, x, y) end
   if not sub and C_Map and C_Map.GetMapInfoAtPosition and x and y then
     local ok, info = pcall(C_Map.GetMapInfoAtPosition, map, x / 100, y / 100)

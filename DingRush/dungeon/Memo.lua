@@ -13,12 +13,13 @@ do
   local EMPTY_LOG = { n = 0 }
   D.MEMO_SEC = MEMO_SEC
   -- D.Dirty(): everything. "state": quests, kills, zones, not the advice (#845). "kill": as state, quest rows kept.
-  -- "ask": only the advice is asked; the memo sees what moved by its fields (#1024)
+  -- "ask": only the advice is asked; the memo sees what moved by its fields (#1024). "quests": the quest rows only (#1168)
   function D.Dirty(what, why)
     if what == "ask" then
       if D.AdviceDirty then D.AdviceDirty(nil, why, true) end
       return
     end
+    if what == "quests" then qgen = qgen + 1 return end
     gen = gen + 1
     if what ~= "kill" then qgen = qgen + 1 end
     if what ~= "state" and what ~= "kill" and D.AdviceDirty then D.AdviceDirty(nil, why) end
@@ -88,7 +89,8 @@ do
     out[23] = s and s.mode or false -- new #42
     if D.adviceChecked then D.adviceChecked = nil elseif D.AdviceCheck then D.AdviceCheck() end -- (once per GearCardNow)
     out[24] = D.AdviceGen and D.AdviceGen() or 0 -- #845
-    return 24
+    out[25] = D.PickGen and D.PickGen() or 0 -- #1167: the reward picks' (the advice's but the party's)
+    return 25
   end
 
   local function pack(...) return { n = select("#", ...), ... } end
@@ -116,10 +118,10 @@ do
   local NO_CLOCK = { questChains = true, gear = true }
   D.MEMO_NO_CLOCK = NO_CLOCK
   -- #1024: the quest rows read the log, the quest data, the dungeon, the level, GearQuest's index and the reward picks
-  -- (the advice): only these fields, field 1 their own gen (not kills, party, route, talents or the gear tile's asks)
-  local ONLY = { questChains = { 1, 2, 3, 4, 5, 17, 18, 20, 21, 23, 24 } }
+  -- (#1167: their gen, not the advice's): only these fields, field 1 their own gen (not kills, party, route or talents)
+  local ONLY = { questChains = { 1, 2, 3, 4, 5, 17, 18, 20, 21, 23, 25 } }
   local ALL = {}
-  for i = 1, 24 do ALL[i] = i end
+  for i = 1, 25 do ALL[i] = i end
   function D.Memo(slot, fn, ...)
     local k0 = state(cur)
     if NO_CLOCK[slot] then cur[22] = false end
@@ -161,7 +163,7 @@ do
     return unpack(res, 1, res.n)
   end
   D.MEMO_FIELDS = { "dirty", "data", "log", "mode", "mode key", "runs", "inside", "run", "run key", "kills", "free run",
-    "free kills", "party", "steps", "route", "step", "level", "here", "talents", "gear index", "gear index done", "10 s", "mode kind", "item advice" }
+    "free kills", "party", "steps", "route", "step", "level", "here", "talents", "gear index", "gear index done", "10 s", "mode kind", "item advice", "reward picks" }
   function D.MemoLines()
     local out = {}
     for slot, m in pairs(memo) do
@@ -310,7 +312,12 @@ do
   for _, ev in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM" }) do DR:On(ev, roster) end
   -- (#915: bag updates end the tiles through D.BagCheck, Core.lua, only when something they read came or went)
   -- item data arriving: only for an item the tiles asked for (D.ItemAsk), never for another addon's (#845)
-  local function itemData(_, item) if D.ItemAnswer(item) then D.AdviceDirty(item, "item loaded"); D.Dirty("state") end end
+  -- #1168: the quest rows only for a reward choice's (Blackrock Spire's loot loading rebuilt them once per item)
+  local function itemData(_, item)
+    if not D.ItemAnswer(item) then return end
+    D.AdviceDirty(item, "item loaded")
+    D.Dirty(D.RewardItem and D.RewardItem(item) and "state" or "kill")
+  end
   DR:On("GET_ITEM_INFO_RECEIVED", itemData)
   DR:On("ITEM_DATA_LOAD_RESULT", itemData)
 end

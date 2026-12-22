@@ -70,13 +70,17 @@ Nav.BEHIND_HOLD = 300
 -- #281 (Plan.K.behindDrift): behind when the plan's arrival drifted past BEHIND_DRIFT_MIN minutes of its own schedule
 -- (Plan.DriftLadder: held hand-ins counted), never on a pace. nil without the switch or a plan's drift: the pace rule.
 Nav.BEHIND_DRIFT_MIN = 10
+-- #1162: at the top level there is no "to 60": no pace, drift or behind-plan alert.
+function Nav.AtMax() return (tonumber(myLevel()) or 0) >= 60 end
 function Nav.BehindDrift()
+  if Nav.AtMax() then return nil end
   local Pl = DR.Plan
   if not (Pl and Pl.K and Pl.K.behindDrift and Pl.Get and Pl.DriftLadder) then return nil end
   return Pl.DriftLadder(Pl.Get())
 end
 -- #296: the plan's drift the window shows (seconds, positive: behind), switch or not; nil without a plan's drift.
 function Nav.DriftNow()
+  if Nav.AtMax() then return nil end
   local Pl = DR.Plan
   if not (Pl and Pl.Get and Pl.DriftShown) then return nil end
   return Pl.DriftShown(Pl.Get())
@@ -85,7 +89,9 @@ function Nav:BehindSample()
   local s, r = self.session, self.route
   local d = Nav.BehindDrift()
   local behind
-  if d then
+  if Nav.AtMax() then
+    behind = false
+  elseif d then
     behind = d > Nav.BEHIND_DRIFT_MIN * 60
   else
     local p30 = self.Pace30 and self:Pace30()
@@ -105,6 +111,7 @@ end
 -- arrival at 60 moved. Else (new #158) your 30-minute pace (the bar's) under the route's Monte Carlo P10 (v2 routes),
 -- else under 80 % of the plan's rate (DR.BehindPlan).
 function Nav:BehindTip(r)
+  if Nav.AtMax() then self.behindMin = nil return nil end
   local drift = Nav.BehindDrift()
   self.behindMin = nil
   if drift then

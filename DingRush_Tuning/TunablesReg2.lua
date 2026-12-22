@@ -480,10 +480,10 @@ R("GearMath", DR.GearMath.K, {
   LEVELING_BOSS_ABOVE = "levels|the boss in a leveling dungeon, above the character|",
   DUNGEON60_FROM = "level|at this level the level-60 dungeon targets replace the leveling ones|",
   DUNGEON60_PACK_ABOVE = "levels|the pack in a level-60 dungeon, above the character|",
-  DUNGEON60_BOSS_ABOVE = "levels|the boss in a level-60 dungeon, above the character|",
+  DUNGEON60_BOSS_ABOVE = "levels|the boss in a level-60 dungeon, above the character: the wings' end bosses are 62, none 63 (cMaNGOS, #1164)|classic",
   RAID_BOSS_ABOVE = "levels|a raid boss, above the character|classic",
   USE_RAID = "x|1: the tank and the group hit the raid boss; 0: the dungeon's boss|",
-  PACK_SIZE = "mobs|how many elites the tank is holding|ESTIMATE",
+  PACK_SIZE = "mobs|how many elites the tank is holding on trash (TRASH_SHARE of the fighting, #1164)|ESTIMATE",
   MOB_SWING_S = "s|a mob's swing, for blocks|classic",
   TRAVEL_S = "s|time between two solo mobs|ESTIMATE",
   DEATH_COST_S = "s|a death, corpse run and getting back to full|ESTIMATE",
@@ -512,7 +512,7 @@ R("GearMath", DR.GearMath.K, {
   PROC_CHANCE_PER_SPEED = "x|default proc chance per second of weapon speed (about 1.1 a minute)|classic",
   MECHANICAL_SHARE = "x|share of targets a conditional proc treats as mechanical|ESTIMATE",
   AP_PER_DPS = "ap|attack power that adds one weapon DPS|classic",
-  HEALTH_PER_STA = "hp|health from one stamina, before a racial|classic",
+  HEALTH_PER_STA = "hp|health from one stamina above the first 20, before a racial: 15 since Forever's 1 Dec 2026 hotfix (was 10, Kaivax)|forever",
   MANA_PER_INT = "mana|mana from one intellect, before a racial|classic",
   ARMOR_CONST = "armor|the constant in armor / (armor + const + per-level * level)|classic",
   ARMOR_PER_LEVEL = "armor|added to the armor constant per attacker level|classic",
@@ -634,6 +634,7 @@ R("GearReview", DR.GearReview.K, {
   ROWS = "count|rows listed, then more|",
   TIP_LEVELS = "levels|a tip for an item required at most this many levels above you|",
   MEM_DAYS = "days|a talent group's worn set stays that spec's gear this long|",
+  MEM_SAME = "share|#1166: a group's worn set with this share of its pieces in the other group's newer one is a stale copy: it keeps nothing|ESTIMATE",
 })
 
 -- Where a piece of gear comes from, in seconds (#390); the tools read these from docs/TUNABLES.md.

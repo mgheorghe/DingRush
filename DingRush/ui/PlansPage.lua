@@ -50,17 +50,19 @@ local function rangeCode(lo, hi, left)
   return DR.PlanCode.FromStays(staysOf(withRuns(has)), { name = Plans.RangeName(lo, hi), lo = lo, hi = hi, left = left })
 end
 
-local function dungeonRow(e, lo, hi, dm)
+local function dungeonRow(e, lo, hi, dm, mine)
+  local lv = lo and format("levels %s-%s", tostring(lo), tostring(hi or TOP)) or ""
   return { kind = "dungeon", id = "dungeon:" .. tostring(e.key), key = e.key, name = tostring(e.name),
-    detail = lo and format("levels %s-%s", tostring(lo), tostring(hi or TOP)) or "", active = dm ~= nil and dm.key == e.key }
+    detail = mine and lv .. ", your level" or lv, active = dm ~= nil and dm.key == e.key }
 end
--- Your side's dungeons outside your level, by level
+local function ofSide(e, faction) return type(e.side) ~= "string" or e.side:sub(1, 1) == tostring(faction):sub(1, 1) end
+-- Your side's dungeons outside your level, by level (#1160: always listed)
 local function otherDungeons(out, seen, dm)
   local d = DR.Dungeon and DR.Dungeon.Data and DR.Dungeon.Data()
   local _, _, faction = DR.Plan.CharInfo()
   local more = {}
   for _, e in ipairs(d and d.list or {}) do
-    if not seen[e.key] and (type(e.side) ~= "string" or e.side:sub(1, 1) == faction:sub(1, 1)) then more[#more + 1] = e end
+    if not seen[e.key] and ofSide(e, faction) then more[#more + 1] = e end
   end
   table.sort(more, function(a, b)
     local x, y = tonumber(a.lo) or TOP, tonumber(b.lo) or TOP
@@ -70,9 +72,21 @@ local function otherDungeons(out, seen, dm)
   for _, e in ipairs(more) do out[#out + 1] = dungeonRow(e, e.lo, e.hi, dm) end
 end
 
--- Every plan, in the page's order: { kind = "builtin" | "range" | "custom" | "dungeon", id, name, detail, active,
--- custom (can rename, delete) }. all: the dungeons outside your level too
-function Plans.List(all)
+-- #1161: your side's built-in attunement and key plans (DR.AttunePlans), by the level they open at
+local function attuneRows(add, R)
+  local _, _, faction = DR.Plan.CharInfo()
+  local f = tostring(faction or ""):sub(1, 1)
+  for _, p in ipairs(DR.AttunePlans or {}) do
+    if p.side:find(f, 1, true) then
+      add({ kind = "attune", id = "attune:" .. p.id, plan = p, name = p.v.name,
+        detail = format("from level %d: %s", p.level, p.unlocks), active = R ~= nil and R.code ~= nil and R.name == p.v.name })
+    end
+  end
+end
+
+-- Every plan, in the page's order: { kind = "builtin" | "range" | "custom" | "attune" | "dungeon", id, name, detail, active,
+-- custom (can rename, delete) }. #1160: every dungeon of your side, those of your level first
+function Plans.List()
   local out = {}
   local function add(e) out[#out + 1] = e end
   local R, dm = onlyRec(), dungeonOn()
@@ -95,19 +109,23 @@ function Plans.List(all)
     add({ kind = "custom", id = "code:" .. i, index = i, name = tostring(p.name), custom = true,
       detail = format("%d steps", tonumber(p.n) or 0), active = on ~= nil and on == p.name })
   end
+  attuneRows(add, R)
   local seen = {}
   local D = DR.Dungeon
+  local _, _, faction = DR.Plan.CharInfo()
   for _, r in ipairs(D and D.List and D:List() or {}) do
-    seen[r.e.key] = true
-    add(dungeonRow(r.e, r.lo, r.hi, dm))
+    if ofSide(r.e, faction) then
+      seen[r.e.key] = true
+      add(dungeonRow(r.e, r.lo, r.hi, dm, true))
+    end
   end
-  if all then otherDungeons(out, seen, dm) end
+  otherDungeons(out, seen, dm)
   return out
 end
 
 -- What runs now, in words, and whether that is your built-in plan
 function Plans.Now(list)
-  for _, e in ipairs(list or Plans.List(true)) do
+  for _, e in ipairs(list or Plans.List()) do
     if e.active then return e.name, e.kind == "builtin" end
   end
   local R, dm = onlyRec(), dungeonOn()
@@ -121,10 +139,10 @@ function Plans.Find(word)
   local w = tostring(word or ""):lower()
   local i = tonumber(w)
   if i then
-    local e = Plans.List(true)[i]
+    local e = Plans.List()[i]
     return e, e and i
   end
-  for k, e in ipairs(Plans.List(true)) do
+  for k, e in ipairs(Plans.List()) do
     if e.id:lower() == w or e.name:lower() == w then return e, k end
   end
   return nil
@@ -156,9 +174,10 @@ end
 function Plans.Select(e)
   if type(e) ~= "table" then return false, "no such plan" end
   local D, PC = DR.Dungeon, DR.PlanCode
-  if e.kind == "custom" or e.kind == "range" then
+  if e.kind == "custom" or e.kind == "range" or e.kind == "attune" then
     local v, why
     if e.kind == "range" then v, why = rangeCode(e.lo, e.hi, true)
+    elseif e.kind == "attune" then v = e.plan.v
     else
       local p = PC.Saved()[e.index]
       if not p then return false, "no such plan" end
@@ -177,6 +196,14 @@ function Plans.Select(e)
   if e.kind == "dungeon" then
     if not (D and D.Start) then return false, "dungeon mode is not loaded" end
     if onlyRec() then DR.Only.Clear() end
+    local de = D.Entry(e.key)
+    if not de then return false, "no such dungeon" end
+    if not D.Guide(e.key) then -- #1160: no prep guide of yours: the dungeon's own plan holds its quests
+      local n, why = DR.PlanCode.Run(DR.PlanCode.FromDungeon(de), de.name)
+      if not n then return false, tostring(why) end
+      local R = onlyRec()
+      if R then R.dungeon = e.key end
+    end
     if not D:Start(e.key) then return false, "no such dungeon" end
     return true
   end
@@ -231,7 +258,8 @@ function Plans.Export(e)
     return p.text, tonumber(p.n)
   end
   local v, why
-  if e.kind == "dungeon" then v = PC.FromDungeon(DR.Dungeon.Entry(e.key))
+  if e.kind == "attune" then v = e.plan.v
+  elseif e.kind == "dungeon" then v = PC.FromDungeon(DR.Dungeon.Entry(e.key))
   elseif e.kind == "range" then v, why = rangeCode(e.lo, e.hi)
   else v, why = PC.FromStays(staysOf(e.runs == true), { name = e.name }) end
   if not v then return nil, why end
@@ -241,7 +269,7 @@ function Plans.Export(e)
   return text, #v.steps
 end
 
-local HELP = "plans: /dr plans [all] | select <n> | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | open"
+local HELP = "plans: /dr plans | select <n> | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | open"
 
 -- "Levels 20-30 new name" -> the entry and the rest: a number or the longest name in front
 local function pick(text)
@@ -249,7 +277,7 @@ local function pick(text)
   if w and tonumber(w) then return Plans.Find(w), rest end
   local low = text:lower()
   local best
-  for _, e in ipairs(Plans.List(true)) do
+  for _, e in ipairs(Plans.List()) do
     for _, n in ipairs({ e.name:lower(), e.id:lower() }) do
       local after = low:sub(#n + 1, #n + 1)
       if low:sub(1, #n) == n and (after == "" or after == " ") and (not best or #n > best.n) then best = { e = e, n = #n } end
@@ -268,7 +296,7 @@ function Plans.Command(rest)
   local w, more = rest:match("^(%S*)%s*(.-)$")
   w = w:lower()
   if w == "" or w == "list" or w == "all" then
-    for i, e in ipairs(Plans.List(w == "all")) do
+    for i, e in ipairs(Plans.List()) do
       say(format("  %d. %s%s%s", i, e.name, e.active and " [active]" or "", e.detail ~= "" and " (" .. e.detail .. ")" or ""))
     end
     say(HELP)

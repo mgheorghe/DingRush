@@ -89,7 +89,10 @@ end
 local function ready(cd, pk) return min(1, (DR.GearPvPData and DR.GearPvPData.gap_s[pk.PVP_TYPE] or 0) / cd) end
 
 -- Seconds a use: its cooldown, in PvP once in `window` seconds when it is ready.
-local function useEvery(cd, window, pk) return pk and pk[window] / ready(cd, pk) or cd end
+local function useEvery(cd, window, pk)
+  if pk and pk.boss then return 1 / M.BossUp(cd, 0, pk) end -- #1164: at each boss pull
+  return pk and pk[window] / ready(cd, pk) or cd
+end
 
 local function avg(lo, hi)
   lo = tonumber(lo) or 0
@@ -267,6 +270,7 @@ local function uptime(when, cd, dur, pk)
   if when == "equip" or (dur and dur < 0) then return 1 end
   if dur == nil then return nil end
   if cd <= 0 then return nil end
+  if pk and pk.boss then return select(2, M.BossUp(cd, dur, pk)) end
   if pk then return ready(cd, pk) * min(1, dur / pk.PVP_BURST_S) end
   return dur ~= 0 and min(1, dur / cd) or 0
 end
@@ -275,7 +279,7 @@ end
 -- in a group STRUCK_OFF_TANK of one mob's (#775).
 function E.StruckPerS(purpose, k)
   local per = 1 / k.MOB_SWING_S
-  if purpose == "tank" then return per * k.PACK_SIZE end
+  if purpose == "tank" then return per * M.tank_mobs(k) end
   if purpose == "heal" or purpose == "group" then return per * k.STRUCK_OFF_TANK end
   return per
 end
@@ -376,7 +380,7 @@ E.Plain = plain
 
 -- A use a PvP run leaves out (#954): it burns its wearer, or needs a seat or a cast (`ignored` of data/gear/pvp_effects.json).
 local function ignored(rec, pk)
-  return pk and DR.GearPvPData and DR.GearPvPData.ignored[rec.spell] or false
+  return pk and not pk.boss and DR.GearPvPData and DR.GearPvPData.ignored[rec.spell] or false
 end
 
 -- #962: the effects neither the tooltip's words nor its numbers can say (a spell proc, threat, a condition's share, a
@@ -408,16 +412,21 @@ function E.RowRate(row, item, weapon, k, often, land, swings)
   return r
 end
 
--- The share of a row that counts: in PvP no target is undead or a dragon (wp), a dungeon is no forest (wd).
+-- The share of a row that counts: in PvP no target is undead or a dragon (wp), a dungeon or raid is no forest (wd); a
+-- dungeon from DUNGEON_MIX_FROM fights the creature types measured on its bosses and trash (wm, gear_client.mixes).
 local INDOORS = { tank = true, heal = true, group = true }
-function E.Share(row, k, purpose)
+function E.Share(row, k, purpose, level)
   if k.TARGET_PLAYER then return row.wp or row.w or 1 end
-  return INDOORS[purpose or ""] and row.wd or row.w or 1
+  if not INDOORS[purpose or ""] then return row.w or 1 end
+  if (k.USE_RAID or 0) < 0.5 and level and level >= (k.DUNGEON_MIX_FROM or level + 1) then return row.wm or row.wd or row.w or 1 end
+  return row.wd or row.w or 1
 end
 
 -- The time a use row is up, in PvP of the burst window (gear_pvp_effects.retime).
-function E.UseUp(row, k, dur)
+function E.UseUp(row, k, dur, purpose)
   dur = dur or row.dur or 0
+  local b = not row.pve and M.BossUse(k, purpose)
+  if b then return select(2, M.BossUp(row.cd, dur, b)) end
   if not k.TARGET_PLAYER then return dur / row.cd end
   return uptime("use", row.cd, dur, k) * situational("use", k)
 end
@@ -447,15 +456,15 @@ end
 local function priceRows(rows, item, k, out, opt, pk)
   local often = opt.often or { cast = 0, heal = 0, swing = 1, shoot = 0 }
   for _, row in ipairs(rows) do
-    local w, dur, sit = E.Counts(row, opt.class, opt.purpose) and E.Share(row, k, opt.purpose) or 0,
+    local w, dur, sit = E.Counts(row, opt.class, opt.purpose) and E.Share(row, k, opt.purpose, opt.level) or 0,
       E.Lasts(row, k, often, (item.weapon or opt).speed, opt.purpose), situational(row.on, k)
     if row.f then w = w * often.shoot end
     local whom = row.stun and opt.purpose == "tank" and "leveling" or opt.purpose -- only the attacker is stunned, not the pack
     local r = E.RowRate(row, item, item.weapon or { speed = opt.speed }, k, often, 1, E.StruckPerS(whom, k))
     local up = row.on == "equip" and 1 or min(1, r * dur) * sit
-    if pk and row.on == "use" then
-      up = row.cd and E.UseUp(row, k, dur) or 0
-      if row.mana then r = 1 / useEvery(row.cd, "PVP_FIGHT_S", pk) end
+    if pk and row.on == "use" and not (pk.boss and row.pve) then -- a mob-counted (pve) row keeps its cooldown
+      up = row.cd and E.UseUp(row, k, dur, opt.purpose) * (pk.boss and sit or 1) or 0
+      if row.mana or pk.boss then r = row.cd and 1 / useEvery(row.cd, "PVP_FIGHT_S", pk) or 0 end
     end
     if w == 0 then r = 0
     elseif row.abs then out[#out + 1] = { struck = row, uptime = w, item = item, often = often } -- M.absorbed, at the swings of the form worn
@@ -504,7 +513,7 @@ end
 -- times the uses for its type.
 function E.Of(item, k, opt)
   local out = {}
-  local pk = k.TARGET_PLAYER and k or nil
+  local pk = k.TARGET_PLAYER and k or M.BossUse(k, (opt or {}).purpose)
   local rows = E.Rows(item)
   local hps = regen(item, rows)
   if hps > 0 then out[1] = { stats = { shield_ps = hps }, uptime = 1 } end
@@ -547,10 +556,18 @@ end
 
 -- #1086: no bonus is worth 0. The marks an item counts (K.EFFECT_MARK of the goal each): its effect lines no role has a
 -- price for (E.marks, by id), and one when it is a set bonus or has rows and nothing of it counts for this class and purpose.
--- got: E.Of's; mine: the rows that count (Sheet.lua collect); pvp: a PvP run.
+-- got: E.Of's; mine: the rows that count (Sheet.lua collect); pvp: a PvP run, whose bonuses are one item (Sets.PvpItem).
 E.marks = {}
-function E.Marks(item, got, mine, class, pvp)
-  if item.marks then return item.marks end -- a PvP run's bonuses together (Sets.PvpItem)
+function E.Marks(item, got, mine, class, pvp, purpose)
+  if item.marks or item.alone then
+    local n = item.marks or 0
+    for _, rows in ipairs(item.alone or {}) do -- a bonus of rows alone none of which counts here (#1185)
+      local any = false
+      for _, row in ipairs(rows) do any = any or E.Counts(row, class, purpose) end
+      if not any then n = n + 1 end
+    end
+    return n
+  end
   if item.bare or (pvp and pvpPriced(item)) then return 0 end -- bare: a comparison's stats alone
   local id = item.id or (type(item.link) == "string" and item.link:match("item:(%d+)"))
   local n = E.marks[tonumber(id) or 0] or 0
@@ -753,7 +770,7 @@ function E.Skills(racial, mods, twohand)
   return out
 end
 
--- The sheet's share of the mob's damage still landing after stuns and slows.
-function E.Stopped(mods)
-  return max(0.2, 1 - min(mods.stun, 0.8)) * max(0.2, 1 - min(mods.slow, 0.8))
+-- The sheet's share of the mob's damage still landing after stuns and slows; immune: the share a stun misses (a boss).
+function E.Stopped(mods, immune)
+  return max(0.2, 1 - min(mods.stun * (1 - (immune or 0)), 0.8)) * max(0.2, 1 - min(mods.slow, 0.8))
 end

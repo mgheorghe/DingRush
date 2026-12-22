@@ -33,14 +33,7 @@ end
 -- #125: selling gear and goods nothing needs (Live:GearSellAdvice, Live:QuestUse). One table: the
 -- main chunk is near Lua's 200-locals limit.
 local SELL = {
-  -- weapon (classID 2) and armor (classID 4) subclasses a class can ever use in Classic (a trainer
-  -- included); Miscellaneous (2/14, 4/0) and fishing poles (2/20) are anyone's
-  WEAPONS = {
-    WARRIOR = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 13, 15, 16, 18 }, PALADIN = { 0, 1, 4, 5, 6, 7, 8 },
-    HUNTER = { 0, 1, 2, 3, 6, 7, 8, 10, 13, 15, 16, 18 }, ROGUE = { 2, 3, 4, 7, 13, 15, 16, 18 },
-    PRIEST = { 4, 10, 15, 19 }, SHAMAN = { 0, 1, 4, 5, 10, 13, 15 }, MAGE = { 7, 10, 15, 19 },
-    WARLOCK = { 7, 10, 15, 19 }, DRUID = { 4, 5, 10, 13, 15 },
-  },
+  -- armor (classID 4) subclasses a class can ever use; Miscellaneous (4/0) is anyone's. Weapons: gear/ClassUse.lua
   ARMOR = {
     WARRIOR = { 1, 2, 3, 4, 6 }, PALADIN = { 1, 2, 3, 4, 6, 7 }, HUNTER = { 1, 2, 3 }, ROGUE = { 1, 2 },
     PRIEST = { 1 }, SHAMAN = { 1, 2, 3, 6, 9 }, MAGE = { 1 }, WARLOCK = { 1 }, DRUID = { 1, 2, 8 },

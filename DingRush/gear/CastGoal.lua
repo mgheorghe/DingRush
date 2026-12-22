@@ -7,6 +7,12 @@ local on, mob_hp, spirit_regen, food_rate = G.on, G.mob_hp, G.spirit_regen, G.fo
 local incoming, one_mob, fight_levels, armor_reduction = G.incoming, G.one_mob, G.fight_levels, G.armor_reduction
 local cycle_s
 
+-- #1128: one part of a goal for GearMath.Explain: what it counts is its power in the goal (nil: a share of another part)
+local function term(out, id, value, unit, counts, of)
+  out[#out + 1] = { id = id, value = value, unit = unit, counts = counts, of = of }
+end
+G.term = term
+
 local function hp_regen(sh, k)
   return max(0.5, k.HP_REGEN_BASE + sh.spi * k.HP_REGEN_PER_SPI)
 end
@@ -100,9 +106,15 @@ cycle_s = function(sh, br, k, out)
   return cycle, risk * 3600 / max(cycle, 0.05)
 end
 
-local function goal_leveling(sh, br, k, sources)
+local function goal_leveling(sh, br, k, sources, out)
   sources.classic, sources.assumed = true, true
-  return 3600 / max(cycle_s(sh, br, k), 0.05)
+  if not out then return 3600 / max(cycle_s(sh, br, k), 0.05) end
+  local c = {}
+  local cycle = cycle_s(sh, br, k, c)
+  term(out, "cycle", max(cycle, 0.05), "s", -1)
+  for _, id in ipairs({ "ttk", "walk", "rest", "death" }) do term(out, id, c[id], "s", nil, "cycle") end
+  term(out, "mount", cycle - (c.ttk + c.walk + c.rest + c.death), "s", nil, "cycle")
+  return 3600 / max(cycle, 0.05)
 end
 
 local function alive(sh, mob, k)
@@ -115,10 +127,16 @@ local function safe(sh, mob, k)
   local GT = DR.GearTable
   local tab = GT and GT.Mob and GT.Mob(sh, mob.level, k) or { hit = 100 }
   local raw = mob.dps * mob.swing -- under level 60 the model's estimate: the raid priority starts at level 1
-  if mob.level >= 63 and k.USE_RAID >= 0.5 then raw = k.RAID_BOSS_SWING elseif mob.level >= 60 then raw = k.DUNGEON60_BOSS_SWING end
-  local hit = raw * (1 - armor_reduction(sh.armor, mob.level, k)) * (sh.self_taken or 1) * (sh.stopped or 1)
+  if mob.level >= 63 and k.USE_RAID >= 0.5 then raw = k.RAID_BOSS_SWING elseif mob.level >= 60 then raw = k.DUNGEON60_BOSS_SWING * (k.DUNGEON50_DPS or 1) end
+  local hit = raw * (1 - armor_reduction(sh.armor, mob.level, k)) * (sh.self_taken or 1) * (sh.stopped_boss or sh.stopped or 1)
   local risk = max(M.burst_risk(sh, tab, hit, mob.swing, k, death_chance, mob), 1e-12)
-  return k.HEAL_WINDOW_S * (0.5 / risk) ^ (1 / k.DEATH_SPAN)
+  return k.HEAL_WINDOW_S * (0.5 / risk) ^ (1 / k.DEATH_SPAN), hit, tab
+end
+
+-- #1128: a mob's attack table as Explain shows it
+local function swing_table(tab)
+  return { miss = tab.miss or 0, dodge = tab.dodge or 0, parry = tab.parry or 0, block = tab.block or 0,
+    crit = tab.crit or 0, crush = tab.crush or 0, hit = tab.hit or 0 }
 end
 
 -- A long fight: casting stops CAST_REGEN_LOSS of the spirit regeneration; cast_regen talents keep a share.
@@ -127,11 +145,7 @@ local function fight_regen(sh, k)
   return sh.mp5 / 5 + spirit_regen(sh, k) * (1 - lost)
 end
 
--- The boss fight the mana must last: a raid boss with USE_RAID at the level-60 dungeons, else a dungeon's
-local function fight_s(sh, k)
-  if sh.level >= k.DUNGEON60_FROM and k.USE_RAID >= 0.5 then return k.RAID_FIGHT_S end
-  return k.FIGHT_LENGTH_S
-end
+local fight_s = M.fight_s -- the boss fight the mana must last (gear/K.lua)
 
 local function uptime(sh, br, k)
   if br.tap and (br.tap[1] or 0) > 0 then return 1 end -- Life Tap: in a group the healers pay the health (#898)
@@ -163,28 +177,48 @@ local function funded_tps(sh, br, k)
   return total
 end
 
-local function goal_tank(sh, br, k, sources)
+local function goal_tank(sh, br, k, sources, out)
   sources.assumed, sources.classic = true, true
   local a = min(max(k.THREAT_SHARE, 0), 1)
   local tps = max(funded_tps(sh, br, k), 0.05)
   local packL, bossL = fight_levels(sh.level, k)
-  local pack = alive(sh, one_mob(packL, k, true, k.PACK_SIZE, false), k)
-  local boss = safe(sh, one_mob(bossL, k, false, 1, true), k)
-  local span = sqrt(max(pack, 0.05) * max(boss, 0.05))
+  local packMob, bossMob = one_mob(packL, k, true, k.PACK_SIZE, false), one_mob(bossL, k, false, 1, true)
+  local pack = alive(sh, packMob, k)
+  local boss, hit, tab = safe(sh, bossMob, k)
+  local t = min(max(k.TRASH_SHARE or 0, 0), 1) -- #1164: boss fights first
+  local span = max(pack, 0.05) ^ t * max(boss, 0.05) ^ (1 - t)
+  if out then
+    term(out, "threat", tps, "threat_s", a)
+    term(out, "pack_alive", max(pack, 0.05), "s", (1 - a) * t)
+    term(out, "boss_safe", max(boss, 0.05), "s", (1 - a) * (1 - t))
+    local GT = DR.GearTable
+    out.swings = { health = sh.health,
+      pack = { level = packMob.level, table = swing_table(GT.Mob(sh, packMob.level, k)), dps_taken = incoming(sh, packMob, k) },
+      boss = { level = bossMob.level, table = swing_table(tab), hit = hit, blocked = max(0, hit - sh.block_value),
+        crit = hit * (1 + (k.CRIT_BONUS or 1)), crush = hit * (k.CRUSH_MULT or 1.5) } }
+  end
   return (tps ^ a) * (span ^ (1 - a))
 end
 
-local function goal_group(sh, br, k, sources)
+local function goal_group(sh, br, k, sources, out)
   sources.assumed = true
-  return M.kept(br.dps, br.dps_free or 0, uptime(sh, br, k), k)
+  local dps = M.kept(br.dps, br.dps_free or 0, uptime(sh, br, k), k)
+  if out then term(out, "dps_paid", dps, "dmg_s", 1) end
+  return dps
 end
 
-local function goal_heal(sh, br, k, sources)
+local function goal_heal(sh, br, k, sources, out)
   sources.assumed = true
   local a = min(max(k.HEAL_BURST_SHARE, 0), 1)
   local burst = max(br.hps, 0.05)
   local sustained = max(burst * uptime(sh, br, k), 0.05)
-  return (burst ^ a) * (sustained ^ (1 - a)) * (max(sh.health, 1) ^ k.HEAL_HEALTH_POWER)
+  local health = max(sh.health, 1)
+  if out then
+    term(out, "hps", burst, "heal_s", a)
+    term(out, "hps_paid", sustained, "heal_s", 1 - a)
+    term(out, "health", health, "hp", k.HEAL_HEALTH_POWER)
+  end
+  return (burst ^ a) * (sustained ^ (1 - a)) * (health ^ k.HEAL_HEALTH_POWER)
 end
 
 local GOALS = { leveling = goal_leveling, tank = goal_tank, group = goal_group, heal = goal_heal }
@@ -200,9 +234,9 @@ local function purpose_of(char, spec)
 end
 
 local function target_of(purpose, level, k)
-  local pack, boss = fight_levels(level, k)
+  local _, boss = fight_levels(level, k)
   if purpose == "group" then return boss end
-  if purpose == "tank" then return pack end
+  if purpose == "tank" then return boss end -- #1164: the threat that counts is on the boss
   return level
 end
 

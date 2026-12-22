@@ -88,7 +88,8 @@ function M.Character(race, class, spec, level, opt)
   return char
 end
 
-function M.Run(char, ctx)
+-- terms: a list for the goal's parts (#1128, GearMath.Explain); nil on every scoring path
+function M.Run(char, ctx, terms)
   ctx = ctx or M.Ctx()
   local doc = M.Ensure(char.class)
   local _, spec = G.spec_row(doc, char.spec)
@@ -106,9 +107,11 @@ function M.Run(char, ctx)
       if row.src then sources[row.src] = true end
     end
   end
-  local goal, parts = G.goals[purpose](sh, br, k, sources)
+  local goal, parts = G.goals[purpose](sh, br, k, sources, terms)
   -- #1086: a researched share of the goal, and a mark for each bonus the model prices at nothing for the role
-  goal = goal * (1 + (sh.goal_pct or 0) / 100 + (k.EFFECT_MARK or 0) * (sh.marks or 0))
+  local scale = 1 + (sh.goal_pct or 0) / 100 + (k.EFFECT_MARK or 0) * (sh.marks or 0)
+  if terms then G.term(terms, "effects", scale, "x", 1) end
+  goal = goal * scale
   return { sheet = sh, breakdown = br, goal = goal, purpose = purpose,
     sources = sources, weakest = G.weakest(sources), pvp = parts }
 end

@@ -1693,6 +1693,17 @@ DR.GearMath.Register("PALADIN", {
     {
       effect = {
         {
+          abilities = {
+            "Consecration",
+            "Exorcism",
+            "Hammer of Justice",
+            "Holy Shock",
+            "Holy Strike",
+            "Holy Wrath",
+            "Light's Vigil",
+            "Repentance",
+            "Turn Undead",
+          },
           kind = "rating",
           per_rank = 4,
           school = "holy",

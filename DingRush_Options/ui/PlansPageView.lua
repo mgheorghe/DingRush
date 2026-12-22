@@ -14,7 +14,8 @@ V.SECTIONS = {
   { kind = "builtin", title = "Your built-in plan", note = "Select sets your Dungeons setting to match." },
   { kind = "range", title = "A part of it, by level", note = "Only that part's quests; your built-in plan comes back after." },
   { kind = "custom", title = "Your own plans", note = "Plan codes (DRP1:...) and the level ranges you saved. For this character." },
-  { kind = "dungeon", title = "Dungeons", note = "Its quests and the run first, then your plan goes on." },
+  { kind = "attune", title = "Attunements and keys", note = "Your side's chain from its first quest; quests done are skipped." },
+  { kind = "dungeon", title = "Dungeons", note = "All of your side's, your level first. Its quests and the run, then your plan goes on." },
 }
 
 local function fs(parent, font, x, y, w)
@@ -137,12 +138,9 @@ local function head(i)
   return h
 end
 
--- What a section's heading line holds at its right: Add a code, the level range to save, the dungeons of other levels
+-- What a section's heading line holds at its right: Add a code, the level range to save
 local function drawTools(kind, y)
   if kind == "custom" then at(V.add, W - 110, y)
-  elseif kind == "dungeon" then
-    V.more:SetText(V.all and "For my level" or "Show all")
-    at(V.more, W - 110, y)
   elseif kind == "range" then
     at(V.lo, W - 222, y - 1)
     at(V.to, W - 186, y - 6)
@@ -152,7 +150,7 @@ local function drawTools(kind, y)
 end
 
 local function draw()
-  local list = Plans.List(V.all)
+  local list = Plans.List()
   local now, own = Plans.Now(list)
   V.now:SetText("Active now: " .. now)
   if own then V.back:Hide() else V.back:Show() end
@@ -190,7 +188,6 @@ local function build(f)
   V.back:SetPoint("TOPLEFT", f, "TOPLEFT", W - 130, -56)
   V.status = fs(f, "GameFontHighlightSmall", X0, -80, W - X0)
   V.add = button(f, "Add a code", 110, function() DR.PlanCodeView.Open("paste") end)
-  V.more = button(f, "Show all", 110, function() V.all = not V.all; V.Refresh() end)
   local function saveRange()
     local ok, got = Plans.AddRange(V.lo:GetText(), V.hi:GetText())
     V.Refresh()

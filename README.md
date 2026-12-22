@@ -53,8 +53,9 @@ After an update that adds folders, restart the game: `/reload` does not find new
 
 The beta keeps a record of your play: quests, kills, loot, deaths, travel, money, skills, gear, and what you do next
 to the plan's steps. It also checks the game world against DingRush's copy: NPCs, quest areas, flight paths and
-vendors. Everything stays in DingRush's SavedVariables file on your computer. The addon sends nothing anywhere: a
-WoW addon can't.
+vendors. Everything stays in DingRush's SavedVariables file on your computer. The addon cannot send it anywhere: a
+WoW addon has no internet access. The only thing it tells other players' copies of DingRush is its own version
+number, so they can say when a newer one is out (the hidden channel for it can be turned off on the Data settings page).
 
 Nothing it records names your account, and what you choose to share never holds your character's name or realm, your
 other characters' names, chat, or other players' names. The world checks can be turned off in `/dr settings`, under

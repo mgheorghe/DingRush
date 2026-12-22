@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.356.0
+## Version: 0.7.398.5
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -30,6 +30,8 @@ core\PerfLogin.lua
 core\Modules.lua
 core\Saved.lua
 core\Help.lua
+gear\ClassUse.lua
+gear\NotYetData.lua
 core\SavedPrefs.lua
 data\Recs.lua
 core\Auras.lua
@@ -243,6 +245,7 @@ dungeon\Pick.lua
 dungeon\Modes.lua
 dungeon\Loot.lua
 dungeon\Inside.lua
+dungeon\BossPlace.lua
 dungeon\SetRoll.lua
 dungeon\Quests.lua
 dungeon\QuestTile.lua
@@ -311,6 +314,7 @@ ui\PlanPageRows.lua
 ui\PlanPagePins.lua
 ui\DataPage.lua
 Options.lua
+ui\AttunePlansData.lua
 ui\PlansPage.lua
 ui\AboutPage.lua
 route\nav\Nodes.lua
@@ -338,6 +342,7 @@ gear\CastGoal.lua
 gear\CastPvP.lua
 gear\Model.lua
 gear\Catalog.lua
+gear\Explain.lua
 gear\Known.lua
 gear\Live.lua
 gear\StandIn.lua

@@ -601,20 +601,7 @@ Model.DUNGEON = {
   LEARN_N0 = 3,         -- your own runs a learned factor needs to move half way (clear by dungeon, the wait)
   PARTY = 5,            -- the party the measurements are of
 }
--- the measured runs by dungeon: clear (minutes, the mean of first in to last out, runs back included), kills (a
--- run), n (runs), ml_off and elite (as ML_OFF and ELITE, of this dungeon's kills; none where the quest database does
--- not know the mobs: Dalaran, the Hall of Thanes); tools/dungeonruns.py over the runs and the saves (#231: 2 Dec)
-Model.DUNGEON.MEASURED = {
-  ScarletMonasteryGraveyard = { clear = 20.6, kills = 56.3, n = 3, ml_off = -2.5, elite = 0.53 },
-  ScarletMonasteryLibrary = { clear = 27.5, kills = 72.8, n = 4, ml_off = -2.7, elite = 1 },
-  ScarletMonasteryArmory = { clear = 22.2, kills = 70.2, n = 4, ml_off = -4.1, elite = 0.85 },
-  ScarletMonasteryCathedral = { clear = 29.1, kills = 65.9, n = 8, ml_off = -4.1, elite = 1 },
-  Gnomeregan = { clear = 83.2, kills = 265, n = 4, ml_off = -5.2, elite = 0.5 },
-  Dalaran = { clear = 110.8, kills = 166, n = 1 }, -- #231: one run with a death's run back
-  Stockade = { clear = 25.4, kills = 69, n = 1, ml_off = -3.6, elite = 1 },
-  HallOfThanes = { clear = 68.2, kills = 139, n = 2 }, -- #231
-  Deadmines = { clear = 57.6, kills = 161, n = 1, ml_off = -2.8, elite = 0.64 }, -- #231
-}
+Model.DUNGEON.MEASURED = {} -- the measured runs by dungeon: ModelGold.lua's (#1144: the size cap)
 local DK = Model.DUNGEON
 -- the number tunables' defaults (`/dr plan set dungeon.<NAME> default` puts one back)
 Model.DUNGEON_DEFAULT = {}

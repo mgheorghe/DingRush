@@ -89,7 +89,7 @@ local function collect(char, sources, ctx, purpose)
     end
   end
   local E, mods = M.Effects, M.Effects.Mods()
-  local opt = { purpose = purpose, class = char.class, speed = weapons.main and tonumber(weapons.main.speed) or 2, -- procs (#775)
+  local opt = { purpose = purpose, class = char.class, level = tonumber(char.level), speed = weapons.main and tonumber(weapons.main.speed) or 2, -- procs (#775)
     often = own[1] and G.often(char, ctx, purpose) }
   own.often = opt.often
   local k, kept = G.kn(ctx), ctx and ctx.fx -- a catalog's ctx keeps the worn items' effects over its list (#1045)
@@ -107,7 +107,7 @@ local function collect(char, sources, ctx, purpose)
       end
       E.Apply(g, mods, eff)
     end
-    mods.marks = mods.marks + E.Marks(it, got, mineOf[it], char.class, k.TARGET_PLAYER) -- #1086
+    mods.marks = mods.marks + E.Marks(it, got, mineOf[it], char.class, k.TARGET_PLAYER, purpose) -- #1086
   end
   return g, weapons, shield, procs, mods, own
 end
@@ -125,6 +125,13 @@ local function schools(e)
   if s == nil then return nil end
   if type(s) == "string" then return { s } end
   return s
+end
+
+local function only(names)
+  if type(names) ~= "table" then return nil end
+  local set = {}
+  for _, n in ipairs(names) do set[n] = true end
+  return set
 end
 
 local function when_ok(cond, w)
@@ -180,7 +187,8 @@ local function talent_add(t, e, v)
     else t.mult[stat] = (t.mult[stat] or 1) * (1 + v) end
   elseif kind == "rating" then
     local stat = G.stat(e.stat)
-    if SCOPED[stat] and e.school then t.scoped[#t.scoped + 1] = { stat = stat, school = schools(e), heal = false, value = v }
+    if SCOPED[stat] and e.school then
+      t.scoped[#t.scoped + 1] = { stat = stat, school = schools(e), heal = false, value = v, only = only(e.abilities) }
     else t.rating[stat] = (t.rating[stat] or 0) + v end
   elseif kind == "ability" then t.edits[#t.edits + 1] = { e.ability, e.field, e.mode, v }
   elseif kind == "convert" then t.convert[#t.convert + 1] = { e.from, e.to, v }
@@ -405,7 +413,7 @@ local function sheet(char, ctx)
     talent_scoped = tal.scoped, talent_refund = tal.refund, heal_mult = (mult.healing or 1) * (1 + emods.heal_pct / 100),
     self_taken = (mult.taken or 1) * (1 + emods.self_taken_pct / 100), offhand_mult = mult.offhand or 1, armor_ignore = (rating.armor_ignore or 0) / 100,
     cast_regen = min(rating.cast_regen or 0, 1),
-    stopped = M.Effects.Stopped(emods), shield_ps = emods.shield_ps, struck = emods.struck, run_speed = emods.run_speed,
+    stopped = M.Effects.Stopped(emods), stopped_boss = M.Effects.Stopped(emods, M.stun_immune(G.kn(ctx))), shield_ps = emods.shield_ps, struck = emods.struck, run_speed = emods.run_speed,
     mount_speed = emods.mount_speed, target_armor = emods.armor_down,
     goal_pct = emods.goal_pct, marks = emods.marks, -- #1086
   }

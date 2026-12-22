@@ -15,7 +15,7 @@ DR.GearMath.K = {
   LEVELING_BOSS_ABOVE = 2,
   DUNGEON60_FROM = 60,
   DUNGEON60_PACK_ABOVE = 1,
-  DUNGEON60_BOSS_ABOVE = 3,
+  DUNGEON60_BOSS_ABOVE = 2,
   RAID_BOSS_ABOVE = 3,
   USE_RAID = 0,
   PACK_SIZE = 3,
@@ -64,7 +64,7 @@ DR.GearMath.K = {
   BLOCK_SHARE = 0.1,
   ABSORB_STA_S = 28,
   AP_PER_DPS = 14,
-  HEALTH_PER_STA = 10,
+  HEALTH_PER_STA = 15,
   MANA_PER_INT = 15,
   ARMOR_CONST = 400,
   ARMOR_PER_LEVEL = 85,
@@ -84,6 +84,14 @@ DR.GearMath.K = {
   HEAL_WINDOW_S = 2.5,
   RAID_BOSS_SWING = 2071,
   DUNGEON60_BOSS_SWING = 580,
+  TRASH_SHARE = 0.1,
+  BOSS_STUN_IMMUNE = 0.2,
+  RAID_STUN_IMMUNE = 0.98,
+  BOSS_GAP_S = 360,
+  RAID_BOSS_GAP_S = 900,
+  OUTDOOR_DPS = 1.2,
+  DUNGEON50_DPS = 1.1,
+  DUNGEON_MIX_FROM = 50,
 }
 
 -- #947: the PvP purposes' own constants, never in K: a type's table would lose to them.
@@ -121,6 +129,40 @@ DR.GearMath.PVP_TARGET = {
     { 60, 3916, 3598 } },
 }
 
+-- Forever's 1 Dec 2026 hotfix (Kaivax): outdoor enemies deal 20% more, enemies in level 50+ dungeons 10%; raids as Classic.
+function DR.GearMath.hotfix_dps(level, k, indoor)
+  if not indoor then return k.OUTDOOR_DPS or 1 end
+  return (k.USE_RAID < 0.5 and level >= 50) and (k.DUNGEON50_DPS or 1) or 1
+end
+
+-- #1164: the mobs on a tank: a boss alone, for TRASH_SHARE of the fighting a pack of PACK_SIZE.
+function DR.GearMath.tank_mobs(k)
+  local t = k.TRASH_SHARE or 0
+  return t * k.PACK_SIZE + 1 - t
+end
+
+-- #1164: the share of the bosses a stun does not hold (cMaNGOS MechanicImmuneMask).
+function DR.GearMath.stun_immune(k)
+  return k.USE_RAID >= 0.5 and k.RAID_STUN_IMMUNE or k.BOSS_STUN_IMMUNE
+end
+
+-- #1164: in a dungeon or raid a use is pressed at each boss pull, when its cooldown came back since the last one.
+function DR.GearMath.BossUse(k, purpose)
+  if k.TARGET_PLAYER or not (purpose == "tank" or purpose == "heal" or purpose == "group") then return nil end
+  local raid = k.USE_RAID >= 0.5
+  return { boss = true, t = k.TRASH_SHARE or 0, fight = raid and k.RAID_FIGHT_S or k.FIGHT_LENGTH_S,
+    gap = raid and k.RAID_BOSS_GAP_S or k.BOSS_GAP_S }
+end
+
+-- #1164: (uses a second, share of the time up) of a use with cooldown cd and buff dur; the trash share at cd apart.
+function DR.GearMath.BossUp(cd, dur, b)
+  if cd <= 0 then return 0, 0 end
+  local n, up, at = 0, 0, 0
+  while at < b.fight do n, up, at = n + 1, up + math.min(dur, b.fight - at), at + cd end
+  local ready = math.min(1, b.gap / cd) * (1 - b.t) / b.fight
+  return ready * n + b.t / cd, ready * up + b.t * math.min(1, dur / cd)
+end
+
 -- Running dry of mana cuts only what costs it: swings, pets, taunts and item procs go on (#558).
 DR.GearMath.FREE_KINDS = { white = true, pet = true, threat_only = true }
 function DR.GearMath.kept(total, free, up, k)
@@ -133,14 +175,26 @@ function DR.GearMath.landed(sh, level, k)
   return math.max(0, 1 - (sh.dodge + gap + (sh.can_parry and sh.parry_base + gap or 0) + math.max(0, gap)) / 100)
 end
 
+-- The boss fight a goal is judged on: a raid boss with USE_RAID at the level-60 dungeons, else a dungeon's
+function DR.GearMath.fight_s(sh, k)
+  if sh.level >= k.DUNGEON60_FROM and k.USE_RAID >= 0.5 then return k.RAID_FIGHT_S end
+  return k.FIGHT_LENGTH_S
+end
+
 -- Health a second the items' absorbs and heals save: a proc at its rate, a when-struck one by the mob's swings that land (#898).
 function DR.GearMath.absorbed(sh, mob, k)
   local sum = sh.shield_ps or 0
   for _, e in ipairs(sh.struck or {}) do
-    local weapon = e.item and e.item.weapon or (sh.weapons or {}).main
-    local r = DR.GearMath.Effects.RowRate(e.struck, e.item or {}, weapon, k, e.often, 1, mob.count / mob.swing * DR.GearMath.landed(sh, mob.level, k))
-    local dur = e.struck.dur or 0
-    sum = sum + e.struck.abs * (dur > 0 and math.min(r, 1 / dur) or r) * e.uptime
+    local row = e.struck
+    if row.fight then -- #1163: the first physical hit of a fight, taken off before armor (cMaNGOS MeleeDamageBonusTaken)
+      local secs = k.TARGET_PLAYER and k.PVP_FIGHT_S or DR.GearMath.fight_s(sh, k)
+      sum = sum + row.abs * (1 - DR.GearMath._.armor_reduction(sh.armor, mob.level, k)) / secs * e.uptime
+    else
+      local weapon = e.item and e.item.weapon or (sh.weapons or {}).main
+      local r = DR.GearMath.Effects.RowRate(row, e.item or {}, weapon, k, e.often, 1, mob.count / mob.swing * DR.GearMath.landed(sh, mob.level, k))
+      local dur = row.dur or 0
+      sum = sum + row.abs * (dur > 0 and math.min(r, 1 / dur) or r) * e.uptime
+    end
   end
   return sum
 end

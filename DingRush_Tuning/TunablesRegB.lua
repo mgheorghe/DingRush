@@ -526,12 +526,6 @@ R("PlanLeg", DR.PlanSearch.LegK, {
   net = "bool|the plan search prices a leg on the travel network (false: the line x PlanSearch.path); gate first (#259)|#625",
 })
 
--- VersionCheck.lua (#652). TunablesReg2.lua is at its size cap.
-R("VersionCheck", DR.VersionCheck.K, {
-  THROTTLE_SEC = "s|one version message per channel (guild, party, raid) at most this often|",
-  LOGIN_SEC = "s|the first version message waits this long after login|",
-})
-
 -- The walk grid (#667, route/walk/Grid.lua): walked yards over DingRush_Data_Walk's coarse cells.
 R("Walk", DR.Walk.K, {
   SWIM_F = "x|a swum cell costs this many walked yards a yard (run 7 / swim 4.72 yd/s)|measured (game speeds)",

@@ -9,7 +9,8 @@ local tsort = table.sort
 -- #153: the earlier parts' locals (D._)
 local myLevel, norm, questDone, questInLog = D._.myLevel, D._.norm, D._.questDone, D._.questInLog
 
-local K = { CHAIN_MAX = 4, SCAN_CHUNK = 300 }
+-- PICK_MS (#1168): the fresh reward picks one build makes (ms; the rest come on the next frames, one build each)
+local K = { CHAIN_MAX = 4, SCAN_CHUNK = 300, PICK_MS = 8 }
 D.QUESTS = K
 local EMPTY = {}
 
@@ -267,11 +268,14 @@ local function rewardsRaw(q, name)
     if ok and type(p) == "table" and out.items[p.index] then
       out.items[p.index].pick = true
       out.pick = { name = out.items[p.index].name, why = p.why, suits = p.verdict ~= "value" }
-    elseif ok then -- a choice's data is on its way: built again when it comes (#845: asked ITEMS.TRIES times at most)
-      local cached = C_Item and C_Item.IsItemDataCachedByID
+    end
+    -- a choice's data is on its way: built again when it comes (#845: asked ITEMS.TRIES times at most; #1167: for a pick
+    -- made without it too, so its data ends the pick, D.ItemGen)
+    local cached = C_Item and C_Item.IsItemDataCachedByID
+    if ok and (cached or not out.pick) then
       for _, it in ipairs(out.items) do
         local okC, v = pcall(cached or tostring, it.item)
-        if not (cached and okC and DR.Plain(v) == true) and D.ItemAsk(it.item) then waiting = true end
+        if not (cached and okC and DR.Plain(v) == true) and D.ItemAsk(it.item) and not out.pick then waiting = true end
       end
     end
   end
@@ -283,17 +287,39 @@ local function rewardsRaw(q, name)
   if #out.items == 0 and not out.pick then return nil, waiting end
   return out, waiting
 end
--- #845: inside a tile build (D.Memo) a quest's pick is kept until the item advice goes (D.AdviceDirty): the pick scores
--- every choice against the worn slots, and the quest log updates every second or two in a dungeon.
-local picks = {}
+-- #845: inside a tile build (D.Memo) a quest's pick (every choice scored on the worn slots) is kept until the advice goes;
+-- #1168: and through other items' data (D.ItemGen of its own choices: Blackrock Spire's loot loading made all ~60 picks
+-- again per item, past the game's script time). A build makes PICK_MS of new picks, the next frame's build the rest.
+local picks, choiceOf = {}, {} -- choiceOf[item]: a kept pick lists it (D.RewardItem)
+local function itemSig(out)
+  local n = 0
+  for _, it in ipairs(out and out.items or EMPTY) do n = n + D.ItemGen(it.item) end
+  return n
+end
+local later = false
+local function more()
+  later = false
+  if D.Dirty then D.Dirty("quests") end
+  local UI = DR.UI
+  if UI and UI.Soon then pcall(UI.Soon, UI) end
+end
 local function rewardsOf(q, name)
-  if not (D.scope and D.PickGen) then return (rewardsRaw(q, name)) end
+  local sc = D.scope
+  if not (sc and D.PickGen and D.ItemGen) then return (rewardsRaw(q, name)) end
   local g, p = D.PickGen(), picks[q]
-  if p and p.gen == g then return p.out end
+  if p and p.gen == g and p.sig == itemSig(p.out) then return p.out end
+  local t = debugprofilestop and debugprofilestop()
+  if t and sc.pickT and t - sc.pickT >= K.PICK_MS then -- this build's share is spent: the next frame's build
+    if not later and C_Timer and C_Timer.After then later = true; C_Timer.After(0, DR.Safe("dungeon quest picks", more)) end
+    return p and p.out or nil
+  end
+  sc.pickT = sc.pickT or t
   local out, waiting = rewardsRaw(q, name)
-  if not waiting then picks[q] = { gen = g, out = out } end
+  for _, it in ipairs(out and out.items or EMPTY) do choiceOf[it.item] = true end
+  if not waiting then picks[q] = { gen = g, out = out, sig = itemSig(out) } end
   return out
 end
+function D.RewardItem(item) return choiceOf[tonumber(item) or 0] == true end
 D.QuestRewards = rewardsOf -- #767: class mode
 
 -- The quest giver's window shows the choices: kept for the dungeon card.
@@ -342,7 +368,7 @@ local function dataBoss(e, dd, q)
   for _, b in ipairs(e.bosses) do if tonumber(b.npc) == npc then return b end end
   return nil
 end
-function D.QuestCard(e)
+function D.QuestCard(e, bare) -- bare: no rewards (#1167: the quests only, no pick made)
   if type(e) ~= "table" or not e.key then return nil end
   local g = D.Guide(e.key)
   local ids, seen, gq = {}, {}, {}
@@ -387,7 +413,7 @@ function D.QuestCard(e)
         for _, c in ipairs(it.chain) do if c.state == "later" then gated = true break end end
         if it.chain[1] then it.why = (gated and "" or "before you go in: ") .. "after " .. it.chain[1].name end
       end
-      if st ~= "done" then it.rewards = rewardsOf(q, name) end
+      if st ~= "done" and not bare then it.rewards = rewardsOf(q, name) end
       local okR, rank = pcall(D.QuestRank, e, q)
       rank = okR and tonumber(rank) or nil
       it.boss = rank and type(e.bosses) == "table" and e.bosses[ceil(rank)] or nil

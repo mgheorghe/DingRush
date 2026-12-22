@@ -1,4 +1,4 @@
--- DingRush: the tunables registry's fourth part (#261, #797): the per-spec table's and Fishing's; same doc format as TunablesReg.lua.
+-- DingRush: the tunables registry's fourth part (#261, #797): the per-spec table's, Fishing's and the version check's; same doc format as TunablesReg.lua.
 local DR = DingRush
 local R = DR.Tunables.Register
 
@@ -127,4 +127,18 @@ R("ModelDungeon", DR.Model.DUNGEON, {
   CLEAR_MIN = "min|the clear of a dungeon with no time of its own|measured",
   CLEAR_N0 = "runs|measured runs that move a clear half way from the data's|", LEARN_N0 = "runs|your own runs that move a learned factor half way|",
   PARTY = "players|the party the measurements are of|",
+})
+
+-- VersionCheck.lua (#652, #1159): the version check and its hidden channel.
+R("VersionCheck", DR.VersionCheck.K, {
+  THROTTLE_SEC = "s|one version message per channel (guild, party, raid) at most this often|",
+  LOGIN_SEC = "s|the first version message waits this long after login|",
+  CHAN_SEC = "s|#1159: the hidden channel's join waits this long after login, and between looks for General|",
+  CHAN_TRIES = "n|looks at the channel list while General is not in before the channel joins anyway|",
+  SLOTS = "n|channels a character can be in: all taken, no version channel|the client's limit",
+  REPLY_MIN = "s|an older version heard on the channel is answered after a random wait from this|",
+  REPLY_MAX = "s|to this|",
+  ECHO_SEC = "s|a channel send not heard back by then is a miss|ESTIMATE",
+  MISSES = "n|channel sends in a row with no echo before the channel is left for the session|",
+  BLOCK_SEC = "s|a blocked action this soon after a channel call is that call|",
 })

@@ -79,6 +79,13 @@ Schema.PLAIN = {
     cmd = "/dr stream on | off",
     get = function() return st().stream == true end,
     set = function(v) if DR.Stream then DR.Stream.Set(v == true) else st().stream = v == true or nil end end },
+  { key = "verChannel", area = "data", label = "Version check channel", kind = "check", default = true,
+    tip = "Hear of a newer DingRush from any player who runs it, over a hidden channel that carries only the version. Skipped when your channel list is nearly full.",
+    get = function() return st().verChannel ~= false end,
+    set = function(v)
+      if DR.VersionCheck then DR.VersionCheck.SetChan(v == true)
+      elseif v then st().verChannel = nil else st().verChannel = false end
+    end },
   { key = "streamCombat", area = "data", label = "Go live: combat log positions (/dr stream combat)", kind = "check", default = false,
     cmd = "/dr stream combat on | off",
     get = function() return st().streamCombat == true end,

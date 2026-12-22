@@ -403,6 +403,19 @@ function D.TargetDungeon(Nav, t)
   return nil
 end
 
+-- #1165: past the outer door already (in Blackrock Mountain, nearer the portal than its door is): the arrow leads
+-- to the portal, not back out to the door.
+function D.PastDoor(Nav, e, door)
+  local P = Nav and Nav.PointDistance
+  local pm, px, py = DR.Pos()
+  if not (P and pm and px and py) then return false end
+  local portal = { map = tonumber(e.map), x = tonumber(e.x), y = tonumber(e.y) }
+  local okY, you = pcall(P, { map = pm, x = px, y = py }, portal)
+  local okD, gap = pcall(P, { map = tonumber(door[1]), x = tonumber(door[2]), y = tonumber(door[3]) }, portal)
+  you, gap = okY and tonumber(you), okD and tonumber(gap)
+  return (you and gap and you < gap) and true or false
+end
+
 -- #171: for a target inside a dungeon while you are outside, point the arrow and the Journeys pin at the
 -- entrance (else Journeys finds no way). A copy of t with dungeonEntrance set, or nil to keep t.
 function D:Redirect(Nav, t)
@@ -415,6 +428,7 @@ function D:Redirect(Nav, t)
   for k, v in pairs(t) do c[k] = v end
   c.map, c.x, c.y = tonumber(e.map), tonumber(e.x), tonumber(e.y)
   local door = type(e.door) == "table" and tonumber(e.door[1]) and e.door or nil -- #294: the way in is the outer door
+  if door and D.PastDoor(Nav, e, door) then door = nil end
   if door then c.map, c.x, c.y = tonumber(door[1]), tonumber(door[2]), tonumber(door[3]) end
   c.dungeonEntrance = e.name
   c.title = format("%s (%s entrance)", tostring(t.title or e.name), tostring(e.name))
@@ -477,6 +491,8 @@ function D:Start(key, mode)
       .. "after the turn-ins)", nq, nq == 1 and "" or "s", fmtK(qxp))
   elseif not (DR.Nav and DR.Nav.route) then
     msg = msg .. "; no route loaded, so no prep steps (the boss and roll advice still work)"
+  elseif not g and type(DingRushLog.lpOnly) == "table" and DingRushLog.lpOnly.dungeon == e.key then
+    msg = msg .. "; its quests, the run and the hand-ins run as its plan (Plan library)"
   elseif not g then
     msg = msg .. "; no prep guide for it yet (re-run the planner)"
   else

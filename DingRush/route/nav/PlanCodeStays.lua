@@ -158,14 +158,114 @@ function PC.FromStays(stays, o)
   return { v = PC.VERSION, name = o.name, order = "router", steps = steps }
 end
 
--- The payload of a dungeon's guide: the character's prep guide, else the quests of the dungeon yours to take
+-- #1160: the quests before q not turned in, first first, onto out (once each, those of skip left out; #787's rule)
+local CHAIN_DEPTH = 12
+local function chainOf(q, skip, out, seen, depth)
+  local pr = depth <= CHAIN_DEPTH and Nav.Prereqs(q)
+  if not pr then return end
+  local need, any = {}, pr.any or NONE
+  for _, p in ipairs(pr.all or NONE) do need[#need + 1] = p end
+  if any[1] then
+    local pick = any[1]
+    for _, p in ipairs(any) do if Nav.TurnedIn(p) or Nav.InLog(p) then pick = nil break end end
+    need[#need + 1] = pick
+  end
+  for _, p in ipairs(need) do
+    if not seen[p] and not Nav.TurnedIn(p) then
+      seen[p] = true
+      chainOf(p, skip, out, seen, depth + 1)
+      if not skip[p] then out[#out + 1] = p end
+    end
+  end
+end
+
+-- #1160: the quests dungeon e needs first: your side's key chain (nqA / nqH). A need only in words (a key, the
+-- Seal of Ascension) is a note: those chains are the attunement plans'.
+function S.NeedQuests(e, side)
+  if not side then
+    local _, _, faction = DR.Plan.CharInfo()
+    side = tostring(faction or ""):sub(1, 1)
+  end
+  local out = {}
+  for _, q in ipairs(type(e["nq" .. side]) == "table" and e["nq" .. side] or NONE) do out[#out + 1] = tonumber(q) end
+  return out
+end
+
+-- #1160: the dungeon quests yours to take, done or not (the dungeon card's)
+function S.DungeonQuests(e)
+  local D, out, seen = DR.Dungeon, {}, {}
+  local card = D.QuestCard and D.QuestCard(e, true) -- (#1167: no reward picks scored)
+  for _, it in ipairs(card and card.list or NONE) do
+    local q = tonumber(it.q)
+    if q and not seen[q] then seen[q] = true; out[#out + 1] = q end
+  end
+  return out
+end
+
+-- #1160: what goes before a dungeon run for quests (have: the quests a guide already holds): the needs in words, the key
+-- chain and each quest's open chain as whole quests, the items they need from outside, the accepts outside -> entries
+local function prepOf(e, quests, have)
+  local pre, set, seen = {}, setOf(quests), {}
+  for q in pairs(have) do seen[q] = true end
+  local D = DR.Dungeon
+  local words = D.NeedsText and D.NeedsText(e)
+  if words then pre[#pre + 1] = { t = "note", text = words } end
+  local whole = {}
+  for _, q in ipairs(S.NeedQuests(e)) do
+    if not seen[q] and not Nav.TurnedIn(q) then chainOf(q, set, whole, seen, 1); seen[q] = true; whole[#whole + 1] = q end
+  end
+  for _, q in ipairs(quests) do if not have[q] then chainOf(q, set, whole, seen, 1) end end
+  for _, q in ipairs(whole) do pre[#pre + 1] = { t = "quest", q = q } end
+  local G = DR.Goto
+  for _, q in ipairs(quests) do
+    local need = not have[q] and not Nav.TurnedIn(q) and G and G.Need and G.Need(q)
+    for _, s in ipairs(need and not need.have and need.steps or NONE) do
+      local x = PC.RouteEntry(s)
+      if x then x.text = "before the run: the " .. tostring(need.name); pre[#pre + 1] = x end
+    end
+  end
+  for _, q in ipairs(quests) do
+    local from = Nav.QuestieStart and Nav.QuestieStart(q)
+    if not have[q] and #before(q, set) == 0 and not (from and from.inside) then pre[#pre + 1] = { t = "accept", q = q } end
+  end
+  return pre
+end
+
+-- The payload of a dungeon (#1160): the character's prep guide, else a run of its own, with every quest of the dungeon
+-- yours to take, the chains before them, the items and keys they need, the run and the hand-ins
 function PC.FromDungeon(e)
   local D = DR.Dungeon
+  local quests = S.DungeonQuests(e)
   local g = D.Guide(e.key)
   local v = g and type(g.steps) == "table" and PC.FromRoute(g.steps, e.name)
-  if v then return v end
-  local quests = {}
-  local card = D.QuestCard and D.QuestCard(e)
-  for _, it in ipairs(card and card.list or NONE) do quests[#quests + 1] = it.q end
-  return { v = PC.VERSION, name = e.name, order = "router", steps = S.DungeonSteps(e, quests) }
+  if not v then v = { v = PC.VERSION, name = e.name, order = "router", steps = {} } end
+  local have, run = {}, nil
+  for k, x in ipairs(v.steps) do
+    if tonumber(x.q) then have[tonumber(x.q)] = true end
+    if x.t == "dungeon" and not run then run = k end
+    for _, q in ipairs(x.t == "dungeon" and type(x.quests) == "table" and x.quests or NONE) do have[tonumber(q) or q] = true end
+  end
+  local add = {}
+  for _, q in ipairs(quests) do if not have[q] then add[#add + 1] = q end end
+  local pre = prepOf(e, quests, have)
+  if #pre == 0 and #add == 0 and run then return v end
+  if not run then
+    v.steps[#v.steps + 1] = { t = "dungeon", key = e.key, name = e.name }
+    run = #v.steps
+  end
+  local r = v.steps[run]
+  if #add > 0 then
+    local qs = {}
+    for _, q in ipairs(type(r.quests) == "table" and r.quests or NONE) do qs[#qs + 1] = q end
+    for _, q in ipairs(add) do qs[#qs + 1] = q end
+    r.quests = qs
+  end
+  local out = {}
+  for k = 1, run - 1 do out[#out + 1] = v.steps[k] end
+  for _, x in ipairs(pre) do out[#out + 1] = x end
+  out[#out + 1] = r
+  for _, q in ipairs(add) do out[#out + 1] = { t = "turnin", q = q } end
+  for k = run + 1, #v.steps do out[#out + 1] = v.steps[k] end
+  v.steps = out
+  return v
 end

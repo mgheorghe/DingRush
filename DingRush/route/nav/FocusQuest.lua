@@ -20,6 +20,88 @@ function Nav.QuestieName(q)
   return type(v) == "string" and v or nil
 end
 
+-- #1165: one name for the entries that share an instance's area: "Blackrock Spire" (Lower / Upper), "Scarlet
+-- Monastery" (its wings); the entry's own name when it is alone.
+local function sharedName(list)
+  if #list == 1 then return list[1].name end
+  local function ws(s) local t = {}; for w in tostring(s):gmatch("%S+") do t[#t + 1] = w end; return t end
+  local a, n = ws(list[1].name), #list
+  local pre, suf = #a, #a
+  for i = 2, n do
+    local b = ws(list[i].name)
+    local k = 0
+    while k < pre and a[k + 1] == b[k + 1] do k = k + 1 end
+    pre = k
+    k = 0
+    while k < suf and a[#a - k] == b[#b - k] do k = k + 1 end
+    suf = k
+  end
+  local name = pre > 0 and table.concat(a, " ", 1, pre) or (suf > 0 and table.concat(a, " ", #a - suf + 1, #a)) or ""
+  name = name:gsub("[%s%-:]+$", "")
+  return name ~= "" and name or list[1].name
+end
+
+-- #1165: the instance an area belongs to: { name, e } with e its DingRushDungeons entry (the entrance), else a
+-- UiMap the client calls a dungeon (a raid: { name }); nil for the open world or an area nobody maps.
+local DUNGEON_MAP = 4
+local function areaInstance(area)
+  area = tonumber(area)
+  if not area then return nil end
+  local D = DR.Dungeon
+  local dd = D and D.Data and D.Data()
+  local hit = {}
+  for _, e in ipairs(dd and type(dd.list) == "table" and dd.list or {}) do
+    if tonumber(e.area) == area then hit[#hit + 1] = e end
+  end
+  if hit[1] then return { name = sharedName(hit), e = hit[1] } end
+  local ZoneDB = DR.Data and DR.Data.Questie and DR.Data.Questie("ZoneDB") or nil
+  local okU, ui = false, nil
+  if ZoneDB and ZoneDB.GetUiMapIdByAreaId then okU, ui = pcall(ZoneDB.GetUiMapIdByAreaId, ZoneDB, area) end
+  if not (okU and tonumber(ui) and tonumber(ui) > 0 and C_Map and C_Map.GetMapInfo) then return nil end
+  local ok, info = pcall(C_Map.GetMapInfo, tonumber(ui))
+  if not (ok and type(info) == "table" and tonumber(info.mapType) == DUNGEON_MAP and type(info.name) == "string") then return nil end
+  local e = D and D.Find and D.Find(info.name) or nil
+  return { name = info.name, e = e }
+end
+
+-- #1165: the instance an NPC (kind 1) or object (kind 2) stands in: every spawn area is an instance's, or it has no
+-- spawn and its zone is one. -> { name, e? } or false. Memo per id while the databases and the dungeon list stay.
+local insideMemo, memoOf = {}, {}
+local function insideOf(kind, id)
+  id = tonumber(id)
+  if not id then return false end
+  local db = kind == 2 and _G.ObjectDB or _G.NpcDB
+  local D = DR.Dungeon
+  local dd = D and D.Data and D.Data()
+  local gen = DR.Data and DR.Data.gen
+  if memoOf.n ~= _G.NpcDB or memoOf.o ~= _G.ObjectDB or memoOf.d ~= dd or memoOf.g ~= gen then
+    insideMemo, memoOf = {}, { n = _G.NpcDB, o = _G.ObjectDB, d = dd, g = gen }
+  end
+  local key = kind * 1e9 + id
+  local r = insideMemo[key]
+  if r ~= nil then return r end
+  r = false
+  local sp = questieGet(db, id, "spawns")
+  local any = false
+  for area in pairs(type(sp) == "table" and sp or {}) do
+    any = true
+    local a = areaInstance(area)
+    if not a then r = false break end
+    r = r or a
+  end
+  if not any then r = areaInstance(questieGet(db, id, "zoneID")) or false end
+  insideMemo[key] = r
+  return r
+end
+Nav.InsideOf = insideOf
+
+-- #1165: the instance an ACCEPT or TURNIN step's NPC or object stands in ({ name, e? }), else nil.
+function Nav.StepInside(s)
+  if type(s) ~= "table" or not (s.type == "ACCEPT" or s.type == "TURNIN") then return nil end
+  local r = (s.npc and insideOf(1, s.npc)) or (s.object and insideOf(2, s.object)) or nil
+  return r or nil
+end
+
 -- #899: an NPC with no spot on a world map but a dungeon (Princess Moira, inside Blackrock Depths): the dungeon's
 -- entrance, marked inside, from the NPC's spawn area or else the quest's own zone. Never the player's zone.
 local function insideSpot(q, fb)
@@ -39,10 +121,10 @@ local function insideSpot(q, fb)
   end
   if zs and zs > 0 then areas[#areas + 1] = zs end
   for _, a in ipairs(areas) do
-    for _, e in ipairs(dd.list) do
-      if tonumber(e.area) == tonumber(a) and tonumber(e.map) and tonumber(e.x) and tonumber(e.y) then
-        return { map = tonumber(e.map), x = tonumber(e.x), y = tonumber(e.y), npc = npc, inside = e.name }
-      end
+    local ins = areaInstance(a) -- #1165: the shared name of an area's entries (Blackrock Spire, not Lower)
+    local e = ins and ins.e
+    if e and tonumber(e.map) and tonumber(e.x) and tonumber(e.y) then
+      return { map = tonumber(e.map), x = tonumber(e.x), y = tonumber(e.y), npc = npc, inside = ins.name }
     end
   end
   return nil

@@ -17,7 +17,7 @@ local function margin()
   return L and L.GearMargin and L.GearMargin() or 1.10
 end
 local function gs() return DR.GearSettings end
-GR.K = { SOON_LEVELS = 2, ROWS = 40, TIP_LEVELS = 2, MEM_DAYS = 30 }
+GR.K = { SOON_LEVELS = 2, ROWS = 40, TIP_LEVELS = 2, MEM_DAYS = 30, MEM_SAME = 0.75 }
 
 local function plain(v) if DR.Plain then return DR.Plain(v) end return v end
 local function liveCall() return DR.Live end
@@ -215,6 +215,22 @@ local function stock(create)
   return e
 end
 
+-- the kind of an item by its stats (Dungeon's roll kinds): "tank", "heal", "caster", "str", "agi" or "any"
+local function kindOf(stats, shield)
+  local R = DR.Dungeon and DR.Dungeon.ROLL
+  if not (R and type(stats) == "table") then return nil end
+  local s = {}
+  for k, v in pairs(stats) do
+    local key = DR.Names.API[k]
+    if key and type(v) == "number" then s[key] = (s[key] or 0) + v end
+  end
+  local p = { shield = shield }
+  for _, kd in ipairs(R.KINDS) do
+    if kd.test(s, p) then return kd.kind end
+  end
+  return "any"
+end
+
 -- What this talent group last wore, if it is still a kept spec and the memory is inside MEM_DAYS.
 local function groupKept(g)
   if g == activeGroup() then return true end
@@ -229,6 +245,43 @@ local function memoryFresh(rec)
   return now - t <= (GR.K.MEM_DAYS or 30) * 86400
 end
 
+-- #1166: a group's memory that is mostly the other's newer one is a stale copy (gear swapped before the spec)
+local function staleGroup(wear)
+  local a, b = wear[1], wear[2]
+  if type(a) ~= "table" or type(b) ~= "table" or type(a.items) ~= "table" or type(b.items) ~= "table" then return nil end
+  local ta, tb = tonumber(a.t) or 0, tonumber(b.t) or 0
+  if ta == tb or a.role == b.role then return nil end -- #1179: two sets of one role share most pieces by right
+  local old, new, g = a, b, 1
+  if ta > tb then old, new, g = b, a, 2 end
+  local inNew, same = {}, 0
+  for _, s in ipairs(new.items) do local k = copyKey(s) if k then inNew[k] = true end end
+  for _, s in ipairs(old.items) do if inNew[copyKey(s) or false] then same = same + 1 end end
+  if #old.items > 0 and same / #old.items >= (GR.K.MEM_SAME or 0.75) then return g end
+  return nil
+end
+
+-- #1166: the role takes this kind of piece (Dungeon's roll table); a plain piece ("any") or one not yet read counts
+local function roleTakes(role, str)
+  local R = DR.Dungeon and DR.Dungeon.ROLL
+  local allowed = R and R.CLASS and R.CLASS[myClass() or ""] and R.CLASS[myClass() or ""][role or ""]
+  local stats = allowed and statsOf(str)
+  if not stats then return true end
+  local _, _, loc = instant(str)
+  local kind = kindOf(stats, loc == "INVTYPE_SHIELD")
+  if kind == nil or kind == "any" or allowed[kind] == true then return true end
+  if kind == "tank" then return false end -- a defense piece is a tank's only
+  -- #1179: a hybrid piece (strength with intellect and spirit) counts for every role that takes one of its kinds
+  local s = {}
+  for k, v in pairs(stats) do
+    local key = DR.Names.API[k]
+    if key and type(v) == "number" then s[key] = (s[key] or 0) + v end
+  end
+  for _, kd in ipairs(R.KINDS) do
+    if allowed[kd.kind] and kd.test(s, { shield = loc == "INVTYPE_SHIELD" }) then return true end
+  end
+  return false
+end
+
 -- why, role, true when the piece belongs to the other talent group. Nil when nothing remembered matches.
 local function memoryOf(str)
   local wear = stock()
@@ -236,12 +289,13 @@ local function memoryOf(str)
   if type(wear) ~= "table" then return nil end
   local ck = copyKey(str)
   if not ck then return nil end
+  local stale = staleGroup(wear)
   local why, role, second
   for g, rec in pairs(wear) do
     local n = tonumber(g) -- g is the loop name: Lua 5.5 will not assign to it
-    if n and groupKept(n) and memoryFresh(rec) then
+    if n and n ~= stale and groupKept(n) and memoryFresh(rec) then
       for _, s in ipairs(type(rec.items) == "table" and rec.items or {}) do
-        if copyKey(s) == ck then
+        if copyKey(s) == ck and roleTakes(rec.role, str) then
           local label = tostring(rec.tree or rec.role or "spec"):lower():gsub("_", " ")
           if not why then why, role = format("worn for your %s set", label), rec.role end
           if n ~= activeGroup() then second = true end
@@ -336,22 +390,6 @@ function GR.ExtraInfo(L, mainRole)
   if off and off.role == "dps" then return nil end
   local w = L.ModelWeights(L.ActiveTree and L.ActiveTree() or (L.route and L.route.spec), "dps", true)
   return { role = "dps", label = "damage", weights = w, allowed = allowed, cls = cls, tag = "questing set" }
-end
-
--- the kind of an item by its stats (Dungeon's roll kinds): "tank", "heal", "caster", "str", "agi" or "any"
-local function kindOf(stats, shield)
-  local R = DR.Dungeon and DR.Dungeon.ROLL
-  if not (R and type(stats) == "table") then return nil end
-  local s = {}
-  for k, v in pairs(stats) do
-    local key = DR.Names.API[k]
-    if key and type(v) == "number" then s[key] = (s[key] or 0) + v end
-  end
-  local p = { shield = shield }
-  for _, kd in ipairs(R.KINDS) do
-    if kd.test(s, p) then return kd.kind end
-  end
-  return "any"
 end
 
 -- "+11 spell power" (the stat that earns it most at these weights; Stamina only when nothing else counts). Not said: its

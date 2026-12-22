@@ -171,6 +171,14 @@ R("GearMath", DR.GearMath.K, {
   RAID_FROM = "level|the Raids gear priority scores raid targets (USE_RAID) from this level (#824)|",
   ABSORB_STA_S = "s|seconds alive an absorb a second is worth in the stat-table score: x it / HEALTH_PER_STA = Stamina (#893)|ESTIMATE",
   EFFECT_MARK = "x|share of the goal for a set bonus or item effect the model prices at nothing for the role: a mark, never 0 (#1086)|ESTIMATE",
+  TRASH_SHARE = "x|weight of trash pulls in the dungeon and raid scores; the rest is the boss fights (owner, 21 Dec: boss first, #1164)|",
+  BOSS_STUN_IMMUNE = "x|share of the level 58-62 dungeon bosses immune to stuns: 13 of 66 (cMaNGOS MechanicImmuneMask, #1164)|classic",
+  RAID_STUN_IMMUNE = "x|share of the level-63 raid bosses immune to stuns: 64 of 65 (cMaNGOS MechanicImmuneMask, #1164)|classic",
+  BOSS_GAP_S = "s|from one dungeon boss pull to the next: Scholomance 77 min over 13 encounters (measured clears, #1164)|",
+  RAID_BOSS_GAP_S = "s|from one raid boss pull to the next (#1164)|ESTIMATE",
+  OUTDOOR_DPS = "x|outdoor enemies' damage against Classic's: +20% in Forever's 1 Dec 2026 hotfix (Kaivax)|forever",
+  DUNGEON50_DPS = "x|damage of the enemies in level 50+ dungeons against Classic's: +10% in Forever's 1 Dec 2026 hotfix (Kaivax); raids and lower dungeons unchanged|forever",
+  DUNGEON_MIX_FROM = "level|from this character level a dungeon's creature-type effects count at the mix measured on the level 58-62 dungeon bosses (#1169); below, and in raids, the assumed mix|",
 })
 -- #947: the PvP gear model (gear/K.lua K_PVP, docs/gear/pvp.md); a type's own value wins over GearPvP.
 R("GearPvP", DR.GearMath.K_PVP, {

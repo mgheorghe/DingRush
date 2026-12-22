@@ -64,20 +64,25 @@ function Stream.Ident()
   return id.chan, id.pass
 end
 
-function Stream.ChannelId()
-  local chan = Stream.Ident()
-  if not chan or type(GetChannelName) ~= "function" then return nil end
+-- A custom channel's number, nil when not in it (also VersionCheck's, #1159)
+function Stream.IdOf(chan)
+  if type(chan) ~= "string" or type(GetChannelName) ~= "function" then return nil end
   local id = tonumber(DR.Plain((GetChannelName(chan))))
   return id and id > 0 and id or nil
 end
+function Stream.ChannelId() return Stream.IdOf((Stream.Ident())) end
 
--- Joined without a chat frame, so its lines show in no window.
+-- Joined temporary (not saved) and without a chat frame, so its lines show in no window.
+function Stream.JoinName(chan, pass)
+  local join = JoinTemporaryChannel or JoinChannelByName
+  if type(chan) ~= "string" or type(join) ~= "function" then return false end
+  return (pcall(join, chan, pass))
+end
 function Stream.Join()
   local chan, pass = Stream.Ident()
-  local join = JoinTemporaryChannel or JoinChannelByName
-  if not chan or type(join) ~= "function" then return false end
+  if not chan then return false end
   Stream.chanAt = GetTime()
-  return (pcall(join, chan, pass))
+  return Stream.JoinName(chan, pass)
 end
 
 local function chatSend(msg, kind, target)
@@ -381,6 +386,7 @@ end
 function Stream.Blocked(addon, func)
   addon, func = DR.Plain(addon), DR.Plain(func)
   if addon ~= "DingRush" then return false end
+  if DR.VersionCheck and DR.VersionCheck.Blocked and DR.VersionCheck.Blocked(func) then return true end -- #1159: its channel
   local soon = Stream.chanAt and GetTime() - Stream.chanAt <= K.BLOCK_SEC
   if not soon and Stream.whisperAt and GetTime() - Stream.whisperAt <= K.BLOCK_SEC then
     Stream.hold = true -- #786: Go live's own whisper, blocked by a chat lockdown: pause, whispers still work outside it

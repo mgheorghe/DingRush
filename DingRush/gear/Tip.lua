@@ -299,6 +299,8 @@ local function cellText(c, worn)
   return format("%s%s %s%s%s", c.word, c.kept and "*" or "", c.est and "~" or "", num, c.own and " (your own weights)" or "")
 end
 
+function T.Never(link) local A = DR.GearAdvise return A and A.Never and A.Never(link) or false end
+
 -- The lines: "Item level 47", the gear set's (#1040) and "Tank* +3.7% [#3] · Heal* -4.1% · Ret -0.8%" (* = a kept spec; the main spec first, in
 -- gold; a worn piece: "Worn, adds over an empty slot: Tank* 5.2% ..."), then the PvP line; showPve and showPvp pick the score lines (#950)
 function T.Lines(link, lines)
@@ -307,6 +309,7 @@ function T.Lines(link, lines)
   if not s then return set and { set } or nil end
   local out = { s.ilvl and format("Item level %d", s.ilvl) or nil }
   out[#out + 1] = set
+  if T.Never(link) then return #out > 0 and out or nil end -- a type the class never learns: no spec's percent
   if s.cells and showPve() then
     local parts, anyKept = {}, false
     for _, c in ipairs(s.cells) do
@@ -328,8 +331,11 @@ function T.Paint(tt, id, lines)
   link = okL and type(link) == "string" and link:find("item:", 1, true) and link or (id and "item:" .. tostring(id))
   if not link then return end
   local text = T.Lines(link, lines)
-  for _, l in ipairs(text or {}) do DR.Tip.Line(tt, l, { 0.75, 0.85, 1 }) end
-  for _, l in ipairs(T.PvpAdvice(link, lines)) do DR.Tip.Line(tt, l, { 0.45, 0.75, 1 }) end
+  local A = DR.GearAdvise
+  local shut = A and A.NotYet and A.NotYet(id or tonumber(link:match("item:(%d+)"))) -- #1184: grey, no gold main spec
+  for _, l in ipairs(text or {}) do DR.Tip.Line(tt, shut and l:gsub("|c%x%x%x%x%x%x%x%x(.-)|r", "%1") or l, shut and DR.Tip.GREY or { 0.75, 0.85, 1 }) end
+  if T.Never(link) then return end
+  for _, l in ipairs(T.PvpAdvice(link, lines)) do DR.Tip.Line(tt, l, shut and DR.Tip.GREY or { 0.45, 0.75, 1 }) end
 end
 
 -- #1010: what the hook drew for a link and its count of data lines (a compare tooltip has one more), drawn again while
@@ -425,6 +431,8 @@ local function hover(L, tt, data, id)
   end
   DR.Error = function(...) failed = true; return report(...) end
   local ok, err = pcall(function()
+    local shut = A and A.NotYet and A.NotYet(id) -- #1184: first, the site's line for a raid not open yet
+    if shut then DR.Tip.Line(tt, shut, DR.Tip.GREY) end
     if spec and A and A.Hover and A.Model and A.Model() then A.Hover(L, tt, id, lines) end
     T.Paint(tt, id, lines)
   end)

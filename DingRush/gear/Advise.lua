@@ -238,13 +238,13 @@ function Advise.Brief(verdict)
   return out
 end
 
--- scored: the score line is drawn too (gear/Tip.lua): its numbers are not said twice
-function Advise.Paint(tt, verdict, ranks, scored)
+-- scored: the score line is drawn too (gear/Tip.lua): its numbers are not said twice; grey: a piece not in Forever yet (#1184)
+function Advise.Paint(tt, verdict, ranks, scored, grey)
   if not (tt and tt.AddLine and DR.Tip and DR.Tip.Line) then return nil end
   local view = Advise.View(verdict, nil, ranks)
   if scored then view.lines, view.tip = Advise.Brief(verdict), view.tip:gsub(", [+-]%d+%.%d%%", "") end
-  for _, text in ipairs(view.lines) do DR.Tip.Line(tt, text) end
-  DR.Tip.Line(tt, view.tip, { 0.45, 0.75, 1 })
+  for _, text in ipairs(view.lines) do DR.Tip.Line(tt, text, grey) end
+  DR.Tip.Line(tt, view.tip, grey or { 0.45, 0.75, 1 })
   for _, text in ipairs(view.notes) do DR.Tip.Line(tt, text, { 0.6, 0.6, 0.6 }) end
   if view.quest then DR.Tip.Line(tt, view.quest, { 0.7, 0.7, 0.7 }) end
   return view
@@ -452,10 +452,32 @@ function Advise.Against(item, list, opts)
   return best
 end
 
+-- A weapon or armour type the class can never learn (gear/ClassUse.lua): no spec's verdict, never an upgrade.
+function Advise.Never(item)
+  local CU = DR.GearClassUse
+  local ref = type(item) == "table" and (item.link or item.id) or item
+  return CU and ref and CU.Never(ref) or false
+end
+-- #1184: the site's line for a piece whose only sources are raids Forever has not opened (gear/NotYetData.lua), else nil;
+-- a place whose date has come is open. One lookup for any other item.
+function Advise.NotYet(id)
+  local N = DR.GearNotYet
+  local p = N and N.places[N.items[tonumber(id) or 0] or 0]
+  if not p then return nil end
+  local day = p.opens and _G.date and _G.date("%Y-%m-%d")
+  if day and p.opens <= day then return nil end
+  return p.line
+end
+local NEVER = "not for your class: it can never use this type"
+local function neverVerdict()
+  return { upgrade = false, tie = false, same = false, rows = {}, rule = NEVER, never = true, margin = Advise.Margin() }
+end
+
 -- The one call the bag scan, the tooltip and the reward pick share.
 -- nil: a worn slot is equipped but the model cannot read it, so the stand-in weights answer.
 -- pause: a job's, between goals; specs, quick: these specs, the change alone; held: worn reads kept (Advise.Hand)
 function Advise.Judge(live, item, equipLoc, slots, pause, specs, quick, held)
+  if Advise.Never(item) then return neverVerdict() end
   held = held or {}
   if Advise.WantsLoadout(equipLoc, live, held) then
     if unread(live, 16, held) or unread(live, 17, held) then return nil end
@@ -568,10 +590,10 @@ function Advise.Hover(live, tt, id, lines)
         if quest then DR.Tip.Line(tt, quest, { 0.7, 0.7, 0.7 }) end
       else
         v = v or Advise.Judge(live, item, equipLoc, slots)
-        Advise.Paint(tt, Advise.FollowRank(v, id), ranks, scored)
+        Advise.Paint(tt, Advise.FollowRank(v, id), ranks, scored, Advise.NotYet(id) and DR.Tip.GREY or nil)
       end
       if P then P.Paint(tt, P.NewLines(v, slots)) end
-      local line = DR.GearRank and DR.GearRank.TipLine(id) -- #684: the site's comparison with the slot's best
+      local line = DR.GearRank and not (v and v.never) and DR.GearRank.TipLine(id) -- #684: the site's comparison with the slot's best
       if line and DR.Tip and DR.Tip.Line then DR.Tip.Line(tt, line, { 0.8, 0.8, 0.8 }) end
     else -- #950: no PvE score; GearQuest's rank is its own
       local quest = Advise.QuestLine(ranks)
@@ -586,10 +608,12 @@ function Advise.Hover(live, tt, id, lines)
 end
 
 -- Dungeon need/greed. false: the model says it is not an upgrade. A table: it is. nil: the model did not see it.
+-- spec: the one judged (a tree name, "protection"); its own row only, so the roll line and the tooltip's cell agree.
 -- pause: a job's, between the model's goals (#1012)
 function Advise.Dungeon(itemId, spec, pause)
   local M = Advise.Model()
   if not M then return nil end
+  if Advise.Never(itemId) then return false end
   if M.Dungeon then
     local pc, p = pcallP(pause)
     local ok, got = pc(M.Dungeon, M, itemId, spec, p)
@@ -608,7 +632,8 @@ function Advise.Dungeon(itemId, spec, pause)
   if not slots then return nil end
   local named = live._ and live._.itemFull and live._.itemFull("item:" .. tostring(itemId))
   local item = Advise.Piece("item:" .. tostring(itemId), Advise.ChoiceLines("item:" .. tostring(itemId)), equipLoc, named)
-  local v = Advise.Judge(live, item, equipLoc, slots, pause)
+  local one = spec and M.SpecOf and select(2, pcall(M.SpecOf, spec)) or nil
+  local v = Advise.Judge(live, item, equipLoc, slots, pause, type(one) == "table" and { one } or nil)
   if not v or v.stub then return nil end
   if not v.upgrade then return false end
   return { gain = v.delta or 0, score = v.delta or 0, slot = item.slot, src = "model", rule = v.rule }

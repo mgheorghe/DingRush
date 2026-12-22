@@ -339,6 +339,7 @@ local function one_mob(level, k, elite, count, boss)
   local dps = mob_dps(level, k)
   if elite then dps = dps * k.ELITE_DPS end
   if boss then dps = dps * k.BOSS_DPS end
+  dps = dps * M.hotfix_dps(level, k, elite or boss) -- an elite or boss is a dungeon's, the rest outdoor
   return { dps = dps, count = count or 1, swing = k.MOB_SWING_S, level = level }
 end
 
@@ -350,8 +351,8 @@ end
 
 local function defense_mob(sh, purpose, k)
   if versus_player(k) then return G.Pvp.foe(sh, k) end
-  local pack, boss = fight_levels(sh.level, k)
-  if purpose == "tank" then return one_mob(pack, k, true, k.PACK_SIZE, false) end
+  local _, boss = fight_levels(sh.level, k)
+  if purpose == "tank" then return one_mob(boss, k, false, M.tank_mobs(k), true) end -- #1164: mostly the boss
   if purpose == "group" then return one_mob(boss, k, false, 1, true) end
   return one_mob(sh.level, k, false, 1, false)
 end
@@ -420,17 +421,19 @@ end
 local function own_row(sh, row, item, target, k, purpose, own)
   local w = item.weapon or sh.weapons.main
   local skill = w and weapon_skill(sh, w) or sh.level * 5
-  local scale, taken = M.Effects.Share(row, k, purpose), (row.refl or row.on == "struck") and hits_taken(sh, purpose, k) or 0
+  local scale, taken = M.Effects.Share(row, k, purpose, sh.level), (row.refl or row.on == "struck") and hits_taken(sh, purpose, k) or 0
   if row.refl then -- a proc's thorns for its uptime; standing ones always
     local up = 1
     if row.on ~= "equip" then
       local per = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, 1, M.Effects.StruckPerS(versus_player(k) and "pvp" or purpose, k))
-      up = row.on == "use" and M.Effects.UseUp(row, k) or min(1, per * (row.dur or 0))
+      up = row.on == "use" and M.Effects.UseUp(row, k, nil, purpose) or min(1, per * (row.dur or 0))
     end
     return row.refl * taken * up * scale, 0
   end
   local rate = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, melee_land(sh.level, target, sh.hit, skill), taken) * scale
   if row.on == "use" and versus_player(k) then rate = rate * k.USE_SITUATIONAL end -- gear_pvp_effects.retime
+  local b = row.on == "use" and not row.pve and (row.cd or 0) > 0 and M.BossUse(k, purpose)
+  if b then rate = rate * row.cd * M.BossUp(row.cd, 0, b) end -- #1164: pressed at each boss pull
   if row.att then
     if not w then return 0, 0 end
     return row.att * swing(w, sh.ap, k) * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, true, k) * rate, 0
@@ -447,7 +450,8 @@ local function own_row(sh, row, item, target, k, purpose, own)
 end
 
 -- One ability as the talents see it (#378): crit, hit and crit damage by school, its own multipliers, refunds.
-local function matches(s, school)
+local function matches(s, school, name)
+  if s.only and not s.only[name or ""] then return false end -- the client's spell list (#1175)
   if not s.school then return true end
   for _, x in ipairs(s.school) do if x == school then return true end end
   return false
@@ -459,7 +463,7 @@ local function view(sh, ab, k)
   local add = { crit = 0, spell_crit = 0, hit = 0, spell_hit = 0 }
   local out, bonus = 1, 1
   for _, s in ipairs(sh.talent_scoped or {}) do
-    if matches(s, school) then
+    if matches(s, school, ab.name) then
       if s.stat == "damage" then
         if not isHeal then out = out * (1 + s.value) end
       elseif s.stat == "crit_bonus" then

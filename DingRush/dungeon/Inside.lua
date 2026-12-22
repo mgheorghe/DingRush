@@ -5,7 +5,7 @@ local floor, max = math.floor, math.max
 local format, tonumber, tostring, type, pairs, ipairs, pcall = string.format, tonumber, tostring, type, pairs, ipairs, pcall
 local tconcat, tsort = table.concat, table.sort
 -- #153: the earlier parts' locals (D._)
-local DOT, say, num, myLevel, classFile, fmtGain = D._.DOT, D._.say, D._.num, D._.myLevel, D._.classFile, D._.fmtGain
+local DOT, say, num, myLevel, classFile = D._.DOT, D._.say, D._.num, D._.myLevel, D._.classFile
 local slotLabel, invType, equippedSet, owned = D._.slotLabel, D._.invType, D._.equippedSet, D._.owned
 local armorOf, questDone, questInLog = D._.armorOf, D._.questDone, D._.questInLog
 -- Inside
@@ -118,20 +118,9 @@ function D.RunKilled(e)
 end
 
 -- Inside the current DUNGEON step's dungeon, NOW is the first quest you will finish there, in kill order (#43).
--- D.QuestRank(e, q) -> rank, boss: the last boss that lists q or owns its objective mobs; else just before the boss nearest its spawns (i - 0.5); nil unknown.
+-- D.QuestRank (BossPlace.lua): the quests' kill order.
 -- D.InsideQuests(s) -> nil unless s is the run you are in; else {key, e, open = {{q, name, rank, boss, step, j}}, had}, in finish order; had: none left to pick up.
 do
-  local function has(list, q)
-    for _, x in ipairs(type(list) == "table" and list or {}) do if tonumber(x) == q then return true end end
-    return false
-  end
-  local function spawnsIn(id, area)
-    local db = _G.NpcDB
-    if not (id and area and type(db) == "table" and type(db.Get) == "function") then return nil end
-    local ok, sp = pcall(db.Get, id, "spawns")
-    local t = ok and type(sp) == "table" and sp[area] or nil
-    return type(t) == "table" and #t > 0 and t or nil
-  end
   local seen = {} -- [key] = {[q] = true}: quests seen open inside this session
   D.insideSeen = seen
 
@@ -142,45 +131,6 @@ do
     return e and e.key or nil
   end
 
-  function D.QuestRank(e, q)
-    q = tonumber(q)
-    local bosses = type(e) == "table" and type(e.bosses) == "table" and e.bosses or {}
-    if not q or #bosses == 0 then return nil end
-    local npcs, any = {}, false
-    local Lv = DR.Live
-    if Lv and Lv.QuestSources then
-      local ok, list = pcall(Lv.QuestSources, Lv, q)
-      for _, o in ipairs(ok and type(list) == "table" and list or {}) do
-        for _, id in ipairs(type(o.npcs) == "table" and o.npcs or {}) do
-          id = tonumber(id)
-          if id then npcs[id], any = true, true end
-        end
-      end
-    end
-    local rank, boss
-    for i, b in ipairs(bosses) do
-      if has(b.quests, q) or (b.npc and npcs[tonumber(b.npc)]) then rank, boss = i, b end
-    end
-    if rank then return rank, boss end
-    local area = tonumber(e.area)
-    if not (any and area) then return nil end
-    local best, bi
-    for id in pairs(npcs) do
-      for _, p in ipairs(spawnsIn(id, area) or {}) do
-        for i, b in ipairs(bosses) do
-          for _, bp in ipairs(spawnsIn(tonumber(b.npc), area) or {}) do
-            local px, py, bx, by = tonumber(p[1]), tonumber(p[2]), tonumber(bp[1]), tonumber(bp[2])
-            if px and py and bx and by then
-              local d = (px - bx) ^ 2 + (py - by) ^ 2
-              if not best or d < best then best, bi = d, i end
-            end
-          end
-        end
-      end
-    end
-    if bi then return bi - 0.5, nil end
-    return nil
-  end
 
   function D.InsideQuests(s)
     local key = D.StepKey(s)
@@ -258,7 +208,7 @@ local function bossLine(e, b, lazy)
   if need[1] then
     local u = need[1].up
     text = format("%s - drops %s (upgrade: +%s for %s) - roll NEED on %s, GREED on the rest", head, need[1].name,
-      fmtGain(u.gain), slotLabel(u.slot), need[1].name)
+      D.GainText(u), slotLabel(u.slot), need[1].name)
   elseif #loot > 0 and not loot.pending then
     text = format("%s - no upgrade for you: roll GREED", head)
   else

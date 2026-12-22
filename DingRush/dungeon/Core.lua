@@ -51,6 +51,11 @@ local function fmtGain(g)
   g = tonumber(g) or 0
   return g >= 10 and format("%.0f", g) or format("%.1f", g)
 end
+-- An upgrade's gain in words: the gear model's is a share of the goal ("6.7%"), the rest score points.
+function D.GainText(up)
+  if type(up) == "table" and up.src == "model" then return format("%.1f%%", (tonumber(up.gain) or 0) * 100) end
+  return fmtGain(type(up) == "table" and up.gain or up)
+end
 local function norm(s) return (tostring(s or ""):lower():gsub("^the ", ""):gsub("[%p%s]+", " "):gsub("^ ", ""):gsub(" $", "")) end
 local function slotLabel(s) return s and (SLOT_LABEL[s] or s):lower() or "?" end
 local function specLabel(s)
@@ -249,7 +254,7 @@ local function armorOf(item, inv)
 end
 
 -- new #41: never an upgrade, whatever it scores: armour below your own type (now or at level + SOON) for any spec,
--- or a two-hander for the tank spec of a class that carries a shield.
+-- a two-hander for the tank spec of a class that carries a shield, or a type the class never learns (gear/ClassUse.lua).
 function D.NeverUpgrade(item, inv, spec, c)
   local cls = classFile()
   local R = D.ROLL
@@ -265,6 +270,11 @@ function D.NeverUpgrade(item, inv, spec, c)
     c = c or D.Char() or {}
     local tank = spec == "protection" or (spec ~= nil and spec == c.spec and c.role == "tank")
     if tank then return true end
+  end
+  local CU = DR.GearClassUse -- a weapon or armour type the class can never learn (a paladin's dagger)
+  if CU then
+    local ic, sub = itemClass(item)
+    if CU.Can(cls, ic, sub) == false then return true end
   end
   return false
 end
@@ -309,7 +319,7 @@ local function verdictsFor(M, spec)
     end
   end
   if not same then for k in pairs(verdicts) do verdicts[k] = nil end end
-  local key = M.Dungeon and (spec or "") or true -- (Advise.Judge reads the current spec itself)
+  local key = spec or "" -- (each spec its own verdict: GearAdvise.Dungeon judges that spec alone)
   local t = verdicts[key]
   if not t then t = {}; verdicts[key] = t end
   return t
@@ -643,7 +653,7 @@ do
     if et.kind == "main" then
       -- a main-spec upgrade is always NEED (new #41)
       et.rule, et.roll = 3, "NEED"
-      et.why = format(S[3], label, fmtGain(et.up.gain), slotLabel(et.up.slot))
+      et.why = format(S[3], label, D.GainText(et.up), slotLabel(et.up.slot))
     elseif et.kind == "off" or et.kind == "talent" then
       -- anything else is GREED; the sentence says who else wants it
       local sure, maybe = {}, {}
@@ -691,7 +701,8 @@ end
 -- #845: an item's roll advice kept between tile builds. One verdict reads the item's tooltip and scores it against the worn
 -- slots; all of Dire Maul's loot on every build was ~1 s a paint. D.AdviceDirty() ends them all, D.AdviceDirty(item) one.
 D.ADVICE = D.ADVICE or { SLICE_MS = 6 }
-local advice, adviceGen, pickGen = {}, 0, 0
+local advice, adviceGen, itemGen = {}, 0, {} -- itemGen[item]: its data came (#1168: ends only the picks that list it)
+local pickGen = 0 -- #1167: what a quest reward pick reads moved (the advice's inputs but the party)
 D.advice = advice
 -- #1024: D.AdviceDirty() (an event, a party change, data) only asks: D.AdviceCheck compares what the advice reads
 -- (A_FIELDS) and the advice goes when one moved. A fight, a loot or an event with nothing changed keeps it.
@@ -713,17 +724,17 @@ end
 function D.AdviceDirty(item, why, ask)
   if item then
     item = tonumber(item) or 0
-    advice[item], pickGen = nil, pickGen + 1
+    advice[item], itemGen[item] = nil, (itemGen[item] or 0) + 1
     if D.warm then D.warm.job = nil end -- #1024: the next paint's warm job makes it again, never the paint
     for _, t in pairs(D.verdicts) do t[item] = nil end
     adviceWhy(why or "an item")
     return
   end
-  pickGen = pickGen + 1
   local Perf = DR.Perf
   why = why or (Perf and Perf.On() and Perf.ctx) or "asked"
   if ask then due = due or why return end
   adviceGen = adviceGen + 1 -- (D.Dirty(): data, a mode, a test's stubs: always)
+  if why ~= "party" then pickGen = pickGen + 1 end -- #1167: a reward pick reads no party
   adviceWhy(why)
   due = "restamp"
 end
@@ -732,27 +743,31 @@ function D.AdviceDue() return due ~= nil end
 -- worn gear or the level changed with no event seen: the kept advice goes (18 cheap reads, nothing allocated); when
 -- asked (due), the rest of what it reads too
 function D.AdviceCheck()
-  local moved
+  local moved, pick -- pick: what a quest reward pick reads moved (#1167)
   for inv = 1, 18 do
     local id = GetInventoryItemID and num(GetInventoryItemID("player", inv)) or 0
-    if worn[inv] ~= id then worn[inv], moved = id, moved or "worn gear" end
+    if worn[inv] ~= id then worn[inv], moved, pick = id, moved or "worn gear", true end
   end
   local lv = myLevel()
-  if worn.level ~= lv then worn.level, moved = lv, moved or "level" end
+  if worn.level ~= lv then worn.level, moved, pick = lv, moved or "level", true end
   if due then
     local why = due
     due = nil
     for i = 1, inputs(aNow) do
-      if aSeen[i] ~= aNow[i] then aSeen[i], moved = aNow[i], moved or A_FIELDS[i] end
+      if aSeen[i] ~= aNow[i] then aSeen[i], moved, pick = aNow[i], moved or A_FIELDS[i], pick or A_FIELDS[i] ~= "party" end
     end
     worn.talents = aNow[1]
-    if why == "first look" then moved = why
-    elseif why == "restamp" then moved = nil -- (after a forced one: what it read now, nothing went)
+    if why == "first look" then moved, pick = why, true
+    elseif why == "restamp" then moved = nil -- (after a forced one: what it read now, nothing went; a pick after a party one)
     elseif not moved then adviceWhy("kept (" .. tostring(why) .. ")") end
   end
   if moved then adviceGen = adviceGen + 1; adviceWhy(moved) end
+  if pick then pickGen = pickGen + 1 end
 end
-function D.PickGen() return adviceGen * 1048576 + pickGen end -- the quest reward picks': one item's data ends them too
+-- #1168: a quest reward pick is kept while its gen and its own choices' item gens stay (not every item in the dungeon);
+-- #1167: its gen is the advice's but the party's (a member leaving Blackrock Depths made all ~60 picks again)
+function D.PickGen() return pickGen end
+function D.ItemGen(item) return itemGen[item] or 0 end
 -- item's kept advice {gen, roll, why, up, et}, made now when stale. lazy: the kept one of any age, nil when none.
 function D.Advised(item, lazy)
   if due and not lazy then D.AdviceCheck() end -- (asked since the last paint: what moved is looked at first)

@@ -134,7 +134,7 @@ end
 function PP.WindowRows(rows)
   local p = PP.Active()
   if not (p and type(rows) == "table") then return end
-  local forms = PP.Eta(p)
+  local forms = not (DR.Nav and DR.Nav.AtMax and DR.Nav.AtMax()) and PP.Eta(p) -- #1162: no "60 in ~h" at 60
   if forms then
     rows.eta = forms
     -- #296: the drift tail of the caption's forms is coloured by its tone

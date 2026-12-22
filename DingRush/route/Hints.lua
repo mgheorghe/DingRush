@@ -236,8 +236,126 @@ local function actLine(s, errand)
   return nil
 end
 
+-- #1165: are you in instance ins ({ name, e? }, Nav.StepInside) now: its instance id, else its name
+local function inInstance(ins)
+  if not (IsInInstance and DR.Plain(IsInInstance())) then return false end
+  local ok, name, _, _, _, _, _, _, id = pcall(GetInstanceInfo)
+  if not ok then return false end
+  if ins.e and tonumber(ins.e.instance) and tonumber(DR.Plain(id)) == tonumber(ins.e.instance) then return true end
+  return DR.Plain(name) == ins.name
+end
+
+-- #1181: a place from D.PlaceOf / D.QuestPlace as words: "Near Lord Roccor, after High Interrogator Gerstahn",
+-- "At Bael'Gar"; nil without a boss name.
+local function placeWords(p)
+  if type(p) ~= "table" then return nil end
+  local function nm(b) return type(b) == "table" and type(b.name) == "string" and b.name ~= "" and b.name or nil end
+  if nm(p.at) then return "At " .. nm(p.at) end
+  if not nm(p.near) then return nil end
+  local t = "Near " .. nm(p.near)
+  if nm(p.after) then return t .. ", after " .. nm(p.after) end
+  if nm(p.before) then return t .. ", before " .. nm(p.before) end
+  return t
+end
+local function qfield(q, f)
+  local Q = DR.Data and DR.Data.Quests and DR.Data.Quests()
+  if not (type(Q) == "table" and type(Q.Get) == "function") then return nil end
+  local ok, v = pcall(Q.Get, q, f)
+  return ok and type(v) == "table" and v or nil
+end
+local function npcName(id)
+  local db = _G.NpcDB
+  local ok, v = false, nil
+  if id and type(db) == "table" and type(db.Get) == "function" then ok, v = pcall(db.Get, id, "name") end
+  return ok and type(v) == "string" and v or nil
+end
+local function idsOf(t)
+  local ids = {}
+  for _, id in pairs(type(t) == "table" and t or {}) do if tonumber(id) then ids[#ids + 1] = tonumber(id) end end
+  table.sort(ids)
+  return ids
+end
+-- #1181: a DUNGEON step's quests, the first not turned in that has a place: its work (in the log, not done), else its
+-- ender (in the log) or giver NPC. -> words, the NPC's or quest's name, the memo key
+local function dungeonPlace(Nav, D, e, s)
+  for _, q in ipairs(type(s.quests) == "table" and s.quests or {}) do
+    q = tonumber(q)
+    if q and not (Nav.TurnedIn and Nav.TurnedIn(q)) then
+      local inLog = Nav.InLog and Nav.InLog(q)
+      local p, who
+      if inLog and Nav.ObjectivesDone and not Nav.ObjectivesDone(q) then
+        p, who = D.QuestPlace(e, q), Nav.QuestName and Nav.QuestName(q)
+      end
+      if not p then
+        local ends = qfield(q, inLog and "finishedBy" or "startedBy")
+        local ids = idsOf(ends and ends[1])
+        p, who = D.PlaceOf(e, 1, ids), npcName(ids[1])
+      end
+      local w = placeWords(p)
+      if w then return w, who, "q:" .. q end
+    end
+  end
+  return nil
+end
+-- #1181: inside an instance, a step whose NPC, object or kill is in the dungeon you are in: { text = "Near <boss>,
+-- after <boss>", kind = "place" }, from the bosses' spawns (no load of the map module). nil outside, at no cost.
+local placeMemo = setmetatable({}, { __mode = "k" })
+function Hints.Place(s, ins)
+  if type(s) ~= "table" or not (IsInInstance and DR.Plain(IsInInstance())) then return nil end
+  local D, Nav = DR.Dungeon, DR.Nav
+  if not (D and D.PlaceOf and D.Here and Nav) then return nil end
+  local here = D:Here()
+  if not here then return nil end
+  local t = s.type
+  local m = placeMemo[s]
+  if t ~= "DUNGEON" and m and m.e == here then return m.line or nil end
+  local words, who, key
+  if t == "ACCEPT" or t == "TURNIN" then
+    local e = ins and ins.e
+    if e and tonumber(e.area) == tonumber(here.area) then e = here end -- the wing you are in (Upper or Lower)
+    if e and tonumber(e.instance) == tonumber(here.instance) then
+      local kind, id = s.npc and 1 or 2, tonumber(s.npc or s.object)
+      words = id and placeWords(D.PlaceOf(e, kind, { id }))
+      who, key = kind == 1 and npcName(id) or nil, (kind == 1 and "npc:" or "obj:") .. tostring(id)
+    end
+  elseif (t == "COMPLETE" or t == "GRIND") and tonumber(s.q) then
+    words, key = placeWords(D.QuestPlace(here, s.q)), "q:" .. tostring(s.q)
+  elseif t == "DUNGEON" and D.StepKey and D.StepKey(s) == here.key then
+    words, who, key = dungeonPlace(Nav, D, here, s)
+  end
+  local line = false
+  if words then
+    local own = t ~= "DUNGEON" and Hints.Own(s)
+    local text = own and format("%s: %s", words, own:sub(1, 1):lower() .. own:sub(2)) or words
+    local tips = { { title = "Where exactly" }, text, (who and (who .. ": ") or "")
+      .. "the boss it stands nearest, by the spawns of the server data" }
+    if own then tips[#tips + 1] = OWN_TIP end
+    line = { text = text, short = { words }, tips = tips, kind = "place", key = key }
+  end
+  if t ~= "DUNGEON" then placeMemo[s] = { e = here, line = line } end
+  return line or nil
+end
+
+-- #1165: an ACCEPT or TURNIN whose NPC or object stands inside a dungeon or raid, seen from outside it: "Inside
+-- Blackrock Spire (the instance)", or with the quest's own-words line "Inside Scholomance: <line>". Inside it, the
+-- place line (#1181).
+function Hints.Inside(s)
+  local Nav = DR.Nav
+  local ins = Nav and Nav.StepInside and Nav.StepInside(s)
+  if not ins then return nil end
+  if inInstance(ins) then return Hints.Place(s, ins) end
+  local own = Hints.Own(s)
+  local text = own and format("Inside %s: %s", ins.name, own:sub(1, 1):lower() .. own:sub(2))
+    or format("Inside %s (the instance)", ins.name)
+  local tips = { { title = "Where exactly" }, text,
+    ins.e and "It stands in the instance: the arrow leads to the entrance" or "It stands in the instance" }
+  if own then tips[#tips + 1] = OWN_TIP end
+  local key = s.npc and ("npc:" .. tostring(s.npc)) or ("obj:" .. tostring(s.object))
+  return { text = text, short = { "Inside " .. ins.name }, tips = tips, kind = "inside", key = key }
+end
+
 -- The hint line: { text, short, tips, kind, key } or nil. The first that has something: act, need (#747), hand (DR.HintData, hand-checked,
--- never guessed), own, cave, learned, gen (the data plugin's lines: a landmark you can see, never another NPC). None for a
+-- never guessed), inside (#1165: an NPC in an instance; #1181: inside it, the boss it is near), place (#1181), own, cave, learned, gen (the data plugin's lines: a landmark you can see, never another NPC). None for a
 -- step with no target and no spot.
 function Hints:Line(Nav, s, errand)
   local targets = Hints.Targets(s, errand)
@@ -263,6 +381,11 @@ function Hints:Line(Nav, s, errand)
       return { text = h[1], short = {}, tips = tips, kind = "hand", key = tg.key }
     end
   end
+  local ins = type(errand) ~= "table" and Hints.Inside(s)
+  if ins then return ins end
+  local st = type(s) == "table" and s.type -- #1181: a kill or a dungeon run's quests, inside the instance
+  local pl = type(errand) ~= "table" and (st == "COMPLETE" or st == "GRIND" or st == "DUNGEON") and Hints.Place(s)
+  if pl then return pl end
   local talk = type(errand) ~= "table" and Hints.Talk(s)
   if talk then return { text = talk, short = shortOf(talk), tips = { title, talk }, kind = "talk", key = "q:" .. tostring(s.q) } end
   -- own words (OwnHintData.lua): a quest step with nothing hand-written

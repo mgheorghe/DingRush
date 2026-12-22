@@ -1,10 +1,34 @@
--- The one cost model's second part (#75, #153): the price of gold and the tools (the mount, XP food, First Aid) and the
--- kill memo (#1027). No game calls, as Model.lua: every loader of Model.lua loads this file after it.
+-- The one cost model's second part (#75, #153): the price of gold and the tools (the mount, XP food, First Aid), the
+-- kill memo (#1027) and the measured dungeon clears (#1144). No game calls, as Model.lua: every loader of Model.lua
+-- loads this file after it.
 local _, DR = ...
 local Model = DR.Model
 local floor, max, min = math.floor, math.max, math.min
 local ipairs, tonumber = ipairs, tonumber
 local K = Model.K
+---------------------------------------------------------------------------------------------------- dungeons
+-- the measured runs by dungeon (tools/dungeonruns.py, #231, #1144): clear (minutes, the mean of first in to last out,
+-- runs back in), kills (a run), n (runs), ml_off and elite (none where the quest database lacks the mobs)
+Model.DUNGEON.MEASURED = {
+  ScarletMonasteryGraveyard = { clear = 20.6, kills = 56.3, n = 3, ml_off = -2.5, elite = 0.53 },
+  ScarletMonasteryLibrary = { clear = 27.5, kills = 72.8, n = 4, ml_off = -2.7, elite = 1 },
+  ScarletMonasteryArmory = { clear = 22.2, kills = 70.2, n = 4, ml_off = -4.1, elite = 0.85 },
+  ScarletMonasteryCathedral = { clear = 29.1, kills = 65.9, n = 8, ml_off = -4.1, elite = 1 },
+  Gnomeregan = { clear = 83.2, kills = 265, n = 4, ml_off = -5.2, elite = 0.5 },
+  Dalaran = { clear = 110.8, kills = 166, n = 1 }, -- #231: one run with a death's run back
+  Stockade = { clear = 25.4, kills = 69, n = 1, ml_off = -3.6, elite = 1 },
+  HallOfThanes = { clear = 68.2, kills = 139, n = 2 }, -- #231
+  Deadmines = { clear = 57.6, kills = 161, n = 1, ml_off = -2.8, elite = 0.64 }, -- #231
+  -- #1144 (21 Dec): the dungeons the runs reached since; Scholomance's mean holds a short run (68 kills)
+  DrownedCity = { clear = 84.1, kills = 260, n = 1 },
+  Kroldok = { clear = 91.5, kills = 171.3, n = 3 },
+  Uldaman = { clear = 55.5, kills = 171, n = 5, ml_off = -5.4, elite = 0.58 },
+  ZulFarrak = { clear = 66.5, kills = 254.7, n = 3, ml_off = -4.1, elite = 0.8 },
+  Maraudon = { clear = 115.5, kills = 344, n = 2, ml_off = -4.7, elite = 0.53 },
+  AlcazPrison = { clear = 28, kills = 70.8, n = 4 },
+  Scholomance = { clear = 78.1, kills = 186, n = 3, ml_off = -0.6, elite = 0.66 },
+  Stratholme = { clear = 75.5, kills = 236, n = 1, ml_off = -1.9, elite = 0.64 },
+}
 ---------------------------------------------------------------------------------------------------- gold
 -- The price of gold (DESIGN-V6 section 4). Copper per hour rates throughout.
 Model.GOLD = {
