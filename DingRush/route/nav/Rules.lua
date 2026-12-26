@@ -376,6 +376,22 @@ local function idList(v, out)
   end
 end
 
+-- #1316: pr, "one of them" dropped when "all of them" holds one of it: it is met with it and asks for no more
+local function oneOf(pr)
+  for _, p in ipairs(pr.any) do
+    for _, a in ipairs(pr.all) do if a == p then pr.any = {} return pr end end
+  end
+  return pr
+end
+
+-- does the quest of facts f need q first
+local function names(f, q)
+  for _, list in ipairs({ type(f.preG) == "table" and f.preG or {}, type(f.pre1) == "table" and f.pre1 or {} }) do
+    for _, p in pairs(list) do if tonumber(p) == q then return true end end
+  end
+  return false
+end
+
 local function findPrereqs(q)
   local r = Nav.route
   local qi = questInfo(q)
@@ -383,14 +399,14 @@ local function findPrereqs(q)
     local pr = { all = {}, any = {}, src = 1 }
     idList(qi.requires, pr.all)
     idList(qi.requiresAny, pr.any)
-    if #pr.all + #pr.any > 0 then return pr end
+    if #pr.all + #pr.any > 0 then return oneOf(pr) end
   end
   local f = questFacts(q)
   if f then
     local pr = { all = {}, any = {}, src = 2 }
     idList(f.preG, pr.all)
     idList(f.pre1, pr.any)
-    if #pr.all + #pr.any > 0 then return pr end
+    if #pr.all + #pr.any > 0 then return oneOf(pr) end
   end
   -- (a quest you have needs nothing more: the guesses below are for one you are yet to take)
   if inLog(q) or turnedIn(q) then return nil end
@@ -406,7 +422,8 @@ local function findPrereqs(q)
   for _, p in ipairs(cand) do
     local fp = questFacts(p)
     -- (a breadcrumb names the quest it leads to as its next one too, but that quest doesn't need it)
-    if fp and tonumber(fp.nxt) == q and tonumber(fp.crumb) ~= q then any[#any + 1] = p end
+    -- (#1316: nor does it need one that needs it: Highland Hides 98815 comes after 484 and names it as its next)
+    if fp and tonumber(fp.nxt) == q and tonumber(fp.crumb) ~= q and not names(fp, q) then any[#any + 1] = p end
   end
   if #any > 0 then return { all = {}, any = any, src = 3 } end
   -- 4. QuestieDB has no q: a quest of the same name, in the log or turned in by the route before q's accept
@@ -511,19 +528,23 @@ function Nav.ChainPart(q)
 end
 
 -- The prerequisites of q still open: not turned in (nor in `done`, quests a plan turns in before). An
--- empty list when q may be taken; with "one of them" open, all of that list.
+-- empty list when q may be taken; with "one of them" open, all of that list. And how many of them it takes (#1236).
 function Nav.OpenPrereqs(q, done)
   local pr = Nav.Prereqs(q)
   local out = {}
-  if not pr then return out end
+  if not pr then return out, 0 end
   local function ok(p) return turnedIn(p) or (done ~= nil and done[p] and true or false) end
   for _, p in ipairs(pr.all) do if not ok(p) then out[#out + 1] = p end end
+  local least = #out
   if #pr.any > 0 then
     local have = false
     for _, p in ipairs(pr.any) do if ok(p) then have = true break end end
-    if not have then for _, p in ipairs(pr.any) do out[#out + 1] = p end end
+    if not have then
+      least = least + 1
+      for _, p in ipairs(pr.any) do out[#out + 1] = p end
+    end
   end
-  return out
+  return out, least
 end
 end
 
@@ -596,7 +617,7 @@ function Nav:PrereqGuard()
         local q = s and s.q
         if q and QUESTSTEP[s.type] and not seen[q] and not (j == i and n.hold == i)
           and not (inLog(q) or turnedIn(q)) and not self:Dead(s, j) then
-          local o = Nav.OpenPrereqs(q)
+          local o, least = Nav.OpenPrereqs(q)
           if #o > 0 then
             local need = {}
             for _, p in ipairs(o) do need[p] = true end
@@ -614,7 +635,7 @@ function Nav:PrereqGuard()
                 local t = self.steps[k]
                 if t.q and need[t.q] and t.type == "TURNIN" then need[t.q], front = false, front + 1 end
               end
-              if front < #o then
+              if front < least then
                 for _, p in ipairs(o) do if inLog(p) then last = #self.steps break end end
               end
             end

@@ -1,21 +1,22 @@
 -- PlansPage, part 2/2 (#860): the Plans page, a child of the DingRush options: what is active now, then the plans by
--- kind, one row each with Select and Export; your own also Rename (in the row) and Delete (asks once more).
+-- kind, one row each with a tick box (#1229) and Export; your own also Rename (in the row) and Delete (asks once more).
 -- No static popups or dropdown menus (SPEC.md #138). Rows are pooled: a refresh makes no new frames.
 local DR = DingRush
 local Plans = DR.Plans
 local pcall, ipairs, pairs, tostring, format = pcall, ipairs, pairs, tostring, string.format
 
 local W, X0, ROW, HEAD = 580, 16, 34, 30
-local BTN, GAP, BX = 62, 4, 318 -- a row's buttons: width, gap, where the first one starts
+local X1 = X0 + 28 -- a row's text, right of its tick box
+local BTN, GAP, BX = 62, 4, 384 -- a row's buttons: width, gap, where the first one starts
 local V = { rows = {}, heads = {} }
 DR.PlansView = V
 
 V.SECTIONS = {
-  { kind = "builtin", title = "Your built-in plan", note = "Select sets your Dungeons setting to match." },
+  { kind = "builtin", title = "Your built-in plan", note = "Either tick sets your Dungeons setting to match. It goes on when the other ticked plans are done." },
   { kind = "range", title = "A part of it, by level", note = "Only that part's quests; your built-in plan comes back after." },
   { kind = "custom", title = "Your own plans", note = "Plan codes (DRP1:...) and the level ranges you saved. For this character." },
-  { kind = "attune", title = "Attunements and keys", note = "Your side's chain from its first quest; quests done are skipped." },
-  { kind = "dungeon", title = "Dungeons", note = "All of your side's, your level first. Its quests and the run, then your plan goes on." },
+  { kind = "attune", title = "Attunements and keys", note = "While you level, a tick runs it beside leveling, where it pays. Go now runs it alone." },
+  { kind = "dungeon", title = "Dungeons", note = "While you level, a tick makes one run a goal of leveling. No tick: only when it pays. Go now starts it." },
 }
 
 local function fs(parent, font, x, y, w)
@@ -55,6 +56,11 @@ function V.Layout(list)
     out[#out + 1] = { head = s }
     for _, e in ipairs(list) do if e.kind == s.kind then out[#out + 1] = { e = e } end end
   end
+  for _, f in ipairs(Plans.families) do -- #1218: a made family has a heading only while it has rows
+    local at0 = #out + 1
+    for _, e in ipairs(list) do if e.kind == "made" and e.family == f.id then out[#out + 1] = { e = e } end end
+    if out[at0] then table.insert(out, at0, { head = { kind = "made", title = f.title, note = f.note or "" } }) end
+  end
   return out
 end
 
@@ -66,16 +72,21 @@ local function saveName(e)
   result(ok, "Renamed to %s.", got)
 end
 
+local function tick(r)
+  local e, want = r.e, not r.e.on
+  local ok, why = Plans[want and "Tick" or "Untick"](e)
+  V.Refresh()
+  say(ok and "" or (want and "Not ticked: " or "Still ticked: ") .. tostring(why))
+end
+
 local function row(i)
   local r = V.rows[i]
   if r then return r end
   local f = V.frame
-  r = { name = fs(f, "GameFontHighlight", X0, 0, BX - X0 - 10), detail = fs(f, "GameFontHighlightSmall", X0, 0, BX - X0 - 10) }
-  r.select = button(f, "Select", BTN, function()
-    local ok, why = Plans.Select(r.e)
-    V.Refresh()
-    result(ok, "%s", ok and "" or "Not selected: " .. tostring(why))
-  end)
+  r = { name = fs(f, "GameFontHighlight", X1, 0, BX - X1 - 10), detail = fs(f, "GameFontHighlightSmall", X1, 0, BX - X1 - 10) }
+  r.tick = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+  r.tick:SetSize(24, 24)
+  r.tick:SetScript("OnClick", DR.Safe("plans tick", function() tick(r) end))
   r.export = button(f, "Export", BTN, function()
     local text, n = Plans.Export(r.e)
     if not text then say("Not exported: " .. tostring(n)) return end
@@ -97,36 +108,74 @@ local function row(i)
     V.Refresh()
     result(ok, "Deleted %s.", got)
   end)
+  r.go = button(f, "Go now", BTN, function() -- #1240: Select, for a row whose tick belongs to leveling
+    local ok, why = Plans.Select(r.e)
+    V.Refresh()
+    say(ok and "" or "Not started: " .. tostring(why))
+  end)
   V.rows[i] = r
   return r
+end
+
+-- Your leveling plan is over at 60: its box can't be ticked
+function V.Over(e) return e.kind == "builtin" and DR.Nav.MyLevel() >= Plans.TOP end
+-- A row's second line: why it can't be done, else what is left (once it is known) and what the plan is
+function V.Detail(e)
+  if e.goal or e.lev and e.available == false then return e.lev .. " \194\183 " .. (e.why and tostring(e.why) or e.detail) end -- #1240
+  if e.available == false then return "Not now: " .. tostring(e.why or "a step of it can't be done yet") end
+  local left = Plans.LeftText(e, not e.on)
+  local text = e.why and tostring(e.why) or e.detail
+  if e.lev then text = e.lev .. " \194\183 " .. text end
+  return left and left .. " \194\183 " .. text or text
+end
+
+-- What is left of the plans that are not ticked, one row a frame
+local filling
+local function fill()
+  filling = nil
+  if not (V.panel and V.panel:IsShown()) then return end
+  for _, r in ipairs(V.rows) do
+    local e = r.e
+    if e and r.detail:IsShown() and e.kind ~= "range" and e.available ~= false and not e.goal and not e.filled then
+      e.filled = true
+      Plans.Left(e)
+      r.detail:SetText(V.Detail(e))
+      filling = true
+      C_Timer.After(0, DR.Safe("plans fill", fill))
+      return
+    end
+  end
 end
 
 local function drawRow(r, e, y)
   r.e = e
   local renaming = V.renaming == e.id
   r.name:SetText(e.name)
-  if r.name.SetFontObject then r.name:SetFontObject(e.active and "GameFontNormal" or "GameFontHighlight") end
-  r.detail:SetText(e.detail)
-  at(r.name, X0, y - 3)
-  at(r.detail, X0, y - 18)
-  at(r.select, BX, y - 4)
-  r.select:SetText(e.active and "Active" or "Select")
-  if e.active then r.select:Disable() else r.select:Enable() end
-  at(r.export, BX + BTN + GAP, y - 4)
+  local no = e.available == false and not e.lev
+  if r.name.SetFontObject then r.name:SetFontObject(no and "GameFontDisable" or e.active and "GameFontNormal" or "GameFontHighlight") end
+  if r.detail.SetFontObject then r.detail:SetFontObject(no and "GameFontDisableSmall" or "GameFontHighlightSmall") end
+  r.detail:SetText(V.Detail(e))
+  at(r.name, X1, y - 3)
+  at(r.detail, X1, y - 18)
+  at(r.tick, X0 - 2, y - 3)
+  r.tick:SetChecked(e.on)
+  if e.on or not (no or V.Over(e)) then r.tick:Enable() else r.tick:Disable() end
+  at(r.export, BX, y - 4)
   if renaming then
     r.name:Hide()
-    at(V.name, X0 + 6, y)
+    at(V.name, X1 + 6, y)
     V.name.e = e
   end
   if e.custom then
     r.rename:SetText(renaming and "Save" or "Rename")
     r.delete:SetText(V.sure == e.id and "Sure?" or "Delete")
-    at(r.rename, BX + 2 * (BTN + GAP), y - 4)
-    at(r.delete, BX + 3 * (BTN + GAP), y - 4)
+    at(r.rename, BX + BTN + GAP, y - 4)
+    at(r.delete, BX + 2 * (BTN + GAP), y - 4)
   else
     r.rename:Hide()
     r.delete:Hide()
   end
+  if e.go and e.available ~= false then at(r.go, BX + BTN + GAP, y - 4) else r.go:Hide() end
 end
 
 local function head(i)
@@ -151,11 +200,13 @@ end
 
 local function draw()
   local list = Plans.List()
-  local now, own = Plans.Now(list)
-  V.now:SetText("Active now: " .. now)
+  local _, own = Plans.Now(list)
+  local head1, under = Plans.Head(list)
+  V.now:SetText(head1)
+  V.under:SetText(under)
   if own then V.back:Hide() else V.back:Show() end
   V.name:Hide()
-  local y, nr, nh = -96, 0, 0
+  local y, nr, nh = -112, 0, 0
   for _, l in ipairs(V.Layout(list)) do
     if l.head then
       nh = nh + 1
@@ -178,15 +229,17 @@ local function draw()
   end
   for i = nh + 1, #V.heads do V.heads[i].title:Hide(); V.heads[i].note:Hide() end
   V.frame:SetHeight(-y + 20)
+  if not filling then filling = true; C_Timer.After(0, DR.Safe("plans fill", fill)) end
 end
 
 local function build(f)
   fs(f, "GameFontNormalLarge", X0, -12):SetText("Route · Plan library")
-  fs(f, "GameFontHighlightSmall", X0, -34, W - X0):SetText("Choose the plan DingRush runs. Export gives any of them as a code to share.")
+  fs(f, "GameFontHighlightSmall", X0, -34, W - X0):SetText("Tick the plans DingRush runs. While you level, a chain of quests runs beside leveling. Export: a code to share.")
   V.now = fs(f, "GameFontNormal", X0, -60, W - X0 - 170)
   V.back = button(f, "Back to my plan", 130, function() Plans.Back(); V.Refresh(); say() end)
   V.back:SetPoint("TOPLEFT", f, "TOPLEFT", W - 130, -56)
-  V.status = fs(f, "GameFontHighlightSmall", X0, -80, W - X0)
+  V.under = fs(f, "GameFontHighlightSmall", X0, -80, W - X0)
+  V.status = fs(f, "GameFontHighlightSmall", X0, -96, W - X0)
   V.add = button(f, "Add a code", 110, function() DR.PlanCodeView.Open("paste") end)
   local function saveRange()
     local ok, got = Plans.AddRange(V.lo:GetText(), V.hi:GetText())
@@ -201,7 +254,7 @@ local function build(f)
   V.to = fs(f, "GameFontHighlightSmall", X0, 0)
   V.to:SetText("to")
   V.range = button(f, "Save these levels", 130, saveRange)
-  V.name = box(f, BX - X0 - 20, function(self) saveName(self.e) end)
+  V.name = box(f, BX - X1 - 20, function(self) saveName(self.e) end)
   V.name:SetScript("OnEscapePressed", function() endRename(); V.Refresh() end)
   V.built = true
 end
@@ -216,6 +269,9 @@ end
 function V.Changed()
   if V.panel and V.built and V.panel:IsShown() then V.renaming, V.sure = nil, nil; V.Refresh() end
 end
+
+-- a tick changed or a plan ended (a name being typed stays)
+Plans.OnChange(function() if V.panel and V.built and V.panel:IsShown() and not V.renaming then V.Refresh() end end)
 
 function V.Open()
   local cat = V.category

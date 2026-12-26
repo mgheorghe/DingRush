@@ -512,6 +512,7 @@ end
 function Marks.PaintAdvice(button, bag, slot)
   local UI = DR.UI
   if UI and UI.PaintAdvice then UI.PaintAdvice(button, bag, slot) end
+  if DR.SetLetters then DR.SetLetters.Paint(button, bag, slot) end -- #1254: the set letters too
 end
 
 -- Installed bag addons. Each is optional and pcall-guarded; a hook is added once.

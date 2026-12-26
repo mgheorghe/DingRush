@@ -1,5 +1,5 @@
 -- Our quest brackets over Questie's database: with QuestieDB loaded, a bracket's row comes first and Questie's fills
--- what it lacks (owner, 21 Dec 2026). Questie's tables stay untouched; the globals point at a merged copy while a
+-- what it lacks. Questie's tables stay untouched; the globals point at a merged copy while a
 -- bracket is in memory, and back at Questie's once none is (Data:Overlay, Data:Unoverlay).
 local _, DR = ...
 local Data = DR.Data

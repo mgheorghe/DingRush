@@ -9,3 +9,5 @@
 ## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
 
 TimeData.lua
+RepGear.lua
+PlanData.lua

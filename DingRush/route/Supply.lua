@@ -1,6 +1,6 @@
 -- DingRush class supplies (#124): ammo, hunter pet food, class reagents and rogue poisons, planned against the
--- route the way the town errands plan food and repairs (#42, #103): what the stretch to the next vendor uses, bought
--- at a stop the route makes. Also bags (#128), recipe patterns (#20) and ProfGate (#131).
+-- route the way the town errands plan food and repairs: what the stretch to the next vendor uses, bought
+-- at a stop the route makes. Also bags, recipe patterns and ProfGate.
 
 local _, DR = ...
 

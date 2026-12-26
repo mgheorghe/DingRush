@@ -1,5 +1,5 @@
 -- Dungeon map guide (#903): for the next leg, the sub-zones it crosses as a breadcrumb ticked as you pass them, a
--- compass word and arrow from your dot, up/down marks where the route changes level, and the level button.
+-- compass word and arrow from your dot, words where the route changes level, and the level button.
 local DR = DingRush
 local D = DR.Dungeon
 
@@ -7,9 +7,9 @@ local format, floor, sqrt, abs, pi, sin, cos = string.format, math.floor, math.s
 local ipairs, pairs, pcall, tostring, concat = ipairs, pairs, pcall, tostring, table.concat
 local atan2 = math.atan2 or math.atan
 
--- LOOK: yd the compass aims along the leg; MAX_R: no compass past it; CRUMBS: names; ARROW/STEP/LABEL_H: px sizes;
--- CLIMB_DZ yd within CLIMB_D yd: a stairs mark (STEP_GAP yd apart the same way, a room within ROOM_R yd, LABELS at most);
--- LEVEL_CHARS: bytes of a plan level's name on the level button.
+-- LOOK: yd the compass aims along the leg; MAX_R: no compass past it; CRUMBS: names; ARROW/LABEL_H: px sizes; STEP: px
+-- a stairs label keeps round its spot; CLIMB_DZ yd within CLIMB_D yd: a stairs mark (STEP_GAP yd apart the same way, a
+-- room within ROOM_R yd, LABELS at most); LEVEL_CHARS: bytes of a plan level's name on the level button.
 D.GUIDE = { LOOK = 30, MAX_R = 60, CRUMBS = 4, ARROW = 18, ARROW_OFF = 14, STEP = 16, BTN_W = 130,
   CLIMB_DZ = 3, CLIMB_D = 25, STEP_GAP = 30, ROOM_R = 80, LABELS = 3, LABEL_H = 12, LEVEL_CHARS = 16 }
 local G = D.GUIDE
@@ -372,7 +372,8 @@ local function levelButton(f, key, a)
     b.text:SetPoint("RIGHT", b, "RIGHT", 0, 0)
     b:SetScript("OnClick", function(self)
       if not self.key then return end
-      D.LevelNext(self.key, self.a, rawget(self, "plan"))
+      local p = rawget(self, "paint")
+      if p then D.PaintNext(self.key, p) else D.LevelNext(self.key, self.a, rawget(self, "plan")) end
       if D.MapDraw then D.MapDraw() end
       if rawget(self, "full") and GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then tip(self) end
     end)
@@ -382,7 +383,9 @@ local function levelButton(f, key, a)
   end
   local v = D.artView
   local plan = key and v and v.key == key and v.plan or nil
-  b.key, b.a, b.plan = key, a, plan
+  local paint = plan and v.floor and v.paint or nil
+  b.key, b.a, b.plan, b.paint = key, a, plan, paint
+  if paint then return D.PaintButton(b, key, paint) end -- #1259: the painting's floors
   if plan and plan.levels then return planButton(b, key, plan) end
   b.full = nil
   if key and type(D.levelPick[key]) == "number" then D.levelPick[key] = nil end
@@ -407,7 +410,7 @@ local function tex(c, pool, k, layer)
   return t
 end
 
--- Boxes {x, y, w, h} (px) the stairs labels keep off: the next boss's badge and name, the chevrons, placed labels.
+-- Boxes {x, y, w, h} (px) the stairs labels keep off: the next boss's badge and name, placed labels.
 local keep, nk = {}, 0
 local function hold(x, y, w, h)
   nk = nk + 1
@@ -434,7 +437,7 @@ local function free(x, y, w, h, vw, vh, dots)
   return true
 end
 
--- The first free spot for a w px label beside a chevron of size sz at px, py: above, below, right, left; nil if none.
+-- The first free spot for a w px label sz / 2 px off px, py: above, below, right, left; nil if none.
 local function spotFor(px, py, w, sz, vw, vh, dots)
   local off, lh = sz / 2 + 2, G.LABEL_H
   for i = 1, 4 do
@@ -445,11 +448,12 @@ local function spotFor(px, py, w, sz, vw, vh, dots)
   return nil
 end
 
--- The next leg's stairs marks (#1003): an amber MapArrow turned up or down, at most LABELS labels "up to <name>" that
--- keep off the next boss; records c.steps = {{x, y, dir, text=, lab={x, y, w}}} (pixels).
+-- The next leg's stairs marks (#1003, #1256): words beside the line, never an arrow: at most LABELS amber labels ("up
+-- to <name>" or a declared link's kind) that keep off the next boss; no name, or the room you stand in: no words.
+-- Records c.steps = {{x, y, dir, text=, lab={x, y, w}}} (pixels).
 local function stairs(c, v, r)
   local steps, k, RS = {}, 0, D.ROUTE or {}
-  local amber, turn = RS.next or { 1, 0.85, 0.1 }, DR.Map and DR.Map.Turn
+  local amber, zone = RS.next or { 1, 0.85, 0.1 }, rawget(c, "zoneName")
   nk = 0
   for _, m in ipairs(rawget(c, "marks") or {}) do
     if m.next and m.at then
@@ -460,21 +464,12 @@ local function stairs(c, v, r)
   end
   local leg = r and nextLeg({ route = r })
   local sz = G.STEP * (D.ArtScale and D.ArtScale(v) or 1)
-  for _, s in ipairs(leg and D.LegSteps(r.map, leg.nodes, nil, v.plan) or {}) do
+  for _, s in ipairs(leg and (v.floor and D.PaintSteps(v, r.map, leg.nodes) or D.LegSteps(r.map, leg.nodes, nil, v.plan)) or {}) do
     local px, py = D.MapToPx(s[1], s[2], s[4])
     if px and px >= 0 and py >= 0 and px <= v.w and py <= v.h then
       k = k + 1
-      local t = tex(c, "guideSteps", k, 6)
-      t:SetTexture(RS.ARROW_TEX)
-      t:SetSize(sz, sz)
-      t:SetVertexColor(amber[1], amber[2], amber[3], 1)
-      t:ClearAllPoints(); t:SetPoint("CENTER", c, "TOPLEFT", px, -py)
-      local ang = s[3] > 0 and pi / 2 or -pi / 2
-      if turn then turn(t, ang) elseif t.SetRotation then t:SetRotation(ang) end
-      t:Show()
-      hold(px - sz / 2, py - sz / 2, sz, sz)
-      steps[k] = { px, py, s[3], how = s.how, -- #1060: a declared link says its kind; no name: the chevron alone
-        text = s.how or (s.name and (WORD[s[3]] .. " to " .. s.name)) or nil }
+      local to = s.name and s.name ~= zone and (WORD[s[3]] .. " to " .. s.name)
+      steps[k] = { px, py, s[3], how = s.how, text = s.how or to or nil } -- #1060: a declared link says its kind
     end
   end
   local labs, nl = rawget(c, "guideLabels") or {}, 0
@@ -496,8 +491,6 @@ local function stairs(c, v, r)
     end
   end
   for i = nl + 1, #labs do labs[i]:Hide() end
-  local pool = rawget(c, "guideSteps") or {}
-  for i = k + 1, #pool do pool[i]:Hide() end
   c.steps = steps
 end
 

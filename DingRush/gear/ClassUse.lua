@@ -7,7 +7,7 @@ DR.GearClassUse = U
 
 U.BIT = { WARRIOR = 1, PALADIN = 2, HUNTER = 4, ROGUE = 8, PRIEST = 16, SHAMAN = 64, MAGE = 128, WARLOCK = 256, DRUID = 1024 }
 local ALL = 1503
--- Forever client 1.60.1.71427, SkillLineAbility.ClassMask of each weapon skill line (the ATT Forever weapon masters agree)
+-- Forever client 1.60.1.71619, SkillLineAbility.ClassMask of each weapon skill line (the ATT Forever weapon masters agree)
 U.WEAPON = { [0] = 79, [1] = 71, [2] = 13, [3] = 13, [4] = 1115, [5] = 1091, [6] = 1031, [7] = 399, [8] = 7, [10] = 1493,
   [13] = 1101, [14] = ALL, [15] = 1501, [16] = 13, [18] = 13, [19] = 400, [20] = ALL }
 -- the same table's armour lines (cloth 415, leather 414, mail 413, plate 293, shield 433) and the relic passives

@@ -1,6 +1,6 @@
--- Live, part 7/13 (1/2): town stop errands weighed against the route (#42): the stops ahead, the vendors on the way, the rows.
--- Urgent errands (full bags #128, durability, no food or drink) go now by the cheapest detour; soft ones now within SOFT_NOW_SEC, else a tip for the first stop
--- within DEFER_SEC. Once NOW, an errand without its own latch stays NOW until done or dismissed (#364).
+-- Live, part 7/13 (1/2): town stop errands weighed against the route: the stops ahead, the vendors on the way, the rows.
+-- Urgent errands (full bags, durability, no food or drink) go now by the cheapest detour; soft ones now within SOFT_NOW_SEC, else a tip
+-- for the first stop within DEFER_SEC. Once NOW, an errand without its own latch stays NOW until done or dismissed.
 local _, DR = ...
 local Live = DR.Live
 local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max

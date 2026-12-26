@@ -10,9 +10,9 @@ local LINE, num = Craft._.LINE, Craft._.num
 local NF, money, itemName, myFaction = Craft._.NF, Craft._.money, Craft._.itemName, Craft._.myFaction
 local forMe, recordedMerchants, mapName = Craft._.forMe, Craft._.recordedMerchants, Craft._.mapName
 local yardsTo, Pause = Craft._.yardsTo, Craft._.Pause
--- Where a recipe comes from, and when the route gets there. #177: inside one build that asks many times (Gear:Goals: every candidate item), Craft.scope is set and the walk
--- (each step with the quests and minutes before it) is made once; each call then only tests pred on it. #183: a MAIL step is done when the bank alt's list is empty, never built
--- from here: that build asked Craft:KeepFor -> Advise -> Gear:CraftGoalFor -> Gear:Goals again, the loop to "C stack overflow". The AH stop and the alt's mailbox stop read only their items' bag counts.
+-- Where a recipe comes from, and when the route gets there. Inside one build that asks many times (Gear:Goals: every candidate item), Craft.scope is set and the walk
+-- (each step with the quests and minutes before it) is made once; each call then only tests pred on it. A MAIL step is done when the bank alt's list is empty, never built
+-- from here (it would re-enter Craft:KeepFor -> Advise -> Gear:Goals: C stack overflow). The AH stop and the alt's mailbox stop read only their items' bag counts.
 local function walkDone(Nav, s, cur, j)
   local M = DR.Market
   if s.type == "AH" then

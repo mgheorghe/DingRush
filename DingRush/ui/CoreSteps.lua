@@ -262,7 +262,7 @@ function UI.NextRows(rows, Nav, n, errand, s, nextIsStep)
   UI.PreviewRows(rows, used, at, steps + 1)
 end
 
--- new #115 (owner): a thin route fills the free NEXT rows with the plan's following stays, in grey, not fewer rows.
+-- a thin route fills the free NEXT rows with the plan's following stays, in grey, not fewer rows.
 function UI.PreviewRows(rows, used, at, most)
   local PP = DR.PlanPage
   local p = PP and PP.Active and PP.Active()

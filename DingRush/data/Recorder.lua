@@ -62,7 +62,7 @@ local function hearthCD()
   return math.max(0, start + dur - GetTime()), dur
 end
 
--- #1026 (was #185's 60,000 records): the play-record budget is DR.Recs.Cap, by bytes. The completed-quest list is
+-- The play-record budget is DR.Recs.Cap, by bytes (#1026). The completed-quest list is
 -- kept once (SnapshotQuestState).
 do
   function DR.SessionRecords()
@@ -327,6 +327,7 @@ function DR:ScanQuestLog(silent)
             local e = ex and ex[qid]
             local op = e and onPath(qid, nowQ, nowHit) or ""
             if e then e.n = (e.n or 0) + 1; if op == 1 or op == 2 then e.on = (e.on or 0) + 1 end end
+            Recorder._.progQ = qid -- #1223
             Rec("qp", qid, k, have, o.numRequired, m, x, y, e and 1 or "", op)
             if DR.Place and DR.Place.Progress then DR.Place.Progress(qid, k, m, x, y) end -- #740: learn a use place
             if DR.AdviceHit then DR:AdviceHit("q", qid) end
@@ -338,6 +339,7 @@ function DR:ScanQuestLog(silent)
       if done and not complete[qid] and not silent then
         local m, x, y = Pos()
         local e = ex and ex[qid]
+        DR.FlipEvent() -- #1232
         Rec("qc", qid, m, x, y, e and 1 or "", e and onPath(qid, nowQ, nowHit) or "")
         if DR.PlanKinds and DR.PlanKinds.StepDone then DR.PlanKinds.StepDone(qid) end -- #265: an objective's feeder
       end
@@ -582,7 +584,8 @@ DR:On("PLAYER_REGEN_ENABLED", function() DR:FightEnd() end)
 function DR:RecStepBegin(index, step)
   step = type(step) == "table" and step or {}
   Recorder._.stepType, Recorder._.stepTrained = step.type, nil
-  Rec("sb", index, step.type, step.q, step.area)
+  Rec("sb", index, step.type, step.q, step.area, DR.FlipStep(step)) -- #1232: the route's source, and a flip counted
+  if DR.ConfStep then DR.ConfStep(step) end -- #1223
 end
 -- se: active seconds on the step, how it ended (done, skip, back, defer, leave, switch, ...); a TRAIN step that
 -- bought spells at the trainer ends "trained" (#172: one left for a nearer step did not train)
@@ -590,6 +593,8 @@ function DR:RecStepEnd(active, how)
   if Recorder._.stepType == "TRAIN" and Recorder._.stepTrained then how = "trained" end
   Recorder._.stepType, Recorder._.stepTrained = nil, nil
   Rec("se", active and math.floor(active + 0.5) or nil, how)
+  DR.FlipEnd(how) -- #1232
+  if DR.ConfStepEnd then DR.ConfStepEnd(how) end
 end
 -- nd: kind (defer, leave, switch, grind, hearth), step index, quest, reason, predicted s, observed s
 function DR:RecDecision(kind, index, q, reason, predicted, observed)
@@ -688,7 +693,10 @@ end)
 
 DR:On("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   unit, spellID = DR.Plain(unit), DR.Plain(spellID)
-  if unit ~= "player" or spellID ~= HEARTHSTONE_SPELL then return end
+  if unit ~= "player" then return end
+  Recorder._.castID, Recorder._.castT = spellID, GetTime() -- #1223: a jump names the spell before it
+  if spellID ~= HEARTHSTONE_SPELL then return end
+  Recorder._.hearthT = GetTime()
   -- Written now (time and order stay exact); the cooldown is readable only a moment later, so
   -- the record is completed in place 1 s on.
   Rec("hs", Pos())

@@ -1,4 +1,4 @@
--- Dungeon, part 5/5 (#153): the tiles (#177), loot rolls, a new run (#176), events, tips, /dr dungeon.
+-- Dungeon, part 5/5: the tiles, loot rolls, a new run, events, tips, /dr dungeon.
 local _, DR = ...
 local D = DR.Dungeon
 local floor = math.floor

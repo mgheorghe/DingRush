@@ -312,6 +312,7 @@ do
     if s then
       if DR.RecStepBegin then DR:RecStepBegin(s._idx, s) else DR:Rec("sb", s._idx, s.type, s.q, s.area) end
       self.recCur = { s = s, a = self.session.active or 0 }
+      if DR.PlanHold then DR.PlanHold.Step() end -- #1232: where the leg to it began
     else
       self.recCur = nil
     end

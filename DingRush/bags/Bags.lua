@@ -398,7 +398,7 @@ function Live:ItemAdvice(bag, slot)
 end
 
 -- The sale list remembers what you keep (DingRushLog.sellDecline[itemID] = {n, t, lv}, per character) (#40).
--- Declines 1-2: not offered until above level lv AND DECLINE_SEC after t (at the cap, the hour alone); decline 3: never again, the mark turns to keep.
+-- Declines 1-2: not offered until above level lv AND DECLINE_SEC after t (at the cap, the hour alone); decline 3: never again (keep).
 -- A sale clears the record; /dr sell reset clears all.
 SELL.DECLINE_SEC, SELL.DECLINE_NEVER, SELL.MAX_LEVEL = 3600, 3, 60
 Live._.COLOR_RANK, Live._.bagsK, Live._.classReagent = COLOR_RANK, K, classReagent

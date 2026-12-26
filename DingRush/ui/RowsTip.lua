@@ -414,8 +414,27 @@ function UI.Commas(n)
   return (n < 0 and "-" or "") .. out
 end
 
+-- The game's max level (GetMaxPlayerLevel, 60 without one); whether Nav's character is at it (#1206).
+function UI.MaxLevel()
+  local m = GetMaxPlayerLevel and DR.Plain and DR.Plain(GetMaxPlayerLevel())
+  if type(m) ~= "number" or m <= 1 then m = 60 end
+  return m
+end
+function UI.AtMaxLevel(Nav)
+  local lvl = tonumber(Nav and Nav.MyLevel and Nav.MyLevel() or nil)
+  return lvl ~= nil and lvl >= UI.MaxLevel()
+end
+
+-- #1206: the label row under the level bar for rows: its forms (Refresh fits one), nil without a bar. Pure.
+function UI.BarLabels(rows)
+  local b = type(rows) == "table" and rows.bar
+  if type(b) ~= "table" then return nil end
+  if rows.progress then return { rows.progress.label } end
+  return b.planning and b.labels or b.driftLabels or { "" }
+end
+
 -- The level bar's numbers: {cur, max, rested, frac, restFrac, pct, text, restText, maxLevel}. Pure but for the
--- game's XP calls (Nav.MyXP / MyXPMax, GetXPExhaustion, plain in combat).
+-- game's XP calls (Nav.MyXP / MyXPMax, GetXPExhaustion, plain in combat). #1246: at max level a plan code's bar (PlanCodeTime.lua).
 function UI.XPBarValues(Nav)
   local cur = tonumber(Nav and Nav.MyXP and Nav.MyXP() or nil) or 0
   local mx = tonumber(Nav and Nav.MyXPMax and Nav.MyXPMax() or nil) or 0
@@ -424,11 +443,11 @@ function UI.XPBarValues(Nav)
     local ok, v = pcall(GetXPExhaustion)
     rested = ok and tonumber(DR.Plain(v)) or 0
   end
-  local lvl = Nav and Nav.MyLevel and Nav.MyLevel() or nil
-  local maxLevel = GetMaxPlayerLevel and DR.Plain(GetMaxPlayerLevel())
-  if type(maxLevel) ~= "number" or maxLevel <= 1 then maxLevel = 60 end
-  if tonumber(lvl) and tonumber(lvl) >= maxLevel then
-    return { cur = 0, max = 0, rested = 0, frac = 1, restFrac = 0, pct = 100, text = "Level " .. maxLevel, maxLevel = true }
+  if UI.AtMaxLevel(Nav) then
+    local PT = DR.PlanCode and DR.PlanCode.Time -- #1246: a plan code's progress
+    local pv = PT and PT.Values()
+    if pv then return pv end
+    return { cur = 0, max = 0, rested = 0, frac = 1, restFrac = 0, pct = 100, text = "Level " .. UI.MaxLevel(), maxLevel = true }
   end
   local frac = mx > 0 and max(0, min(1, cur / mx)) or 0
   local restFrac = (mx > 0 and rested > 0) and min(1 - frac, rested / mx) or 0

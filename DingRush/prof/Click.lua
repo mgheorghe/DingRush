@@ -1,4 +1,4 @@
--- Craft, part 6/8 (#153): the row click (#51), the bag keeps, quest items you make (#160), smelting recipes.
+-- Craft, part 6/8: the row click, the bag keeps, quest items you make, smelting recipes.
 local _, DR = ...
 local Craft = DR.Craft
 local floor, ceil, min, max = math.floor, math.ceil, math.min, math.max

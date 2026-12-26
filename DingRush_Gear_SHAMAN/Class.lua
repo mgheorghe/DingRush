@@ -216,16 +216,17 @@ DR.GearMath.Register("SHAMAN", {
         rank = 6,
       },
       {
-        classic = true,
+        client_max_level = 65,
         cooldown_s = 6,
         effects = {
           {
             kind = "damage",
             max = 545,
             min = 517,
-            per_level = 3.1,
+            per_level = 3.4,
             school = "nature",
             sp_coef = 0.386,
+            src = "game",
           },
         },
         id = 10414,
@@ -238,7 +239,7 @@ DR.GearMath.Register("SHAMAN", {
     ["Healing Wave"] = {
       {
         cast_s = 1.5,
-        classic = true,
+        client_max_level = 5,
         effects = {
           {
             kind = "heal",
@@ -246,7 +247,8 @@ DR.GearMath.Register("SHAMAN", {
             min = 34,
             per_level = 0.7,
             school = "nature",
-            sp_coef = 0.123,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 331,
@@ -257,7 +259,7 @@ DR.GearMath.Register("SHAMAN", {
       },
       {
         cast_s = 2,
-        classic = true,
+        client_max_level = 11,
         effects = {
           {
             kind = "heal",
@@ -265,7 +267,8 @@ DR.GearMath.Register("SHAMAN", {
             min = 64,
             per_level = 1,
             school = "nature",
-            sp_coef = 0.271,
+            sp_coef = 0.571,
+            src = "game",
           },
         },
         id = 332,
@@ -918,7 +921,7 @@ DR.GearMath.Register("SHAMAN", {
   points_per_row = 5,
   pools = {
     hp = {27,34,41,48,65,72,79,86,93,100,107,114,121,128,135,142,150,159,169,180,192,205,219,234,240,257,275,294,314,335,347,370,394,419,435,462,490,509,539,570,592,625,649,684,710,747,775,814,844,885,917,960,994,1029,1075,1112,1150,1199,1239,1280},
-    mana = {53,61,68,91,100,110,121,133,161,175,190,206,223,241,260,280,301,323,346,370,395,456,448,476,505,579,566,598,631,718,699,733,767,786,820,854,888,922,941,975,1009,1028,1062,1096,1115,1149,1183,1202,1236,1255,1289,1313,1342,1376,1395,1414,1448,1467,1501,1520},
+    mana = {55,61,68,91,100,110,121,133,161,175,190,206,223,241,260,280,301,323,346,370,395,421,448,476,505,535,566,598,631,665,699,733,767,786,820,854,888,922,941,975,1009,1028,1062,1096,1115,1149,1183,1202,1236,1255,1289,1323,1342,1376,1395,1414,1448,1467,1501,1520},
   },
   races = {
     Dwarf = {
@@ -933,22 +936,31 @@ DR.GearMath.Register("SHAMAN", {
         {
           classes = "all",
           gear = true,
-          kind = "skill",
-          name = "Gun Specialization",
-          skill = "gun",
-          src = "classic",
-          value = 5,
+          kind = "hit_pct",
+          name = "Artisan's Precision",
+          src = "client",
+          value = 1,
         },
         {
           classes = "all",
           gear = true,
-          kind = "resist",
-          name = "Frost Resistance",
-          schools = {
-            "frost",
+          kind = "damage_vs",
+          name = "Big Game Hunter",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.25,
+              wm = 0.0469,
+              wp = 0,
+              wr = 0.025,
+            },
           },
-          src = "classic",
-          value = 10,
+          src = "client",
+          type = "beast",
+          value = 5,
         },
       },
       src = "derived",
@@ -967,16 +979,33 @@ DR.GearMath.Register("SHAMAN", {
           gear = true,
           kind = "active",
           name = "Blood Fury",
-          src = "classic",
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Axe Specialization",
-          skill = "axe",
-          src = "classic",
-          value = 5,
+          rows = {
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                ap_pct = 10,
+              },
+            },
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                rap_pct = 10,
+              },
+            },
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                sp_pct = 10,
+              },
+            },
+          },
+          src = "client",
         },
       },
       src = "classic",
@@ -989,7 +1018,53 @@ DR.GearMath.Register("SHAMAN", {
         sta = {22,23,24,25,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,46,47,48,49,50,51,53,54,55,56,58,59,60,62,63,64,66,67,69,70,72,73,75,76,78,79,81,82,84,86,87,89,91,92,94,96},
         str = {21,22,22,23,24,25,26,26,27,28,29,30,30,31,32,33,34,35,36,37,38,38,39,40,41,42,43,44,45,46,48,49,50,51,52,53,54,55,56,58,59,60,61,63,64,65,66,68,69,70,72,73,75,76,77,79,80,82,83,85},
       },
-      racials = {},
+      racials = {
+        {
+          classes = "all",
+          gear = true,
+          kind = "damage_vs",
+          name = "Elemental Insight",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.05,
+              wm = 0.0723,
+              wp = 0,
+              wr = 0.005,
+            },
+          },
+          src = "client",
+          type = "elemental",
+          value = 5,
+        },
+        {
+          classes = "all",
+          gear = true,
+          kind = "haste_pct",
+          name = "Wind Blessed",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                haste = 2,
+                ranged_haste = 2,
+              },
+            },
+            {
+              on = "equip",
+              st = {
+                heal_pct = 2,
+                spell_done_pct = 2,
+              },
+            },
+          },
+          src = "client",
+          value = 2,
+        },
+      },
       src = "assumed",
     },
     Tauren = {
@@ -1006,19 +1081,8 @@ DR.GearMath.Register("SHAMAN", {
           gear = true,
           kind = "health_pct",
           name = "Endurance",
-          src = "classic",
+          src = "client",
           value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "resist",
-          name = "Nature Resistance",
-          schools = {
-            "nature",
-          },
-          src = "classic",
-          value = 10,
         },
       },
       src = "classic",
@@ -1035,50 +1099,26 @@ DR.GearMath.Register("SHAMAN", {
         {
           classes = "all",
           gear = true,
+          kind = "active",
+          name = "Berserking",
+          src = "client",
+        },
+        {
+          classes = "all",
+          gear = true,
           kind = "combat_regen_pct",
           name = "Regeneration",
-          src = "classic",
-          value = 10,
+          src = "client",
+          value = 20,
         },
         {
           classes = "all",
           gear = true,
           kind = "damage_vs",
           name = "Beast Slaying",
-          src = "classic",
+          src = "client",
           type = "beast",
           value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Bow Specialization",
-          skill = "bow",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Throwing Specialization",
-          skill = "thrown",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = {
-            "HUNTER",
-            "MAGE",
-            "PRIEST",
-            "SHAMAN",
-            "WARLOCK",
-          },
-          gear = true,
-          kind = "active",
-          name = "Berserking",
-          src = "classic",
         },
       },
       src = "classic",

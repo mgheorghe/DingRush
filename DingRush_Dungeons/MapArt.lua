@@ -26,6 +26,7 @@ end
 
 -- #903: height z's band in view v: by the level button's range (v.only = {lo, hi}) when one level is picked.
 function D.ViewBand(v, z)
+  if v.floor then return 0 end -- #1259: a painted floor shows only its own marks
   local o = v.only
   if o and z then return z < o[1] and -1 or (z > o[2] and 1 or 0) end
   return D.ArtBand(z, v.lz)
@@ -153,7 +154,9 @@ local function canvas(f)
   c:EnableMouse(true)
   if c.EnableMouseWheel then c:EnableMouseWheel(true) end
   c.tiles, c.marks = {}, {}
-  c.youRing = c:CreateTexture(nil, "OVERLAY", nil, 6) -- #1003: the you-marker, a dot in a ring or a soft disc
+  c.youDisc = c:CreateTexture(nil, "OVERLAY", nil, 5) -- the you-marker: a dot in a ring, a soft disc behind when unsure
+  c.youDisc:SetTexture(D.ART_MARK.DISC_TEX)
+  c.youRing = c:CreateTexture(nil, "OVERLAY", nil, 6)
   c.youRing:SetTexture(D.ART_MARK.RING_TEX)
   c.dot = c:CreateTexture(nil, "OVERLAY", nil, 7)
   c.dot:SetTexture(D.ART_MARK.DISC_TEX)
@@ -212,28 +215,33 @@ function D.ArtLayout(f)
   c.shown = n
   local p, YM = v.pos, D.ART_MARK -- #847's estimate {x, y, yards}, set by D.MapPosPx
   local qx, qy
-  if p then qx, qy = D.MapToPx(p[1], p[2], v.posZ) end
-  if qx then -- #1003: within YOU_TIGHT yd a dot in a ring, wider a soft disc of at most YOU_DISC px
+  if p and not (v.floor and v.mine and v.mine ~= v.floor) then qx, qy = D.MapToPx(p[1], p[2], v.posZ) end
+  local ring, disc = rawget(c, "youRing"), rawget(c, "youDisc")
+  if qx then -- always the dot in its ring (#1256); past YOU_TIGHT yd a soft disc of at most YOU_DISC px behind it
     local wide = p[3] > YM.YOU_TIGHT
     local d = wide and min(YM.YOU_DISC, max(YM.YOU_RING, 2 * p[3] * v.s)) or YM.YOU_DOT
-    c.dot:SetSize(d, d); c.dot:SetVertexColor(1, 1, 1, wide and YM.YOU_DISC_A or 1)
+    c.dot:SetSize(YM.YOU_DOT, YM.YOU_DOT); c.dot:SetVertexColor(1, 1, 1, 1)
     c.dot:ClearAllPoints(); c.dot:SetPoint("CENTER", c, "TOPLEFT", qx, -qy); c.dot:Show()
-    local ring = rawget(c, "youRing")
-    if ring and not wide then
+    if ring then
       ring:SetSize(YM.YOU_RING, YM.YOU_RING); ring:SetVertexColor(1, 1, 1, 0.9)
       ring:ClearAllPoints(); ring:SetPoint("CENTER", c, "TOPLEFT", qx, -qy); ring:Show()
-    elseif ring then ring:Hide() end
+    end
+    if disc and wide then
+      disc:SetSize(d, d); disc:SetVertexColor(1, 1, 1, YM.YOU_DISC_A)
+      disc:ClearAllPoints(); disc:SetPoint("CENTER", c, "TOPLEFT", qx, -qy); disc:Show()
+    elseif disc then disc:Hide() end
     c.posAt = { qx, qy, d, wide }
   else
     c.dot:Hide(); c.posAt = nil
-    if rawget(c, "youRing") then c.youRing:Hide() end
+    if ring then ring:Hide() end
+    if disc then disc:Hide() end
   end
   local z = D.ArtScale(v)
   for _, m in ipairs(c.marks) do
     local b = m.spot
     if b then D.MarkStyle(m, m.btn, m.kind, z) end
     local px, py
-    if b then px, py = D.MapToPx(b[1], b[2], b[3]) end
+    if b and not (v.floor and D.PaintOff(v, b)) then px, py = D.MapToPx(b[1], b[2], b[3]) end
     if px and px >= 0 and py >= 0 and px <= v.w and py <= v.h then
       m.band = D.ViewBand(v, b[3]) -- #900: a mark off your level is dimmed
       m.btn:ClearAllPoints(); m.btn:SetPoint("CENTER", c, "TOPLEFT", px, -py); m.btn:Show()
@@ -443,7 +451,7 @@ end
 
 -- The sub-zone's WMO group boxes (#850) outlined in faint gold on the art: c.zoneAt = {{px0, py0, px1, py1}, ...}.
 function D.ArtZoneLayout(c, v)
-  local b = rawget(c, "zoneBoxes")
+  local b = not v.floor and rawget(c, "zoneBoxes") or nil -- (the painting shows the rooms itself)
   local edges = rawget(c, "zoneEdges") or {}
   local at, pa = {}, rawget(c, "posAt")
   c.zoneEdges, c.zoneAt = edges, at
@@ -490,6 +498,7 @@ function D.ArtDraw(f, st, w, h)
   end
   local map = st.e and tonumber(st.e.instance)
   c.zoneBoxes = D.MapAreaBoxes and D.MapAreaBoxes(map, st.zone) or nil
+  c.zoneName = st.zone
   local spot = st.next and D.BossSpot(a, map, st.next) -- #901: or its anchor
   local ok, px, py = pcall(D.MapPos or function() end)
   if not ok then px, py = nil, nil end

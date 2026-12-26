@@ -183,6 +183,7 @@ do
 
   function DR:StayFlush()
     flushWait()
+    if DR.ConfFlush then DR.ConfFlush() end -- #1223
     endBoat()
     endStay()
     lastT = nil
@@ -193,6 +194,7 @@ do
     boatLast = nil
     boatRun, boatT0, boatFrom, boatTo, boatStill, boatLeg, boatMove, boatAt0 = 0, nil, nil, nil, 0, false, nil, nil
     windows = {}
+    if DR.ConfReset then DR.ConfReset() end
   end
 
   -- Level times (new #91): the played s of each whole level (seen from its first second), for the Plan page's splits.
@@ -253,7 +255,12 @@ do
     else
       boatRun, boatT0 = 0, nil
     end
+    if Recorder._.boat ~= boatLeg then -- #1232: the plans look at their order when a boat has landed
+      Recorder._.boat = boatLeg
+      if not boatLeg and DR.PlanHold then DR.PlanHold.Landed() end
+    end
     if DR.LegTick then DR:LegTick(map, x, y, spd, taxi, boatLeg) end -- #626
+    if DR.ConfTick then DR:ConfTick(map, x, y, spd, dt, taxi, boatLeg, dead, next(windows) ~= nil) end -- #1223
     -- the stay
     DR:StayCheck()
     if not stay then

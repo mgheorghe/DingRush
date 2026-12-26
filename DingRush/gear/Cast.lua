@@ -79,23 +79,27 @@ local function miss_extra(level, target, hit, skill, extra)
   return min(60, max(0, bare + extra - eff))
 end
 
-local function melee_row(level, target, crit, hit, skill, extra, behind, white)
+-- pierce: {expertise in percent, share of the swings from the front} (GearMath.Expertise); from behind nothing parries or blocks
+local function melee_row(level, target, crit, hit, skill, extra, behind, white, pierce)
   local t = player_table(level, target, crit, hit, skill, behind)
+  if pierce then
+    t.dodge, t.parry, t.block = max(0, t.dodge - pierce[1]), max(0, t.parry - pierce[1]) * pierce[2], t.block * pierce[2]
+  end
   local missV = miss_extra(level, target, hit, skill, extra)
   local glance = (white and not behind) and t.glance or 0
   return t, missV, glance
 end
 
-local function melee_factor(level, target, crit, hit, skill, extra, white, k)
-  local t, missV, glance = melee_row(level, target, crit, hit, skill, extra or 0, false, white ~= false and not versus_player(k))
+local function melee_factor(level, target, crit, hit, skill, extra, white, k, pierce)
+  local t, missV, glance = melee_row(level, target, crit, hit, skill, extra or 0, false, white ~= false and not versus_player(k), pierce)
   local room = max(0, 100 - missV - t.dodge - t.parry - glance - t.block)
   local c = min(t.crit, room)
   local bonus = (k and k.CRIT_BONUS) or 1
   return (room - c + glance * t.glance_dmg + t.block * BLOCK_KEPT + c * (1 + bonus)) / 100
 end
 
-local function melee_land(level, target, hit, skill, extra)
-  local t, missV = melee_row(level, target, 0, hit, skill, extra or 0, false, true)
+local function melee_land(level, target, hit, skill, extra, pierce)
+  local t, missV = melee_row(level, target, 0, hit, skill, extra or 0, false, true, pierce)
   return max(0, 100 - missV - t.dodge - t.parry) / 100
 end
 
@@ -169,8 +173,8 @@ local function hand(sh, weapon, target, k, offhand)
   else
     local skill = weapon_skill(sh, weapon)
     local extra = offhand and k.DW_MISS or 0
-    factor = melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, extra, true, k)
-    landF = melee_land(sh.level, target, sh.hit, skill, extra)
+    factor = melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, extra, true, k, sh.pierce)
+    landF = melee_land(sh.level, target, sh.hit, skill, extra, sh.pierce)
   end
   return hit * factor / speed, landF / speed, speed
 end
@@ -201,7 +205,8 @@ end
 
 local function dealt(amount, ab, target, sh, k)
   if not amount or amount == 0 then return 0 end
-  if ab.armor == "ignore" or not physical(ab.school) then return amount end
+  if not physical(ab.school) then return ab.kind == "pet" and amount or amount * M.pierced(sh, ab.school, k) end
+  if ab.armor == "ignore" then return amount end
   local armor = max(0, mob_armor(target, k) - (sh.target_armor or 0)) * max(0, 1 - (sh.armor_ignore or 0))
   return amount * (1 - armor_reduction(armor, sh.level, k))
 end
@@ -258,12 +263,12 @@ local function weapon_proc(sh, weapons, ab, target, k)
   if not weapon then return 0 end
   local hit = swing(weapon, sh.ap + rank_ap(ab, sh.level), k, false)
   local skill = weapon_skill(sh, weapon)
-  local connect = melee_land(sh.level, target, sh.hit, skill)
+  local connect = melee_land(sh.level, target, sh.hit, skill, 0, sh.pierce)
   local per
   if on(ab.ppm) then per = tonumber(ab.ppm) / 60 * connect
   else per = k.PROC_CHANCE_PER_SPEED * connect end
   if ab.swings then -- Windfury: extra white swings roll the attack table, crit and glance included (#709)
-    return tonumber(ab.swings) * hit * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, true, k) * per
+    return tonumber(ab.swings) * hit * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, true, k, sh.pierce) * per
   end
   local amount = (tonumber(ab.weapon_coeff) or 0) * hit + flat(ab, sh) + (tonumber(ab.sp_coeff) or 0) * spellPower(sh, ab)
   local crit = ab.crit and sh.melee_crit or 0
@@ -323,7 +328,7 @@ local function cast(sh, weapons, ab, target, k, purpose)
   end
   local skill = weapon_skill(sh, weapons.main)
   local crit = ab.crit == false and 0 or sh.melee_crit -- a bleed's ticks do not crit (#898)
-  return amount * melee_factor(sh.level, target, crit, sh.hit, skill, 0, false, k) * per, mana
+  return amount * melee_factor(sh.level, target, crit, sh.hit, skill, 0, false, k, sh.pierce) * per, mana
 end
 
 local function heal(sh, ab, purpose, k)
@@ -401,12 +406,18 @@ local function item_proc(sh, proc, weapon, target, k)
     local hit = swing(weapon, sh.ap, k, false)
     avg = avg + tonumber(proc.weapon_coeff) * hit
   end
-  local connect = melee_land(sh.level, target, sh.hit, weapon_skill(sh, weapon))
+  local connect = melee_land(sh.level, target, sh.hit, weapon_skill(sh, weapon), 0, sh.pierce)
   local per
   if on(proc.ppm) then per = tonumber(proc.ppm) / 60 * connect
   elseif weapon then per = k.PROC_CHANCE_PER_SPEED * connect
   else per = (tonumber(proc.ppm) or 1) / 60 end
   return avg * per
+end
+
+-- The speed of the ranged weapon worn: its shots set off a row's procs on dealing damage (#1197)
+local function shot_speed(sh)
+  local r = (sh.weapons or {}).ranged
+  return r and tonumber(r.speed) or nil
 end
 
 -- Blows a second that land on the character, off the tank a share of them (#775).
@@ -425,26 +436,26 @@ local function own_row(sh, row, item, target, k, purpose, own)
   if row.refl then -- a proc's thorns for its uptime; standing ones always
     local up = 1
     if row.on ~= "equip" then
-      local per = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, 1, M.Effects.StruckPerS(versus_player(k) and "pvp" or purpose, k))
+      local per = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, 1, M.Effects.StruckPerS(versus_player(k) and "pvp" or purpose, k), shot_speed(sh))
       up = row.on == "use" and M.Effects.UseUp(row, k, nil, purpose) or min(1, per * (row.dur or 0))
     end
     return row.refl * taken * up * scale, 0
   end
-  local rate = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, melee_land(sh.level, target, sh.hit, skill), taken) * scale
+  local rate = M.Effects.RowRate(row, item, w, k, sh.own_rows.often, melee_land(sh.level, target, sh.hit, skill, 0, sh.pierce), taken, shot_speed(sh)) * scale
   if row.on == "use" and versus_player(k) then rate = rate * k.USE_SITUATIONAL end -- gear_pvp_effects.retime
   local b = row.on == "use" and not row.pve and (row.cd or 0) > 0 and M.BossUse(k, purpose)
   if b then rate = rate * row.cd * M.BossUp(row.cd, 0, b) end -- #1164: pressed at each boss pull
   if row.att then
     if not w then return 0, 0 end
-    return row.att * swing(w, sh.ap, k) * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, true, k) * rate, 0
+    return row.att * swing(w, sh.ap, k) * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, true, k, sh.pierce) * rate, 0
   end
   if row.hl then return 0, row.hl * rate end -- healing done to the party
-  local avg = row.dmg + (row.sp or 0) * spellPower(sh, { school = row.s })
+  local avg = (row.dmg or sh.health * row.hp / 100) + (row.sp or 0) * spellPower(sh, { school = row.s })
   if row.b then avg = max(0, avg - own * row.b) end
-  if row.on == "block" then return on_block(sh, { flat = avg }, purpose, k) * scale, 0 end
+  if row.on == "block" then return on_block(sh, { flat = avg, max_per_s = row.icd and 1 / row.icd }, purpose, k) * scale, 0 end
   if row.hits and w then
     local one = swing(w, sh.ap, k) + avg / row.hits
-    return one * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, false, k) * row.hits * rate, 0
+    return one * melee_factor(sh.level, target, sh.melee_crit, sh.hit, skill, 0, false, k, sh.pierce) * row.hits * rate, 0
   end
   return avg * rate, avg * rate * (row.back or 0)
 end
@@ -498,10 +509,10 @@ local function view(sh, ab, k)
   return shx, kx, out, keep
 end
 
--- The class's classic spirit regeneration, mana a second while not casting (#432)
-local function spirit_regen(sh, k)
+-- The class's classic spirit regeneration, mana a second while not casting (#432); more: Spirit on top (a buff, #1309)
+local function spirit_regen(sh, k, more)
   local row = sh.spirit_regen or {}
-  return ((tonumber(row.base) or 0) + sh.spi * (tonumber(row.per_spi) or 0)) * k.MANA_REGEN_SCALE
+  return ((tonumber(row.base) or 0) + (sh.spi + (more or 0)) * (tonumber(row.per_spi) or 0)) * k.MANA_REGEN_SCALE
 end
 
 local function food_rate(level, tbl)
@@ -548,6 +559,7 @@ local function breakdown(char, sh, ctx, purpose, target)
   spec = (ctx and ctx.spec) or spec
   if not spec then error("no spec " .. tostring(char.spec)) end
   local k = G.kn(ctx)
+  sh.pierce = M.Expertise(sh, purpose, k)
   local set = rotation(char, sh, doc, spec, k)
   local abilities = set.all
   local threatMult = (tonumber(spec.threat_mult) or 1) * (sh.threat_mult or 1)
@@ -584,6 +596,7 @@ local function breakdown(char, sh, ctx, purpose, target)
         local base = ab
         if ab.hands == "ranged" and not weapons.ranged then base = { hands = "main", school = "physical" } end
         meta[#meta].role, meta[#meta].swung = "white", base ~= ab or ab.hands ~= "ranged" -- the weapon's swings before a wand
+        meta[#meta].last = ab.last -- swings only once the mana is gone (#1282)
         local mult = scale * (sh.done_mult or 1) * (physical(base.school) and 1 or sh.spell_done or 1)
         meta[#meta].base = dealt(white(shx, weapons, base, target, kx) * mult, base, target, sh, k)
       end
@@ -642,7 +655,7 @@ local function breakdown(char, sh, ctx, purpose, target)
   for _, r in ipairs(rows) do own = own + r.dps end
   for _, pair in ipairs(sh.own_rows or {}) do -- #962
     for _, row in ipairs(pair[1]) do
-      if row.dmg or row.refl or row.att or row.hl then
+      if row.dmg or row.hp or row.refl or row.att or row.hl then
         local dps, hps = own_row(sh, row, pair[2], target, k, purpose, own)
         if row.on == "hit" and pair[2].weapon and not row.g then dps, hps = dps * swung, hps * swung end
         add({ name = row.n or "Proc", school = row.s or "physical", src = "classic", threat_mult = 1 }, dps, hps, 0)
@@ -681,18 +694,20 @@ function G.often(char, ctx, purpose)
   if G.Pvp.PURPOSES[purpose] then purpose = G.Pvp.uses(purpose, G.kn(ctx)) end
   local learned, k, out = {}, G.kn(ctx), { cast = 0, heal = 0, swing = 0, shoot = 0 }
   local rows, at = by_level(doc, spec.abilities or {}, char.level)
-  local key = purpose .. char.level .. ":" .. k.GCD_S
+  local key = purpose .. char.level .. ":" .. k.GCD_S .. ":" .. (k.PET_HOLD or 0) .. ":" .. k.ALONE_RANGED_SHARE
   if at.often[key] then return at.often[key] end
   at.often[key] = out
   for _, a in ipairs(rows) do
     if a.enabled ~= false then learned[#learned + 1] = a end
   end
-  for _, a in ipairs(replaced(learned)) do
+  learned = replaced(learned)
+  -- the rotation's own time at range and in melee (#1197): a hunter whose pet holds never swings, else Table.Alone's shares
+  for _, a in ipairs(DR.GearTable.Alone(learned, DR.GearTable.PetHold(learned, char.level, k), k)) do
     local per = uses(a, purpose) / 60
     if casts_spell(a) then out.cast = out.cast + per elseif a.kind == "heal" then out.heal = out.heal + per end
     if a.kind == "white" then
       local side = a.hands == "ranged" and "shoot" or "swing"
-      out[side] = max(out[side], share(a, purpose))
+      out[side] = max(out[side], share(a, purpose) * (a.alone_part or 1))
     end
   end
   out.cast, out.heal = min(out.cast, 1 / k.GCD_S), min(out.heal, 1 / k.GCD_S)

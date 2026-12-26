@@ -171,7 +171,7 @@ local function walkOf(a, b, d, sf)
   return yd, yd / runOf(d) + liftOf(a, b), h
 end
 -- #669: a live walk a -> b over the walk grid (DR.Walk.Live): yd walked, seconds, "terrain"; nil without the grid, in
--- an imagined state or a plan (the router's walks stay on walkOf until #670 prices them)
+-- an imagined state or a plan (the router's walks stay on walkOf)
 local function terrainOf(a, b, d)
   local W = DR.Walk
   if S.over or not (W and W.Live and W.Has and W.Has()) or inPlan() then return nil end

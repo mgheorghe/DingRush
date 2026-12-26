@@ -258,16 +258,16 @@ DR.COMMAND_HELP = {
   sync = "- re-read your quest log",
   reroute = "- put the closer steps first", ask = "<question> - save a snapshot for Claude and reload",
   pace = "- XP/h against the plan", auto = "- toggle auto accept and hand-in (Shift bypasses)",
-  arrow = "auto | journeys | tomtom | both - how the way is shown", focus = "on | off - Questie focus on the current quest",
+  arrow = "auto | journeys | tomtom | both | dingrush - how the way is shown", focus = "on | off - Questie focus on the current quest",
   leave = "- put the current quest off, come back later", why = "- what NOW and NEXT are worth, the last decisions",
   plan = "[n | tail [n] | status | stays | log [n] | values | set <name> <value> | perf | dungeon [set <NAME> <value>]] - the "
     .. "plan: its stays, or stay n's quests, grinds and hand-ins, the tail table of the next n stays, its status, decisions, "
     .. "values, the Atlas's costs in this client, the dungeon offer and its values"
     .. "; paste | saved | run <n> | rename <n> <name> | delete <n> | export | stop: plan codes (#857), a whole custom plan "
     .. "pasted in a window and run in its order",
-  plans = "[all | select <n> | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | open] - every plan "
+  plans = "[on <n> | off <n> | select <n> | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | group <dungeon> | open] - every plan "
     .. "you can choose, by number or name: your planned route with and without dungeon runs, a part of it between two levels, "
-    .. "the dungeons, your own plan codes; open: the Route · Plan library page",
+    .. "the dungeons, your own plan codes; on, off: tick several; select: only that one; open: the Route · Plan library page",
   rebuild = "- make the plan again (keeps its log and your pins)",
   dungeon = "[name | off | runs | next | newrun] - dungeons for your level; start a dungeon's guide",
   ["dungeon!"] = "<name> - that dungeon alone", class = "[<class> | off] - class mode: every class quest, by chain, with your state", role = "[auto | tank | healer | dps | tank+healer] - the role you group as",

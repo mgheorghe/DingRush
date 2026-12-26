@@ -13,29 +13,38 @@ do
   -- with entries due; ah {entry, price, text = "Linen Cloth x20 at 1s 20c each (TSM)"} what came to be sold; arrived {from, entries, text}
   -- what came in since the last visit.
   function Bank:Panel()
-    local me = Bank.Me()
     local out = { send = {}, ah = {}, arrived = {}, buy = {} }
+    local addrs = {}
+    -- #1258: who mailed an entry, as its address ("Name-Tag" under another tag; one saved without a tag: the account's only such name)
+    local function whoOf(e)
+      if e.fromTag then return Bank.Addr(e.from, e.fromTag) end
+      local a = addrs[e.from or false]
+      if a == nil then a = Bank.Addr(Bank.Asker(e)) or false; addrs[e.from or false] = a end
+      return a or e.from
+    end
     local sendBy, arrBy, sendOrder, arrOrder, buyBy, buyOrder = {}, {}, {}, {}, {}, {}
     local C = DR.Craft
     local okS, src = pcall(function() return C and C.PriceSource and C.PriceSource() end)
     src = okS and type(src) == "string" and src or nil
     for _, e in ipairs(self:Ledger()) do
-      if e.to == me and e.kind == "buy" and e.state == "asked" then
+      if e.kind == "buy" and e.state == "asked" and Bank.IsMe(e.to, e.toTag) then
         -- #248: a main's buy errand: to buy (the "Buy for" block), or bought and in the bags (it goes with the send)
         local by, order = buyBy, buyOrder
         if itemCount(e.id) > 0 then e.dueWhy, by, order = "bought for you", sendBy, sendOrder end
-        if not by[e.from] then by[e.from] = {}; order[#order + 1] = e.from end
-        local t = by[e.from]
+        local who = whoOf(e) -- (#1257: the asker's mail address, "Name-Tag" under another tag)
+        if not by[who] then by[who] = {}; order[#order + 1] = who end
+        local t = by[who]
         t[#t + 1] = e
-      elseif e.to == me and e.kind ~= "buy" and e.state ~= "back" and e.state ~= "listed" then
+      elseif e.kind ~= "buy" and e.state ~= "back" and e.state ~= "listed" and Bank.IsMe(e.to, e.toTag) then
+        local who = whoOf(e)
         local have = itemCount(e.id)
         if have > 0 then e.had = true end
         if e.kind == "ah" and e.had and have == 0 then e.state = "listed" end -- posted (or sold) since
         local n = tonumber(e.n) or 1
         local nm = e.name or nameOf(e.id)
         if e.state == "due" then
-          if not sendBy[e.from] then sendBy[e.from] = {}; sendOrder[#sendOrder + 1] = e.from end
-          local t = sendBy[e.from]
+          if not sendBy[who] then sendBy[who] = {}; sendOrder[#sendOrder + 1] = who end
+          local t = sendBy[who]
           t[#t + 1] = e
         end
         if e.kind == "ah" and e.state ~= "listed" then
@@ -52,8 +61,8 @@ do
               or format("%s%s: no AH price known", nm, n > 1 and (" x" .. n) or "") }
         end
         if not e.seen then
-          if not arrBy[e.from] then arrBy[e.from] = {}; arrOrder[#arrOrder + 1] = e.from end
-          local t = arrBy[e.from]
+          if not arrBy[who] then arrBy[who] = {}; arrOrder[#arrOrder + 1] = who end
+          local t = arrBy[who]
           t[#t + 1] = e
         end
       end
@@ -100,9 +109,8 @@ do
 
   -- Arrived entries taken from the mailbox (in the bags when it closes) leave "Arrived from".
   function Bank:Seen()
-    local me = Bank.Me()
     for _, e in ipairs(self:Ledger()) do
-      if e.to == me and e.kind ~= "buy" and not e.seen and itemCount(e.id) > 0 then e.seen = true end
+      if e.kind ~= "buy" and not e.seen and Bank.IsMe(e.to, e.toTag) and itemCount(e.id) > 0 then e.seen = true end
     end
   end
 
@@ -315,7 +323,7 @@ do
     rest = trim(rest)
     local w = rest:lower()
     if w ~= "" and w ~= "show" then
-      local n = Bank:SetAlt(w == "me" and Bank.Me() or rest)
+      local n = Bank:SetAlt(w == "me" and Bank.Full(Bank.Me(), Bank.Tag()) or rest)
       DR.Print(n and format("bank alt for %s: %s", Bank.Key(), n) or format("bank alt for %s cleared", Bank.Key()))
       return
     end
@@ -326,12 +334,11 @@ do
     for _, e in ipairs(Bank:Alts()) do
       DR.Print(format("  %s%s: %s (%s)", e.to == alt and "> " or "", Bank.AltLine(e), e.auto and "picks itself" or "by hand only", e.why))
     end
-    local me = Bank.Me()
     local held = {}
     for _, e in ipairs(Bank:Ledger()) do
-      if e.from == me and e.kind ~= "buy" and openEntry(e) then held[#held + 1] = e end
+      if e.kind ~= "buy" and openEntry(e) and Bank.IsMe(e.from, e.fromTag) then held[#held + 1] = e end
     end
-    if #held > 0 then DR.Print(format("held on %s: %s", tostring(held[1].to), itemList(held, 10))) end
+    if #held > 0 then DR.Print(format("held on %s: %s", tostring(Bank.Addr(held[1].to, held[1].toTag)), itemList(held, 10))) end
     local dt, why = Bank:DueText()
     if dt then DR.Print(dt .. ((why and why ~= "") and (" (" .. why .. ")") or "")) end
     if Bank:IsBankAlt() then for _, l in ipairs((Bank:PanelLines())) do DR.Print(l) end end

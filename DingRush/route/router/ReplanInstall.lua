@@ -427,7 +427,7 @@ do
         self:LiveWant(L.wantAlive, true)
         L.wantAlive = nil
       end
-      -- new #115: no re-plan in transit (a taxi, a boat, a zeppelin): what was asked waits for the landing. One plan is
+            -- no re-plan in transit (a taxi, a boat, a zeppelin): what was asked waits for the landing. One plan is
       -- made in the air only when something asked (L.want) and the arrival is known, from the arrival, never the flight
       -- path. A ride the route has (its next placed step within 300 yd of the arrival) plans nothing at landing either.
       do
@@ -505,7 +505,7 @@ do
       elseif not r then
         if L.dirty or level ~= L.level or map ~= L.map or since >= K.EMPTY_RETRY then why = "no route yet" end
       elseif r.source == "live" then
-        -- new #115: a route with no open step (a leg finished, inside a dungeon or out) is replaced at once, quietly,
+                -- a route with no open step (a leg finished, inside a dungeon or out) is replaced at once, quietly,
         -- with the same back-off as a plan that came out the same; not while the dungeon's own hold has it (D.Hold)
         local D = DR.Dungeon
         local held = false

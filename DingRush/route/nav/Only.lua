@@ -179,6 +179,7 @@ function Only.Install(why)
   Nav:StepChanged()
   if Nav.UpdateArrow then Nav:UpdateArrow(true) end
   if DR.UI and DR.UI.Refresh then DR.UI:Refresh() end
+  if DR.Plans then DR.Plans.Changed("started") end -- #1229
   return #steps
 end
 
@@ -245,15 +246,20 @@ function Only.Status()
   say("  time left: ~" .. Nav.FmtTime(travelLeft()) .. " of travel, plus the objectives")
 end
 
--- The list over: leave the mode and plan again. -> true when it ended
-local function finish(text)
-  DingRushLog.lpOnly = nil
-  say(text)
+-- The live router plans again, the mode over
+function Only.Back(text)
   local RP = DR.Replan
   if RP and RP.LiveStart then
     local ok, err = pcall(RP.LiveStart, RP, "only: " .. text:gsub("^only: ", ""), { takeover = true })
     if not ok then DR:Error("only replan", err) end
   end
+end
+-- The list over: leave the mode; the next ticked plan (#1229), else plan again. -> true when it ended
+local function finish(text)
+  local R = DingRushLog.lpOnly
+  DingRushLog.lpOnly = nil
+  say(text)
+  if not (DR.Plans and DR.Plans.Ended(R)) then Only.Back(text) end
   return true
 end
 Only.Finish = finish
@@ -272,7 +278,8 @@ end
 function Only.Clear()
   local R = record()
   if not R then say("only: off already") return false end
-  return finish(R.code and "plan code: stopped, back to the planned route" or "only: cleared, back to the planned route")
+  local back = DR.Plans and DR.Plans.Waiting() > 0 and ", your ticked plans go on" or ", back to the planned route"
+  return finish((R.code and "plan code: stopped" or "only: cleared") .. back)
 end
 
 -- #841: a /dr rep list as it goes on: other quests, other mobs

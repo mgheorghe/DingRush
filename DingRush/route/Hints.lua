@@ -355,7 +355,7 @@ function Hints.Inside(s)
 end
 
 -- The hint line: { text, short, tips, kind, key } or nil. The first that has something: act, need (#747), hand (DR.HintData, hand-checked,
--- never guessed), inside (#1165: an NPC in an instance; #1181: inside it, the boss it is near), place (#1181), own, cave, learned, gen (the data plugin's lines: a landmark you can see, never another NPC). None for a
+-- never guessed), inside (an NPC in an instance, or the boss it is near), place, own, cave, learned, gen (the data plugin's lines: a landmark you can see, never another NPC). None for a
 -- step with no target and no spot.
 function Hints:Line(Nav, s, errand)
   local targets = Hints.Targets(s, errand)

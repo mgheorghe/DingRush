@@ -70,6 +70,8 @@ local function chainFront(Pl6, needs, level, planned, out, seen, depth)
   return out
 end
 
+V6.StatusOf, V6.ChainFront = statusOf, chainFront -- (#1240: ReplanBeside.lua)
+
 -- #787: a chain link as a full optional quest (accept, objectives, hand-in) through assemble's add -> its TURNIN item
 local function addLink(a, items, p, fp, needs, level, dst, why)
   local g, d = nearestOf(fp.sb, a.here)

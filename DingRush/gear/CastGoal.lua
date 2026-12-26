@@ -8,10 +8,18 @@ local incoming, one_mob, fight_levels, armor_reduction = G.incoming, G.one_mob, 
 local cycle_s
 
 -- #1128: one part of a goal for GearMath.Explain: what it counts is its power in the goal (nil: a share of another part)
-local function term(out, id, value, unit, counts, of)
-  out[#out + 1] = { id = id, value = value, unit = unit, counts = counts, of = of }
+-- fact (#1310): a number beside the goal's parts, which counts nothing
+local function term(out, id, value, unit, counts, of, fact)
+  out[#out + 1] = { id = id, value = value, unit = unit, counts = counts, of = of, fact = fact }
 end
 G.term = term
+
+-- #1310: a healer's mana in the game's unit, all casting (what a cast-regen talent keeps) and 5 s after the last cast
+function G.mp5_terms(out, sh, k)
+  local spirit = spirit_regen(sh, k) * 5
+  term(out, "mp5_cast", sh.mp5 + spirit * (sh.cast_regen or 0), "mp5", nil, nil, true)
+  term(out, "mp5_idle", sh.mp5 + spirit, "mp5", nil, nil, true)
+end
 
 local function hp_regen(sh, k)
   return max(0.5, k.HP_REGEN_BASE + sh.spi * k.HP_REGEN_PER_SPI)
@@ -92,6 +100,7 @@ cycle_s = function(sh, br, k, out)
   local dps = max(br.dps, 0.05)
   local ttk = hp / dps
   local inc = incoming(sh, one_mob(sh.level, k, false, 1, false), k) * (1 - (br.pet_hold or 0)) -- the pet's share (#569)
+  inc = inc * (1 - M.resisted(sh, sh.level)) -- the mobs' spells the resistances take off (#1200)
   local taken = inc * max(0, ttk - (br.away_s or 0)) -- no hits while the mob runs in or is rooted (#591)
   local left, healed, healMana, healMps, can = fight_heal(sh, br, k, ttk, taken)
   local sat = tapped(sh, br, k, left - healed, (br.mps - healMps) * ttk + healMana)
@@ -129,6 +138,7 @@ local function safe(sh, mob, k)
   local raw = mob.dps * mob.swing -- under level 60 the model's estimate: the raid priority starts at level 1
   if mob.level >= 63 and k.USE_RAID >= 0.5 then raw = k.RAID_BOSS_SWING elseif mob.level >= 60 then raw = k.DUNGEON60_BOSS_SWING * (k.DUNGEON50_DPS or 1) end
   local hit = raw * (1 - armor_reduction(sh.armor, mob.level, k)) * (sh.self_taken or 1) * (sh.stopped_boss or sh.stopped or 1)
+  hit = hit * M.school_taken(sh, mob.level, k) -- #1202: the bosses' spell schools through resistance
   local risk = max(M.burst_risk(sh, tab, hit, mob.swing, k, death_chance, mob), 1e-12)
   return k.HEAL_WINDOW_S * (0.5 / risk) ^ (1 / k.DEATH_SPAN), hit, tab
 end
@@ -147,34 +157,36 @@ end
 
 local fight_s = M.fight_s -- the boss fight the mana must last (gear/K.lua)
 
-local function uptime(sh, br, k)
+-- have: a healer's mana for the fight (gear/HealMana.lua); a tank and a damage dealer count their own alone
+local function uptime(sh, br, k, have)
   if br.tap and (br.tap[1] or 0) > 0 then return 1 end -- Life Tap: in a group the healers pay the health (#898)
   local secs = fight_s(sh, k)
   local need = br.mps * secs
   if need <= 0 then return 1 end
-  local have = sh.mana + fight_regen(sh, k) * secs
+  have = have or sh.mana + fight_regen(sh, k) * secs
   return min(1, max(0, have / need))
 end
 
--- #896: a tank's mana goes to the best threat per mana first; only the last row it can pay for in part is cut.
+-- #896/#1196: a tank's mana pays the best threat per mana first, the last row in part (linear: continuous in the stats);
+-- the funded share of the paid threat is then cut as a whole, as kept does.
 local function funded_tps(sh, br, k)
   if not br.abilities or (br.tap and (br.tap[1] or 0) > 0) then
     return M.kept(br.tps, br.tps_free or 0, uptime(sh, br, k), k)
   end
   local secs = fight_s(sh, k)
   local left = sh.mana + fight_regen(sh, k) * secs
-  local total, paid = br.tps_free or 0, {}
+  local free, paid, all, funded = br.tps_free or 0, {}, 0, 0
   for _, r in ipairs(br.abilities) do
-    if not r.free and r.threat > 0 then paid[#paid + 1] = r end
+    if not r.free and r.threat > 0 then paid[#paid + 1], all = r, all + r.threat end
   end
+  if all <= 0 then return free end
   table.sort(paid, function(a, b) return a.threat / max(a.mps, 1e-9) > b.threat / max(b.mps, 1e-9) end)
   for _, r in ipairs(paid) do
     local need = r.mps * secs
-    local share = need <= 0 and 1 or min(1, max(0, left / need))
-    total = total + r.threat * (share < 1 and share ^ k.MANA_SOFTNESS or 1)
+    funded = funded + r.threat * (need <= 0 and 1 or min(1, max(0, left / need)))
     left = max(0, left - need)
   end
-  return total
+  return M.kept(free + all, free, funded / all, k)
 end
 
 local function goal_tank(sh, br, k, sources, out)
@@ -197,28 +209,40 @@ local function goal_tank(sh, br, k, sources, out)
       boss = { level = bossMob.level, table = swing_table(tab), hit = hit, blocked = max(0, hit - sh.block_value),
         crit = hit * (1 + (k.CRIT_BONUS or 1)), crush = hit * (k.CRUSH_MULT or 1.5) } }
   end
-  return (tps ^ a) * (span ^ (1 - a))
+  local moving = M.moving(sh, k, "tank") -- #1203: the threat of the seconds run speed saves
+  if out and moving ~= 1 then term(out, "moving", moving, "x", a) end
+  return ((tps * moving) ^ a) * (span ^ (1 - a))
 end
 
 local function goal_group(sh, br, k, sources, out)
   sources.assumed = true
   local dps = M.kept(br.dps, br.dps_free or 0, uptime(sh, br, k), k)
-  if out then term(out, "dps_paid", dps, "dmg_s", 1) end
-  return dps
+  local moving = M.moving(sh, k, "group") -- #1203
+  if out then
+    term(out, "dps_paid", dps, "dmg_s", 1)
+    if moving ~= 1 then term(out, "moving", moving, "x", 1) end
+  end
+  return dps * moving
 end
 
 local function goal_heal(sh, br, k, sources, out)
   sources.assumed = true
   local a = min(max(k.HEAL_BURST_SHARE, 0), 1)
   local burst = max(br.hps, 0.05)
-  local sustained = max(burst * uptime(sh, br, k), 0.05)
+  local sustained = max(burst * uptime(sh, br, k, G.heal_mana(sh, k, fight_s(sh, k))), 0.05)
   local health = max(sh.health, 1)
+  if (k.TARGET_PLAYER or 0) < 0.5 then -- #1202: health against the boss's spells, through resistance
+    health = health / max(M.school_taken(sh, select(2, fight_levels(sh.level, k)), k, true), 0.25)
+  end
   if out then
     term(out, "hps", burst, "heal_s", a)
     term(out, "hps_paid", sustained, "heal_s", 1 - a)
     term(out, "health", health, "hp", k.HEAL_HEALTH_POWER)
+    G.mp5_terms(out, sh, k)
   end
-  return (burst ^ a) * (sustained ^ (1 - a)) * (health ^ k.HEAL_HEALTH_POWER)
+  local moving = M.moving(sh, k, "heal") -- #1203: both healing terms gain the seconds run speed saves
+  if out and moving ~= 1 then term(out, "moving", moving, "x", 1) end
+  return (burst ^ a) * (sustained ^ (1 - a)) * moving * (health ^ k.HEAL_HEALTH_POWER)
 end
 
 local GOALS = { leveling = goal_leveling, tank = goal_tank, group = goal_group, heal = goal_heal }

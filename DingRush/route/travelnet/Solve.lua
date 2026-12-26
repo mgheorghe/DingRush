@@ -228,10 +228,37 @@ local function seconds(a, b)
   return sec
 end
 
+-- #1220: a leg on a way (DR.Ways: a cave's mouth, a rune, a ledge): the seconds and yards of its chains (foot: yd/s in the
+-- cave; at the cave code's walk factor) and the leg left in the open; nil, one table read or two, when no way is on it
+local function viaWay(a, b, foot)
+  local W = DR.Ways
+  if not (W and (W.here or W.byMap[a.map] or W.byMap[b.map])) then return nil end
+  local c = W.Cost(a, b)
+  if not c then return nil end
+  local wind = tonumber(DR.CaveData and DR.CaveData.wind) or DR.Caves.K.WIND
+  local yd, sec, preYd, preSec = c.inside * wind, 0, 0, 0
+  sec = yd / foot
+  if c.pre then preYd = c.pre.inside * wind; preSec = preYd / foot end
+  for i, d in ipairs(c.open) do
+    local y = d * ramp(d)
+    local s = y / foot
+    yd, sec = yd + y, sec + s
+    if c.pre and i <= c.pre.open then preYd, preSec = preYd + y, preSec + s end
+  end
+  return c, sec, yd, preSec, preYd
+end
+S.viaWay = viaWay
+
 -- Seconds from a to b ({map, x, y}, percent), or nil when no way is known. Cached by map and half-percent cell;
 -- dropped when speed, faction, known flight points or the client's maps change.
 function TN.Seconds(a, b)
   if not (hasPos(a) and hasPos(b)) then return nil end
+  local c, ws = viaWay(a, b, S.footRun(cost()))
+  if c then
+    if not c.from then return ws end
+    local v = TN.Seconds(c.from, c.to)
+    return v and v + ws
+  end
   -- inside a live plan each pair once (by the exact positions; the cells below are half a percent)
   local p = inPlan()
   if p then

@@ -1,4 +1,4 @@
--- Live, part 9/13 (2/3): the sale list's declines, held advice, recipe products and the raw bag advice (#40, #54, #71).
+-- Live, part 9/13 (2/3): the sale list's declines, held advice, recipe products and the raw bag advice.
 local _, DR = ...
 local Live = DR.Live
 local floor, min, max = math.floor, math.min, math.max

@@ -103,6 +103,7 @@ function Zoom.Tick(now)
   local f, s = Mini:Leg(now)
   if not f then return cur end
   Zoom.np = Mini.Ahead(f, s, Zoom.P, Zoom.Z, Zoom.np)
+  Zoom.np = D.PaintCut(Mini.map, f, Zoom.P, Zoom.Z, Zoom.np) -- #1259: the dots shown, to the stairs
   local levels = mm.GetZoomLevels and tonumber(DR.Plain(mm:GetZoomLevels())) or 6
   local need, inner = Zoom.Need(Zoom.P, Zoom.np), Zoom.Inner(radius or 0, cur, indoors)
   if Zoom.Fits(need, cur, levels, inner) then Zoom.fitAt = Zoom.fitAt or now else Zoom.fitAt = nil end -- since when it fits

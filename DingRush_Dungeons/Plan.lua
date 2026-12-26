@@ -13,8 +13,8 @@ local loadstr, setenv = loadstring or load, setfenv
 -- PlanLevelAt's grid; SOFT_*: an outdoor area's quiet edge (#1068); WET_*: water, darker grey (#1076).
 D.PLAN = { FILL_R = 0.80, FILL_G = 0.82, FILL_B = 0.85, FILL_A = 0.14, LINE_R = 0.90, LINE_G = 0.91, LINE_B = 0.92,
   LINE_A = 0.85, LINE_W = 1.5, BELOW_FILL_A = 0.07, BELOW_LINE_A = 0.38, BELOW_LINE_W = 1, BELOW_STEP = 0.6,
-  ABOVE_LINE_A = 0.2, ABOVE_LINE_W = 1, LINK_R = 0.96, LINK_G = 0.76, LINK_B = 0.36, LINK_A = 0.95, LINK_OTHER_A = 0.3,
-  LINK_W = 2, LINK_SIZE = 9, DOOR_A = 0.75, DOOR_SIZE = 3, LABEL_A = 0.8, LABEL_OTHER_A = 0, LIFT = 2, PAD = 4,
+  ABOVE_LINE_A = 0.2, ABOVE_LINE_W = 1, LINK_R = 0.96, LINK_G = 0.76, LINK_B = 0.36, LINK_A = 0, LINK_OTHER_A = 0,
+  LINK_W = 2, LINK_SIZE = 9, DOOR_A = 0, DOOR_SIZE = 3, LABEL_A = 0.8, LABEL_OTHER_A = 0, LIFT = 2, PAD = 4,
   NEXT_FILL_A = 0.06, NEXT_LINE_A = 0.5, NEXT_LINE_W = 1, OTHER_LINE_A = 0.14, OTHER_LINE_W = 1, MASK_PX = 8,
   OCC_Z = 1, MIN_RUN_PX = 6, EDGE_STEPS = 4, BIG_LEVELS = 5, BIG_YD = 1200, NEXT_STEP_Z = 3, LEVEL_CELL = 32,
   SOFT_R = 0.62, SOFT_G = 0.63, SOFT_B = 0.65, SOFT_K = 0.45, SOFT_W = 1, SOFT_MIN_A = 0.1, WET_R = 0.46, WET_G = 0.47,
@@ -474,7 +474,7 @@ function D.PlanList(plan, view, active, w, h)
   for _, d in ipairs(plan.doors or {}) do
     local L = D.PlanLevel(plan, d[3])
     local px, py = (cy - d[2]) * s, (d[1] - cx) * kx + ((d[3] or cz) - cz) * kz
-    if L == active and inside(px, py, hw, hh) then
+    if PS.DOOR_A > 0 and L == active and inside(px, py, hw, hh) then
       local r = rec("door")
       r.x, r.y, r.L, r.size = px, py, L, PS.DOOR_SIZE
       r.r, r.g, r.b, r.a = PS.LINE_R, PS.LINE_G, PS.LINE_B, PS.DOOR_A

@@ -402,6 +402,28 @@ function Rank.PvpKeep(all, dual, spec, pause)
   return out
 end
 
+local WHERE_TEXT = { bag = " (in the bags)", bank = " (in the bank)", worn = "" }
+local function worst(list, c, two)
+  local Off = DR.GearOffSpec
+  if Off then return Off.Baseline(list, c, two) end
+  for i = #list, 1, -1 do if list[i].where == "worn" and list[i] ~= c then return list[i] end end
+end
+
+-- #1253: the scan's verdict of a best bag piece, its main-spec row against the main spec's own pieces. It stays kept
+-- (ev.upgrade) inside the margin too: it is the slot's best owned. Kept with the gains while nothing moves.
+local function rebase(L, st, c, ev, pause)
+  local A = DR.GearAdvise
+  if not (ev.model and c.item and A and A.Rebase) then return end
+  local memo = gainMemo.based or {}
+  gainMemo.based = memo
+  local m = memo[c.key]
+  if not (m and m.was == ev.model and m.sig == st.sig) then
+    m = { was = ev.model, sig = st.sig, now = A.Rebase(L, ev.model, st, c.item, c.loc, L.EQUIP_SLOTS and L.EQUIP_SLOTS[c.loc], pause) }
+    memo[c.key] = m
+  end
+  ev.model = m.now
+end
+
 -- pieces/eval: Live:ScanGear's; eq(slot): the worn reader; bank: {{str}} wearable now; pause: the scan job's (#1012).
 -- Returns {[key] = cand}.
 function Rank.Run(L, pieces, eq, eval, bank, pause)
@@ -443,11 +465,13 @@ function Rank.Run(L, pieces, eq, eval, bank, pause)
   for _, c in ipairs(all) do byKey[c.key] = c end
   setWorth(all, groups, dual, ws, goal)
   Rank.Best(all, groups, dual)
+  local Off = DR.GearOffSpec
+  local st = Off and Off.Mark(all, spec, dual)
   for _, c in ipairs(all) do
-    local vs = c.vs or nil
-    if c.best then -- a best piece compares with the worn one of its group it would replace (the weakest)
-      local list = groups[(Rank.GroupOf(c.loc, dual))] or {}
-      for i = #list, 1, -1 do if list[i].where == "worn" and list[i] ~= c then vs = list[i] break end end
+    local vs, based = c.vs or nil, false
+    if c.best then -- a best piece compares with the worn one of its group it would replace (the weakest); #1253: or, off-spec worn, the next best owned
+      vs, based = worst(groups[(Rank.GroupOf(c.loc, dual))] or {}, c, st and st.two)
+      based = based and vs.where
     end
     if vs and c.item and vs.item then
       local a = { ilvl = c.ilvl, stats = c.item.stats, armor = c.item.armor, score = c.score }
@@ -455,12 +479,14 @@ function Rank.Run(L, pieces, eq, eval, bank, pause)
       c.diff = Rank.Diff(a, b, ws, goal)
       c.diff.sets = c.sets
       c.diffVs, c.vsWorn = vs.name, vs.where == "worn"
-      c.text = format("vs %s: %s", vs.name, Rank.DiffText(c.diff, c.unit, true))
+      c.based = based or nil
+      c.text = format("vs %s%s: %s", vs.name, based and WHERE_TEXT[based] or "", Rank.DiffText(c.diff, c.unit, true))
     end
     if c.where == "bag" and c.best and c.resWin and eval[c.key] and not eval[c.key].upgrade then -- the stat-points path
       local ev = eval[c.key]
       ev.upgrade, ev.tie, ev.same, ev.cmp = true, false, nil, nil
     end
+    if st and c.where == "bag" and c.best and eval[c.key] then rebase(L, st, c, eval[c.key], pause) end
     if c.where == "bag" and not c.best then
       local ev = eval[c.key]
       if ev and ev.upgrade then
@@ -473,6 +499,7 @@ function Rank.Run(L, pieces, eq, eval, bank, pause)
   local byId = {}
   for _, c in ipairs(all) do if c.id and c.where ~= "worn" and not byId[c.id] then byId[c.id] = c end end
   Rank.byKey, Rank.byId, Rank.ws, Rank.goal = byKey, byId, ws, goal
+  if Off then Off.state = st end
   if DR.GearSituational then DR.GearSituational.Mark(all, dual, eval, spec) end
   local GS = DR.GearSettings
   if GS and GS.KeepPvp and GS.KeepPvp() then
@@ -511,13 +538,44 @@ end
 
 function Rank.SlotOf(equipLoc) return GROUP[equipLoc] end
 
--- The tooltip's line for a bag or bank piece from the last scan, or nil
-function Rank.TipLine(id)
+-- The stats won (green) and lost (red), as many a line as fit: "+6 Strength, +12 Stamina"
+local function inWords(s)
+  local word = not PCT[s.k] and DR.Names.WORD[s.k]
+  return word and signed(s.d, "%g") .. " " .. word or statText(s)
+end
+local function statLines(stats, out)
+  for _, up in ipairs({ true, false }) do
+    local color, cur = up and { 0.3, 1, 0.3 } or { 1, 0.4, 0.4 }, nil
+    for _, s in ipairs(stats) do
+      if (s.d > 0) == up then
+        local text = inWords(s)
+        if cur and #cur[1] + 2 + #text <= 42 then cur[1] = cur[1] .. ", " .. text
+        else cur = { text, color }; out[#out + 1] = cur end
+      end
+    end
+  end
+end
+
+-- The tooltip's lines for a bag or bank piece from the last scan (#1298): {{text, color}}. The best piece of the slot where
+-- it is not the worn one (the score rows are against that), then the stats that change.
+local AT = { bag = " (bags)", bank = " (bank)" }
+function Rank.TipLines(id)
   local c = Rank.byId and Rank.byId[tonumber(id) or -1]
-  if not (c and c.text) then return nil end
-  local GS, T, text = DR.GearSettings, DR.GearTip, c.text
-  if c.vsWorn and T and T.On() and not (GS and GS.Own(1)) then text = text:gsub(", score [^,]+$", "") end -- (#1047: the score line has it)
-  if c.best then return "Best you own for its slot; " .. text end
-  local o = { vs = c.vs and c.vs.name, where = c.vs and c.vs.where, below = c.below, unit = c.unit, line = c.lost }
-  return Rank.BelowText(o, GROUP[c.loc]) .. "; " .. text
+  if not (c and c.text) then return {} end
+  local GS, T, out, NOTE = DR.GearSettings, DR.GearTip, {}, { 0.8, 0.8, 0.8 }
+  local scored = T and T.On() and not (GS and GS.Own(1))
+  local slot, vs = GROUP[c.loc] or "piece", c.vs
+  if slot == "finger" then slot = "ring" end
+  if c.best then out[1] = { "Best you own for its slot", NOTE }
+  elseif c.lost then out[1] = { c.lost, NOTE }
+  elseif vs and not (c.vsWorn and scored) then
+    local below = c.below or 0
+    out[1] = { format("Your best %s: %s%s\t%s", slot, tostring(vs.name or "?"), AT[vs.where or 0] or "",
+      c.unit == "%" and DR.Tip.Pct(-below) or format("%d points", -floor(below + 0.5))), NOTE }
+  end
+  if c.diff and #c.diff.stats > 0 then
+    if #out == 0 or c.best or c.lost then out[#out + 1] = { format("Stats vs %s%s:", tostring(c.diffVs), AT[c.based or 0] or ""), NOTE } end -- (#1253: based, a piece not worn)
+    statLines(c.diff.stats, out)
+  end
+  return out
 end

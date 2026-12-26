@@ -44,7 +44,7 @@ local function classOf(id)
   return ok and num(classID) or nil
 end
 
--- The sale list: bag items the AH pays more for than a vendor. A price source is the precondition: without TSM, Auctionator, our own scan or Naowh's prices nothing sells.
+-- The sale list: bag items the AH pays more for than a vendor. Needs a price source (TSM, Auctionator, our scan or Naowh's prices).
 local function priced()
   local C = DR.Craft
   if not (C and C.PriceSource) then return false end
@@ -211,8 +211,9 @@ function M.ForAlt(items, alt)
   if type(alt) ~= "table" then return out, v end
   local AM = DR.AltMail
   for _, e in ipairs(items or {}) do
-    local from = AM and AM.Senders and AM.Senders(e.id) or {}
-    if sameChar(e.to, alt.to) and not (from[alt.name] or from[alt.to]) then
+    local from, fromName = {}, {}
+    if AM and AM.Senders then from, fromName = AM.Senders(e.id) end
+    if sameChar(e.to, alt.to) and not (from[alt.to] or (fromName and fromName[alt.name])) then
       out[#out + 1] = e
       v = v + (e.gain or 0)
     end

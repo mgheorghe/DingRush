@@ -312,7 +312,7 @@ function Nodes.Bags(P)
   local v = -floor(postage - saving + 0.5)
   local s = { type = "MAIL", node = "mail", npc = inn.npc, map = inn.map, x = inn.x, y = inn.y, to = st.to, count = st.n,
     minutes = K.MAIL_SEC / 60, v = v, vp = { bags = floor(saving + 0.5), copper = -floor(postage + 0.5) } }
-  -- new #115: the slots the letter carries (Nodes.Market leaves them to it: one owner per item)
+    -- the slots the letter carries (Nodes.Market leaves them to it: one owner per item)
   s.carry = {}
   for _, c in ipairs(type(st.items) == "table" and st.items or {}) do
     if c.bag and c.slot then s.carry[c.bag .. ":" .. c.slot] = true end
@@ -332,7 +332,7 @@ function Nodes.Bags(P)
 end
 
 -- 6c. The auction house (#115): DR.Market's sale list sold in person at a capital the plan passes, else by the alt that
--- posts, else a trip; priced as the extra over vendoring. One owner per item: #248 buys and #247 waiting mail ride along.
+-- posts, else a trip; priced as the extra over vendoring. One owner per item: buys and waiting mail ride along.
 -- the buys' hover rows: the verdict and the numbers (M5: the owner decides on them)
 local function buyHover(s, buys)
   if #buys == 0 then return end

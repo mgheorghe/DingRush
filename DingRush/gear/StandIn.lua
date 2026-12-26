@@ -10,6 +10,7 @@ local type, tonumber, tostring, pairs, ipairs, pcall, max = type, tonumber, tost
 local format = string.format
 local PLUS = { crit = "spell_crit", hit = "spell_hit" } -- one stat on gear for melee and spells (#965)
 
+local SP = DR.Names.KEY.sp
 local KEYS = DR.Names.API -- the model's stat per GetItemStats key, the weapon's DPS and the armor with it
 
 local function stampNow()
@@ -46,6 +47,7 @@ local function work(tree, role, set, pause)
   local out = {}
   for key, stat in pairs(KEYS) do
     local v = (pct[stat] or 0) + (PLUS[stat] and pct[PLUS[stat]] or 0)
+    if key == SP and role == "healer" then v = v + (pct.healing or 0) end -- #1290: "damage and healing" (Live.HealerStats)
     if v > 0 then out[key] = v / unit end
   end
   W.unit[out] = unit

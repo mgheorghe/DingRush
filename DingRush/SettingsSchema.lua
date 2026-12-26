@@ -106,6 +106,8 @@ Schema.PLAIN = {
     display = true, cmd = "/dr gather sound on | off" },
   { key = "liveTrack", area = "professions", label = "Gathering tracking hint", kind = "check", default = true, onNil = true, display = true,
     cmd = "/dr gather track on | off" },
+  { key = "dropTip", area = "window", label = "Drop rates on a mob's tooltip", kind = "check", default = true, onNil = true,
+    tip = "On a mob that drops an item you need: its drop rate, kills left and dry run." },
   { key = "radar", area = "window", label = "Named-mob radar", kind = "check", default = true, onNil = true, display = true,
     cmd = "/dr radar on | off" },
   { key = "radarSound", area = "window", label = "Radar: sound on a sighting", kind = "check", default = true, onNil = true,
@@ -120,10 +122,10 @@ Schema.PLAIN = {
   { key = "bigItemOff", area = "window", label = "Big quest item button off", kind = "check", default = false, display = true,
     cmd = "/dr useitem on | off" },
   { key = "profHidden", area = "professions", label = "Professions tile hidden", kind = "check", default = false, display = true },
-  { key = "dungeonMapStyle", area = "maps", label = "Dungeon map style", kind = "choice", default = "plan", display = true,
-    options = { { value = "plan", label = "Floor plan" }, { value = "tiles", label = "Map tiles" } },
-    note = "Floor plan where the dungeon has one (#1002); map tiles: the old minimap tiles.",
-    tip = "Floor plan: the dungeon drawn as rooms on levels, where the dungeon has one. Map tiles: the game's old minimap pictures.",
+  { key = "dungeonMapStyle", area = "maps", label = "Dungeon map style", kind = "choice", default = "painted", display = true,
+    options = { { value = "painted", label = "Painted map" }, { value = "plan", label = "Floor plan" }, { value = "tiles", label = "Map tiles" } },
+    note = "Painted (#1259), else the plan (#1002).",
+    tip = "Painted map: the game's own, your floor alone; elsewhere the floor plan. Map tiles: old minimap pictures.",
     set = function(v)
       st().dungeonMapStyle = v
       local D = DR.Dungeon

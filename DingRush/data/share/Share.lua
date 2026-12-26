@@ -90,59 +90,101 @@ local function button(parent, text, x, fn)
   return b
 end
 
-local function box(parent, y, h)
-  local eb = CreateFrame("EditBox", nil, parent)
-  eb:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y)
-  eb:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -16, y)
-  eb:SetHeight(h)
-  eb:SetMultiLine(true)
+-- The windows' solid background: without one the text lies straight on the world (#1270).
+local function backdrop(f)
+  if not f.SetBackdrop then return end
+  f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+  f:SetBackdropColor(0.04, 0.04, 0.05, 0.96)
+  f:SetBackdropBorderColor(0.5, 0.5, 0.5, 1)
+end
+
+local WIDE, PAD, GAP = 520, 16, 10
+local SAMPLE_LINES, SAMPLE_H, SAMPLE_CHARS = 3, 40, 600
+
+local function label(f, font, under, gap)
+  local fs = f:CreateFontString(nil, "OVERLAY", font)
+  if under then fs:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 0, -gap)
+  else fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -PAD) end
+  fs:SetWidth(WIDE - 2 * PAD)
+  fs:SetJustifyH("LEFT")
+  return fs
+end
+
+-- The whole text sits in an edit box nobody sees; the window draws only the start of it. An addon may not write to
+-- the clipboard, so Copy selects all of the text and the player presses Ctrl+C.
+local function selectAll(f)
+  f.edit:SetFocus()
+  f.edit:HighlightText()
+  f.hint:SetText("|cffffd100All of it is selected: press Ctrl+C.|r")
+end
+
+local function hiddenBox(f)
+  local eb = CreateFrame("EditBox", nil, f)
+  eb:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, PAD)
+  eb:SetSize(10, 10)
+  eb:SetAlpha(0)
+  eb:EnableMouse(false)
   eb:SetAutoFocus(false)
   eb:SetFontObject("GameFontHighlightSmall")
-  eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  if eb.SetMaxLetters then eb:SetMaxLetters(0) end
+  if eb.SetMaxBytes then eb:SetMaxBytes(0) end
+  eb:SetScript("OnEscapePressed", function() f:Hide() end)
+  eb:SetScript("OnTextChanged", function(self, user)   -- read only
+    if user then self:SetText(f.whole); self:HighlightText() end
+  end)
+  eb:SetScript("OnKeyDown", function(_, key)
+    if key == "C" and IsControlKeyDown() then f.hint:SetText("|cff40ff40Copied, all of it.|r Now paste it with Ctrl+V.") end
+  end)
+  eb:SetScript("OnEditFocusLost", function() f.hint:SetText("Press Copy to select all of it again.") end)
   return eb
 end
 
-function Share.ShowText(parts, preview, title, note)
+local function textWindow()
+  local f = CreateFrame("Frame", "DingRushShareText", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  f:SetSize(WIDE, 260)
+  f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+  f:SetFrameStrata("DIALOG")
+  f:SetToplevel(true)
+  f:EnableMouse(true)
+  f:SetClampedToScreen(true)
+  backdrop(f)
+  f.title = label(f, "GameFontNormalLarge")
+  f.note = label(f, "GameFontHighlightSmall", f.title, GAP)
+  f.sample = label(f, "GameFontDisableSmall", f.note, GAP + 6)
+  f.sample:SetHeight(SAMPLE_H)
+  if f.sample.SetJustifyV then f.sample:SetJustifyV("TOP") end
+  if f.sample.SetNonSpaceWrap then f.sample:SetNonSpaceWrap(true) end
+  if f.sample.SetMaxLines then f.sample:SetMaxLines(SAMPLE_LINES) end
+  local bg = f:CreateTexture(nil, "ARTWORK")
+  bg:SetPoint("TOPLEFT", f.sample, "TOPLEFT", -6, 6)
+  bg:SetPoint("BOTTOMRIGHT", f.sample, "BOTTOMRIGHT", 6, -6)
+  bg:SetColorTexture(1, 1, 1, 0.06)
+  f.hint = label(f, "GameFontHighlightSmall", f.sample, GAP + 6)
+  f.edit = hiddenBox(f)
+  f.copy = button(f, "Copy", -60, function() selectAll(f) end)
+  f.close = button(f, "Close", 60, function() f:Hide() end)
+  f:SetScript("OnHide", function() f.edit:ClearFocus() end)
+  f:Hide()
+  if type(UISpecialFrames) == "table" then UISpecialFrames[#UISpecialFrames + 1] = "DingRushShareText" end
+  return f
+end
+
+-- The copy window: note (what is in the text), the first lines of the text, Copy and Close.
+function Share.ShowText(parts, note, title)
   if not Share.CanShow() then say("The share text needs the game window.") return end
-  local f = Share.textFrame
-  if not f then
-    f = CreateFrame("Frame", "DingRushShareText", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    f:SetSize(520, 360)
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
-    f:SetFrameStrata("DIALOG")
-    f:SetToplevel(true)
-    f:EnableMouse(true)
-    f:SetClampedToScreen(true)
-    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -12)
-    f.title:SetText("World facts")
-    f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.note:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -36)
-    f.note:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -36)
-    f.note:SetJustifyH("LEFT")
-    f.preview = box(f, -78, 70)
-    f.body = box(f, -156, 140)
-    f.which = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.which:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 40)
-    button(f, "Close", 0, function() f:Hide() end)
-    f:Hide()
-    if type(UISpecialFrames) == "table" then UISpecialFrames[#UISpecialFrames + 1] = "DingRushShareText" end
-    Share.textFrame = f
-  end
-  f.parts, f.i = parts, 1
-  local function show()
-    local n = #f.parts
-    f.body:SetText(f.parts[f.i] or "")
-    f.body:HighlightText()
-    f.body:SetFocus()
-    f.which:SetText(n > 1 and format("Part %d of %d. Copy this, then the next.", f.i, n)
-      or "Ctrl+C copies it. Nothing has been sent.")
-  end
+  local f = Share.textFrame or textWindow()
+  Share.textFrame = f
+  f.whole = concat(parts, " ")   -- the readers take the parts of a text with spaces between them
   f.title:SetText(title or "World facts")
-  f.note:SetText((note or "Read this before you paste it anywhere. It is CC0.") .. " " .. tostring(preview or ""))
-  f.preview:SetText(preview or "")
-  show()
+  f.note:SetText(note or "")
+  f.sample:SetText(f.whole:sub(1, SAMPLE_CHARS))
+  f.edit:SetMultiLine(f.whole:find("\n", 1, true) ~= nil)   -- one line where it can: a long multi-line text stalls the client
+  f.edit:SetText(f.whole)
+  local function high(fs, least) return fs.GetStringHeight and tonumber(fs:GetStringHeight()) or least end
+  f:SetHeight(PAD + high(f.title, 16) + GAP + high(f.note, 60) + GAP + 6 + SAMPLE_H + GAP + 6 + 12 + GAP + 22 + 12)
   f:Show()
+  selectAll(f)
 end
 
 -- Build the string. The player's click is the act; this does not send.
@@ -154,8 +196,10 @@ function Share.Upload()
   local parts, err = DR.Text.Pack("DRW1", payload)
   if not parts then say("The share text could not be built (" .. tostring(err) .. ").") return end
   local lines = {}
-  for i = 1, math.min(8, #facts) do lines[i] = Share.Line(facts[i]) end
-  local preview = countsLine(facts) .. " Install " .. payload.install .. ".\n" .. concat(lines, "\n")
+  for i = 1, math.min(4, #facts) do lines[i] = "  " .. Share.Line(facts[i]) end
+  if #facts > #lines then lines[#lines + 1] = format("  ... and %d more", #facts - #lines) end
+  local note = "Nothing has been sent. You paste it yourself; it is public domain (CC0).\n\n" .. countsLine(facts)
+    .. " Install " .. payload.install .. ".\n" .. concat(lines, "\n")
   local s = Share.State()
   if s then
     s.seen = Share.Tally(DingRushLog)
@@ -163,7 +207,7 @@ function Share.Upload()
     s.later = nil
   end
   say(countsLine(facts) .. " Copy the text. It is not sent.")
-  Share.ShowText(parts, preview)
+  Share.ShowText(parts, note)
 end
 
 function Share.Later()
@@ -185,6 +229,7 @@ function Share.ShowPrompt(n)
     f:SetToplevel(true)
     f:EnableMouse(true)
     f:SetClampedToScreen(true)
+    backdrop(f)
     f.done = true
     f:Hide()
     f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

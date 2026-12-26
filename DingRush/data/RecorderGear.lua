@@ -129,6 +129,11 @@ function DR.RollOf(link)
   return 0
 end
 
+-- The enchantment id of an item link or string (#1263), 0 for none: field 2.
+function DR.EnchantOf(link)
+  return tonumber((tostring(link or ""):match("item:%d+:(%d+)"))) or 0
+end
+
 ---------------------------------------------------------------------------
 -- Worn gear: all slots at login and at each level
 ---------------------------------------------------------------------------
@@ -159,7 +164,7 @@ function DR:GearSnapshot(why, level)
       local link = DR.WornLink(slot)
       local _, ilvl = getInfo(link or id)
       local roll = DR.RollOf(link) -- #898 W5
-      parts[#parts + 1] = slot .. ":" .. id .. ":" .. (ilvl or "") .. (roll ~= 0 and (":" .. roll) or "")
+      parts[#parts + 1] = slot .. ":" .. id .. ":" .. (ilvl or "") .. ":" .. (roll ~= 0 and roll or "") .. ":" .. DR.EnchantOf(link)
     end
   end
   if #parts > 0 then Rec("gs", level or UnitLevel("player"), why, table.concat(parts, ";")) end

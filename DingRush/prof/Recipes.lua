@@ -101,7 +101,7 @@ end
 -- #765: TSM's Destroy value of one, else nil (Craft.DEPrice: prof/Disenchant.lua).
 function Craft.TSMDestroy(id) return tsm(id, "destroy") end
 
--- new #115: the lowest buyout alone (the owner posts one copper under it): TSM dbminbuyout by the link (a random-
+-- the lowest buyout alone (the owner posts one copper under it): TSM dbminbuyout by the link (a random-
 -- suffix green is its own item), Auctionator, our scan, Naowh. -> price, source
 function Craft.AHLowest(id, link)
   local api = _G.TSM_API
@@ -351,7 +351,7 @@ function Craft:Scan()
   return true
 end
 
--- The saved recipes, packed (#183): DingRushLog.recipes was 212 KB of a level-30 main's 812 KB file. Packed at PLAYER_LOGOUT, unpacked at PLAYER_LOGIN, so every reader
+-- The saved recipes, packed (#183; 212 KB of a level-30 main's 812 KB file unpacked). Packed at PLAYER_LOGOUT, unpacked at PLAYER_LOGIN, so every reader
 -- sees the full form (an unpacked save is read as it is). What goes, per recipe and per book.packed: docs/PROF-NOTES.md (Packed recipes).
 do
   local function empty(t) return type(t) == "table" and next(t) == nil end

@@ -1,6 +1,6 @@
 -- DingRush account, part 4 (#484): a crafting helper. An own alt that already has the profession and the recipe
 -- (its snapshot as last seen) makes the main's bags, XP food or bandages, priced against buying them or the main
--- making them. An alt that would first have to be skilled up is never offered (owner, 6 Dec).
+-- making them. An alt that would first have to be skilled up is never offered.
 local _, DR = ...
 local A = DR.Account
 local format, floor, max = string.format, math.floor, math.max

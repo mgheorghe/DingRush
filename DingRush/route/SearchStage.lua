@@ -1,5 +1,5 @@
--- DingRush: the stage search, part 3 (#153): the hub batch of a line (new #121), its or-opt polish (new #168), the
--- dominance cut and Search.Stage, the stage search itself (new #85), then the marginal price and the catalogue and step
+-- DingRush: the stage search, part 3: the hub batch of a line, its or-opt polish, the
+-- dominance cut and Search.Stage, the stage search itself, then the marginal price and the catalogue and step
 -- orders. Search.lua holds the line, its terms and bounds, the actions and the rollout; SearchScope.lua the scope.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)

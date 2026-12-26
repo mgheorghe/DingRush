@@ -31,6 +31,7 @@ S.AddPage({ id = "window", name = "Window and alerts", area = "window", rows = {
   { key = "minimapButton", label = "Minimap button" },
   viaCmd("live", "Live hints (nodes, hunt, town, gear, mail)", "Hints from what you see and carry. Same as /dr live.", "live",
     function() return st().live ~= false end, on),
+  { key = "dropTip", label = "Drop rates on a mob's tooltip" },
   { head = "Radar" },
   viaCmd("radar", "Named-mob radar", "Tells you when a named mob of your quests, or one you added, shows up. Same as /dr radar.", "radar",
     function() return st().radar ~= false end, on),

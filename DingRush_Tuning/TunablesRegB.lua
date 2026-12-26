@@ -435,6 +435,7 @@ R("ReplanHere", DR.Replan.V6.K, {
   PATH_REACH_YD = "yd|a held quest's giver this close is offered on the path; taken only when on the way to a line step (#662)|ESTIMATE",
   DSTAY_RERUN = "runs|a dungeon quest left out of its stay costs its XP and this many second runs of the stay (#787; owner, 13 Dec)|",
   DSTAY_ITEM_SEC = "s|the work of a step that makes a dungeon quest's item outside (key, summon item; #747) before the run (#787)|ESTIMATE",
+  BESIDE_N = "count|quests of the plans ticked beside leveling offered to one search at most, as many as reserves (#1240)|ESTIMATE",
 })
 R("ReplanQR", DR.Replan.QR, {
   BASE = "s|the next plan after Questie's checks failed: this x the fails|",

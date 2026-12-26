@@ -395,7 +395,11 @@ function UI.TravelHow(ride, at)
   local after = tonumber(ride.after)
   if not after then after = max(0, total - walkTo - rideSec) end
   local head = rideSec >= 1 and (word .. " " .. travelClock(rideSec)) or nil
-  local tail
+  local tail = ride.legs and UI.TripThen and UI.TripThen(ride.legs) -- #1234: more rides are not a walk
+  if tail then
+    tail = "then " .. tail
+    return head and (head .. ", " .. tail) or tail
+  end
   if after >= afterSec then
     tail = groundWord() .. " " .. travelClock(after)
     if dest then tail = tail .. " to " .. dest end
@@ -546,7 +550,7 @@ function UI.TravelRide(Nav, step)
     if type(l) == "table" then
       local rs, wt = tonumber(l.sec) or 0, tonumber(w.walkTo) or 0
       local short = type(l.name) == "string" and (l.name:match("^([^,]+)") or l.name) or step.to
-      return { mode = l.mode or mode, sec = w.sec, rideSec = rs, walkTo = wt, after = max(0, (tonumber(w.sec) or 0) - wt - rs),
+      return { mode = l.mode or mode, legs = w.legs, sec = w.sec, rideSec = rs, walkTo = wt, after = max(0, (tonumber(w.sec) or 0) - wt - rs),
         short = short }, howAt, served
     end
     rideSec = tonumber(step.leg) or 0

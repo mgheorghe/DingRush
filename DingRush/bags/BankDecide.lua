@@ -321,8 +321,11 @@ do
   -- new ledger entries. From the bank alt back to a main (kind "back"): those entries are done.
   function Bank:Sent(to, items, kind)
     if type(items) ~= "table" or #items == 0 then return 0 end
-    to = Bank.Norm(to)
-    local me = Bank.Me()
+    -- #1258: the name tags beside the names; a name alone is mailed under the sender's own tag
+    local toTag
+    to, toTag = Bank.Split(to)
+    local me, myTag = Bank.Me(), Bank.Tag()
+    toTag = toTag or myTag
     local _, src, pick = self:Alt()
     local L = self:Ledger()
     local n = 0
@@ -331,7 +334,8 @@ do
         local left = tonumber(it.count) or 1
         for _, e in ipairs(L) do
           if left <= 0 then break end
-          if e.id == it.id and e.to == me and e.from == to and e.state ~= "back" and e.kind ~= "ah" and e.kind ~= "buy" then
+          if e.id == it.id and Bank.IsMe(e.to, e.toTag) and Bank.Is(e.from, e.fromTag, to, toTag) and e.state ~= "back"
+            and e.kind ~= "ah" and e.kind ~= "buy" then
             e.state, e.backT = "back", time()
             left = left - (tonumber(e.n) or 1)
             n = n + 1
@@ -341,19 +345,19 @@ do
     else
       for _, it in ipairs(items) do
         L[#L + 1] = { id = it.id, name = it.name, n = tonumber(it.count) or 1, from = me, to = to, t = time(),
-          why = it.why, kind = it.kind or "mats", need = it.need }
+          fromTag = myTag, toTag = toTag, why = it.why, kind = it.kind or "mats", need = it.need }
         n = n + 1
       end
       trimLedger(L)
     end
     Bank.cand, Bank.altsC = nil, nil
     -- #174: a letter to a roster pick makes it the setting, so the pick does not hop between alts afterwards
-    if kind ~= "back" and src == "roster" and pick and pick.name == to then
+    if kind ~= "back" and src == "roster" and pick and Bank.Is(pick.name, pick.tag ~= "" and pick.tag or nil, to, toTag) then
       local b = db()
       if b then
-        b.alts[Bank.Key()] = to
+        b.alts[Bank.Key()] = Bank.Full(to, pick.tag)
         b.picked[Bank.Key()] = true
-        DR.Print(format("Bank alt: %s (%s). Change it in Settings > Bags and alts (/dr settings bags).", to, altDesc(pick)))
+        DR.Print(format("Bank alt: %s (%s). Change it in Settings > Bags and alts (/dr settings bags).", tostring(pick.to or to), altDesc(pick)))
       end
     end
     if DR.Setup then DR.Setup.cache = nil end
@@ -365,10 +369,10 @@ do
   function Bank:Posted(id, count)
     id = tonumber(id)
     if not id then return 0 end
-    local me, left, n = Bank.Me(), tonumber(count) or 1, 0
+    local left, n = tonumber(count) or 1, 0
     for _, e in ipairs(self:Ledger()) do
       if left <= 0 then break end
-      if e.id == id and e.to == me and e.kind ~= "buy" and openEntry(e) then
+      if e.id == id and Bank.IsMe(e.to, e.toTag) and e.kind ~= "buy" and openEntry(e) then
         e.state, e.listT, e.posted = "listed", time(), true
         left, n = left - (tonumber(e.n) or 1), n + 1
       end
@@ -380,9 +384,9 @@ do
   -- #247: a routed item (cloth for the tailor, a green to disenchant, a recipe to learn) this character had in its bags
   -- and has no more was used up: its entry closes (listed). Run after a bag change, on the character it went to.
   function Bank:CloseUsed()
-    local me, n = Bank.Me(), 0
+    local n = 0
     for _, e in ipairs(self:Ledger()) do
-      if e.to == me and e.kind == "route" and openEntry(e) then
+      if Bank.IsMe(e.to, e.toTag) and e.kind == "route" and openEntry(e) then
         if itemCount(e.id) > 0 then e.had = true
         elseif e.had then e.state, e.listT, e.used = "listed", time(), true; n = n + 1 end
       end
@@ -394,12 +398,24 @@ do
   function Bank:AddBuy(b)
     if type(b) ~= "table" or not tonumber(b.id) then return nil end
     local L = self:Ledger()
+    -- #1257: the name tags beside the names; a bare `to` is under the asker's tag. An errand saved without one is claimed.
+    local to, toTag = Bank.Split(b.to)
+    local fromTag = b.fromTag ~= "" and b.fromTag or nil
+    toTag = toTag or fromTag
+    local old
     for _, e in ipairs(L) do
-      if e.kind == "buy" and e.id == tonumber(b.id) and e.from == b.from and openEntry(e) then return e end
+      if e.kind == "buy" and e.id == tonumber(b.id) and e.from == b.from and openEntry(e) then
+        if e.fromTag == fromTag then return e end
+        if e.fromTag == nil then old = old or e end
+      end
+    end
+    if old then
+      old.fromTag, old.toTag = fromTag, old.toTag or toTag
+      return old
     end
     local e = { kind = "buy", id = tonumber(b.id), name = b.name, n = tonumber(b.n) or 1, from = b.from, t = time(),
-      to = Bank.Norm(b.to), max = tonumber(b.max), gain = tonumber(b.gain), have0 = tonumber(b.have0) or 0, state = "asked",
-      q = tonumber(b.q) } -- (#483: q, the quest a staged item is for)
+      to = to, fromTag = fromTag, toTag = toTag, max = tonumber(b.max), gain = tonumber(b.gain),
+      have0 = tonumber(b.have0) or 0, state = "asked", q = tonumber(b.q) } -- (#483: q, the quest a staged item is for)
     L[#L + 1] = e
     trimLedger(L)
     return e
@@ -424,7 +440,6 @@ do
 
   -- On a main: the held entries it needs back now (marked "due" for the bank alt's panel), oldest first.
   function Bank:Due()
-    local me = Bank.Me()
     local level = myLevel()
     local C = DR.Craft
     local function rank(prof)
@@ -434,7 +449,7 @@ do
     end
     local out, fresh = {}, {}
     for _, e in ipairs(self:Ledger()) do
-      if e.from == me and e.kind == "hold" and e.state ~= "back" then
+      if Bank.IsMe(e.from, e.fromTag) and e.kind == "hold" and e.state ~= "back" then
         local why = e.dueWhy or Bank.DueWhy(e, level, rank)
         if why then
           if e.state ~= "due" then e.state, e.dueT, e.dueWhy = "due", time(), why; fresh[#fresh + 1] = e end
@@ -444,8 +459,8 @@ do
     end
     -- once, in chat, when something turns due
     if #fresh > 0 then
-      DR.Print(format("%s holds what you need now: %s. Log in %s at a mailbox to send it back.", tostring(fresh[1].to),
-        Bank.ItemList(fresh, 4), tostring(fresh[1].to)))
+      local alt = tostring(Bank.Addr(fresh[1].to, fresh[1].toTag))
+      DR.Print(format("%s holds what you need now: %s. Log in %s at a mailbox to send it back.", alt, Bank.ItemList(fresh, 4), alt))
     end
     return out
   end
@@ -478,8 +493,8 @@ do
       local w = e.dueWhy
       if w and not seen[w] then seen[w] = true; whys[#whys + 1] = w end
     end
-    local alt = due[1].to or self:Alt() or "your bank alt"
-    return format("On %s: mail %s to %s", alt, itemList(due, 4), Bank.Me()), table.concat(whys, ", "), due
+    local alt = due[1].to and Bank.Addr(due[1].to, due[1].toTag) or self:Alt() or "your bank alt"
+    return format("On %s: mail %s to %s", alt, itemList(due, 4), Bank.MyAddrFor(due[1].toTag)), table.concat(whys, ", "), due
   end
 
   Bank._.itemList = itemList

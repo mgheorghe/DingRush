@@ -183,7 +183,7 @@ do
     if InCombatLockdown and InCombatLockdown() then return end -- (PLAYER_REGEN_ENABLED goes on)
     local RP = DR.Replan
     local L = RP and RP.live
-    -- #1011: a hold whose plan is gone (replaced mid-Finish) held every task for ever, the step kicking itself
+    -- #1011: a hold whose plan is gone (replaced mid-Finish) would hold every task for ever
     if J.stop and not (J.stopCo and L and L.co == J.stopCo and status(J.stopCo) == "suspended") then
       J.stop, J.stopCo = nil, nil
     end

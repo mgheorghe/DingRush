@@ -179,6 +179,9 @@ R("GearMath", DR.GearMath.K, {
   OUTDOOR_DPS = "x|outdoor enemies' damage against Classic's: +20% in Forever's 1 Dec 2026 hotfix (Kaivax)|forever",
   DUNGEON50_DPS = "x|damage of the enemies in level 50+ dungeons against Classic's: +10% in Forever's 1 Dec 2026 hotfix (Kaivax); raids and lower dungeons unchanged|forever",
   DUNGEON_MIX_FROM = "level|from this character level a dungeon's creature-type effects count at the mix measured on the level 58-62 dungeon bosses (#1169); below, and in raids, the assumed mix|",
+  GROUP_PARRY_SHARE = "x|share of a damage dealer's swings in a group that come from the front, where the mob can parry and block: 0, it stands behind (#1276, #1283)|ESTIMATE",
+  MOB_RESIST_SHARE = "x|share of the mobs with any resistance to a school: the level 58-62 dungeon bosses 4%, trash 10%, at TRASH_SHARE (cMaNGOS, #962, #1169)|ESTIMATE",
+  VULNERABLE_RATE = "x|spell damage a point of piercing under 0 resistance adds to a creature, against a point over 0 (the client's Spell Piercing tooltip, #1276)|forever",
 })
 -- #947: the PvP gear model (gear/K.lua K_PVP, docs/gear/pvp.md); a type's own value wins over GearPvP.
 R("GearPvP", DR.GearMath.K_PVP, {
@@ -196,11 +199,16 @@ R("GearPvP", DR.GearMath.K_PVP, {
   PVP_FC_KILL_SHARE = "x|PVP_KILL_SHARE of a flag carrier (a tank spec in a battleground)|ESTIMATE",
   PVP_HEAL_OTHERS = "switch|a healing spec's burst is healing (1) or its own damage (0)|",
   PVP_SELF_HEAL = "x|a healing spec's time on itself when alone|ESTIMATE",
+  PVP_RUN_S = "s|seconds on foot of a fight and the gap after it, which run speed shortens|ESTIMATE",
+  PVP_FC_RUN_S = "s|PVP_RUN_S of a flag carrier: it runs the flag home on foot|ESTIMATE",
+  PVP_TARGET_RES = "points|an enemy player's resistance to each school at 60, less by level: Mark of the Wild on half of them; piercing past it adds nothing (#1276)|ESTIMATE",
 })
 R("GearPvPDuel", DR.GearMath.PVP_TYPES.duel, {
   PVP_BURST_S = "s|the kill window in a duel|ESTIMATE",
   PVP_FOCUS_S = "s|the focus on you in a duel: one enemy|ESTIMATE",
   PVP_HEAL_OTHERS = "switch|in a duel a healing spec has nobody else to heal|",
+  PVP_RUN_S = "s|seconds on foot in a duel: closing in and kiting; nobody runs between duels|ESTIMATE",
+  PVP_TARGET_RES = "points|an enemy player's resistance in a duel: racial traits and gear, no group's buff (#1276)|ESTIMATE",
 })
 R("GearPvPWorld", DR.GearMath.PVP_TYPES.world, {
   PVP_KILL_SHARE = "x|burst against staying alive in world PvP: not dying is already a win|ESTIMATE",
@@ -209,6 +217,8 @@ R("GearPvPWorld", DR.GearMath.PVP_TYPES.world, {
   PVP_FOCUS_S = "s|the focus on you in world PvP: one or a few enemies|ESTIMATE",
   PVP_LEATHER = "x|leather targets in world PvP: rogues and druids out of stealth|ESTIMATE",
   PVP_HEAL_OTHERS = "switch|in world PvP a healing spec has nobody else to heal|",
+  PVP_RUN_S = "s|seconds on foot in world PvP: reaching and leaving a fight in the open|ESTIMATE",
+  PVP_TARGET_RES = "points|an enemy player's resistance in world PvP: racial traits and gear, few buffs (#1276)|ESTIMATE",
 })
 -- #839: /dr only (route/nav/Only.lua, route/nav/OnlyOrder.lua): the list's size and the order of its steps.
 R("Only", DR.Only.K, {
@@ -219,6 +229,13 @@ R("Only", DR.Only.K, {
   RUN_YDS = "yd/s|a leg on one map the travel net can't price is walked at this|ESTIMATE",
   SAME_YD = "yd|hand-ins this close (or at one NPC) are one stop, done together|",
 })
+-- #1239: the goals of the Plans list (ui/GoalPlansRep.lua)
+R("GoalsRep", DR.Goals.RepK, {
+  LEVEL = "level|the lowest character level reputation goals show at|the lowest gear level in RepGear.lua",
+  SHOW = "items|the gear a reputation row names|HAND",
+})
+R("GoalsTravel", DR.Goals.TravelK, { FP_LEVEL = "level|the plans for every flight point of a continent show from this level|ESTIMATE" })
+
 -- #857: plan codes (route/nav/PlanCode.lua): the steps one install holds, the router-ordered part, the paste's size.
 R("PlanCode", DR.PlanCode.K, {
   WINDOW = "steps|route steps one install of a plan code holds; the next part goes in when the route runs out|",
@@ -226,6 +243,38 @@ R("PlanCode", DR.PlanCode.K, {
   MAX_CHARS = "characters|a pasted plan code longer than this is refused before it is unpacked|",
   HINT_SEC = "s|#911: a code's fly or hearth step that adds more than this to the router's own way from where you are is passed|ESTIMATE",
   HEARTH_SEC = "s|#911: the Hearthstone's cast, when a code's hearth step is priced against the router's way|ESTIMATE",
+  OBJECTIVE_SEC = "s|#1246: a quest step's objectives in the max-level plan bar's time left, when the code gives no sec for it|ESTIMATE",
+})
+
+-- #1231: the task pool's order (route/PlanPoolCost.lua, route/PlanPoolSearch.lua)
+R("PoolSearch", DR.PlanPool.K, {
+  ON = "switch|the pool's order is searched by the leveling router's cost and beam; 0: nearest stop first, then 2-opt and or-opt|",
+  SLICE_MS = "ms|a frame gives the pool's order search at most this|",
+  LNS_MS = "ms|CPU the repair of the pool's order takes at most, after the beam|",
+  LNS_TRIES = "tries|neighbourhoods the repair of the pool's order tries at most|",
+  LNS_STOPS = "stops|stops one try of the repair takes out at most|",
+  LNS_WORSE = "share|a repair try this much dearer than the order in work is still gone on from, falling to 0|ESTIMATE",
+  GAIN_SEC = "s|the order in hand is replaced only by one that saves more than this|owner's rule (#1232)",
+  GAIN_SHARE = "share|and more than this share of the time left|owner's rule (#1232)",
+  MOVES = "switch|a bind, a Hearthstone or a flight that pays goes into a plan's route as a step with its minutes|",
+  BINDS = "binds|binds put into one order at most|",
+  BIND_GAIN = "s|a bind goes into a plan's order when it saves at least this, its own time taken off|ESTIMATE",
+  FLY_GAIN = "s|a flight is a step of its own when it saves at least this over the way on foot|ESTIMATE",
+})
+-- #1232: holding course in plan mode (route/PlanPoolHold.lua).
+R("PlanHold", DR.PlanHold.K, {
+  QUIET_SEC = "s|active time after a switch in which no other comes|owner's rule (#1232)",
+  LEG_YD = "yd|this far from where NOW began (or a quarter of a short way) you are on its leg: its end stays the target|ESTIMATE",
+  OFF_SEC = "s|the way to NOW longer than at its start by this: you went elsewhere, the leg holds no more|ESTIMATE",
+  LOOK_SEC = "s|from an event (a hand-in, a landing) to the look at the order: the log has settled|ESTIMATE",
+})
+-- #1232: the flip counter (data/RecorderFlips.lua).
+R("RecorderFlips", DR.Recorder.FlipK, {
+  EVENT_SEC = "s|a change of NOW this soon after an event is the event's, else it is a flip|ESTIMATE",
+})
+-- #1233: group steps of the plans' dungeon runs (route/PlanPoolGroup.lua).
+R("PlanGroup", DR.PlanGroup.K, {
+  OUT_SEC = "s|outside a dungeon for less than this after being in it, its run stays NOW|ESTIMATE",
 })
 
 -- #1036: our own auction scan as a price source (prof/Recipes.lua); more of Craft.K, merged with RegB.
@@ -266,6 +315,19 @@ R("Recs", DR.Recs.K, {
 R("UIBags", DR.UI.BagsK, {
   SLICE_MS = "ms|the repaint paints item buttons for this long a frame (debugprofilestop's clock)|",
   WAIT_MAX = "tries|the repaint waits for the gear scan's job at most this many 0.1 s tries, then paints with what it has|",
+})
+
+-- #1309: a healer's mana in a boss fight (gear/HealMana.lua); CAST_REGEN_LOSS (TunablesReg2.lua) stays everyone else's.
+R("GearMath", DR.GearMath.K, {
+  HEAL_REGEN_LOSS_RAID = "x|share of a raid healer's spirit regeneration lost to casting: 5% of the fight is out of the five second rule|ESTIMATE",
+  HEAL_REGEN_LOSS_DUNGEON = "x|the same in a dungeon boss fight: 15% of it|ESTIMATE",
+  HEAL_RAID_BUFFS = "x|share of a raid's mana buffs a healer has: Wisdom, Kings, Intellect, Mark, Divine Spirit|ESTIMATE",
+  HEAL_PARTY_SHARE = "x|chance that one of the 4 others in a party is a given class, 1 - (8/9)^4|ESTIMATE",
+  HEAL_POTIONS_RAID = "x|share of a raid boss fight's mana potion cooldowns a healer uses|ESTIMATE",
+  HEAL_POTIONS_DUNGEON = "x|the same in a dungeon: none, the group drinks before the boss|ESTIMATE",
+  POTION_COOLDOWN_S = "s|the mana potions' shared cooldown (client ItemEffect, category 4)|forever",
+  HEAL_SWING_SHARE = "x|share of a boss fight a paladin healer swings at the boss between heals|ESTIMATE",
+  HEAL_WISDOM_PROC = "x|chance that such a swing lands and Judgement of Wisdom gives its mana: 85% x 50%|ESTIMATE",
 })
 
 DR.Tunables.Loaded() -- (the last file of DingRush_Tuning.toc)

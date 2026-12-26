@@ -1,4 +1,4 @@
--- DingRush: the tunables registry's fourth part (#261, #797): the per-spec table's, Fishing's and the version check's; same doc format as TunablesReg.lua.
+-- DingRush: the tunables registry's fourth part: the per-spec table's, Fishing's and the version check's; same doc format as TunablesReg.lua.
 local DR = DingRush
 local R = DR.Tunables.Register
 
@@ -129,6 +129,13 @@ R("ModelDungeon", DR.Model.DUNGEON, {
   PARTY = "players|the party the measurements are of|",
 })
 
+-- route/nav/OwnArrow.lua (#1210): DingRush's own turn arrow.
+R("NavOwnArrow", DR.Nav.OwnArrowK, {
+  RATE = "s|the arrow turns and its distance updates this often (nothing runs while it is hidden)|",
+  SIZE = "px|the arrow's art|",
+  ARRIVE_OUT = "yd|after arriving, the arrow shows again only this far past the arrival radius|",
+})
+
 -- VersionCheck.lua (#652, #1159): the version check and its hidden channel.
 R("VersionCheck", DR.VersionCheck.K, {
   THROTTLE_SEC = "s|one version message per channel (guild, party, raid) at most this often|",
@@ -141,4 +148,27 @@ R("VersionCheck", DR.VersionCheck.K, {
   ECHO_SEC = "s|a channel send not heard back by then is a miss|ESTIMATE",
   MISSES = "n|channel sends in a row with no echo before the channel is left for the session|",
   BLOCK_SEC = "s|a blocked action this soon after a channel call is that call|",
+})
+
+-- data/RecorderConfusion.lua (#1223): when a leg marks a spot, and what a jump is.
+R("RecorderConfusion", DR.Recorder.ConfK, {
+  SLOW_X = "x|a route step's leg over this many times its estimate marks the spot (sl, #1223)|",
+  SLOW_MIN = "s|... when it also took this long|",
+  STAND_YD = "yd|standing this near the step's target counts as looking for it|",
+  STAND_MARK = "s|one such stand this long marks the spot|",
+  MAP_PAIR = "s|the world map opened twice within this marks the spot|",
+  JUMP_YD = "yd|two position samples further apart than this are a jump (jp)|",
+  JUMP_SPEED = "yd/s|slower than this between two samples is a ride, not a jump|",
+  JUMP_GAP = "s|samples further apart in time tell no jump|",
+  JUMP_QUIET = "ticks|after a flight, death, Hearthstone or instance a move is theirs|",
+  JUMP_BOAT = "ticks|the same after a boat|",
+  JUMP_SPELL = "s|a spell cast this soon before a jump is named in it|",
+})
+
+-- route/Ways.lua (#1220): where you stand on the waypoint chain to a target
+R("Ways", DR.Ways.K, {
+  OFF_YD = "yd|farther than this from a joined chain the arrow goes to its nearest link; beyond a rune you are on its far side within this|ESTIMATE",
+  PASS_YD = "yd|a place link (inside, walk, door) this close is passed|ESTIMATE",
+  STEP_YD = "yd|a jump counts as the rune's when the position a second before was this close to it|ESTIMATE",
+  LAND_YD = "yd|... and the position after it this close to the landing|ESTIMATE",
 })

@@ -7,7 +7,8 @@ local format, tonumber, tostring, type, pairs, ipairs, pcall = string.format, to
 local PAGE_SIZE, DOT, dbGet, questDB = Waste._.PAGE_SIZE, Waste._.DOT, Waste._.dbGet, Waste._.questDB
 local baseXP, dungeonZone, listKey, fmtK = Waste._.baseXP, Waste._.dungeonZone, Waste._.listKey, Waste._.fmtK
 local fmtMin = Waste._.fmtMin
--- Zones (#115): which maps a quest's work and turn-in lie in, which maps the plan still visits, and the offer when a stay is left for good or the log is full.
+-- Zones: which maps a quest's work and turn-in lie in, which maps the plan still visits,
+-- and the offer when a stay is left for good or the log is full.
 -- While the plan works in a quest's maps it is not waste ("here", never part of e.exempt, so the log-cap list and the clean-up still see it).
 local CAPITALS = { [1453] = true, [1455] = true, [1457] = true, [1454] = true, [1456] = true, [1458] = true }
 local K = Waste.K  -- #261: DROPPER_MAX, STAY_QUESTS_MAX and LEVEL_GAP are registered with the rest of Waste.K

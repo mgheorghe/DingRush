@@ -1,6 +1,6 @@
 -- UI (#740): the big quest-item button: a secure "use item" icon with its count, cooldown and "Use: <name> at <place>",
--- within SHOW_YD of a log quest's use place, for the NOW or fought quest's use with no known place, and for a drop
--- quest's buff item where its mobs spawn (#883). Shift-drag moves it; /dr useitem sets it up.
+-- within SHOW_YD of a log quest's use place or of the NPC or object its item is for (#1295), for the NOW or fought
+-- quest's use with no known place, and for a drop quest's buff item where its mobs spawn (#883). Shift-drag moves it.
 local _, DR = ...
 local UI = DR.UI
 local format, tostring, ipairs, type, tonumber = string.format, tostring, ipairs, type, tonumber
@@ -53,14 +53,9 @@ function UI.BigItemLabel(a)
   return at and format("Use: %s at %s", nm, at) or ("Use: " .. nm)
 end
 
-local herePt = {}
 local function near(a)
-  local N = DR.Nav
-  if not (a and a.place and N and N.PointDistance and DR.Pos) then return false end
-  local map, x, y = DR.Pos()
-  if not map then return false end
-  herePt.map, herePt.x, herePt.y = map, x, y
-  local d = N.PointDistance(herePt, a.place)
+  local A = DR.Actions
+  local d = a and A and A.UseDist and A.UseDist(a)
   return d ~= nil and d <= K.NEAR_YD
 end
 

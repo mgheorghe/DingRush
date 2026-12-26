@@ -1,4 +1,4 @@
--- UI, part 7/12 (#153): the corner icons, the chip (#167), UI:Refresh, the hold (new #114), the dialogs.
+-- UI, part 7/12: the corner icons, the chip, UI:Refresh, the hold, the dialogs.
 local _, DR = ...
 local UI = DR.UI
 local format, max = string.format, math.max
@@ -255,12 +255,15 @@ local function drawBars(self, rows)
   -- #143: the level bar always shows your XP; the pace gauge and its label the XP/h (or the plan's progress)
   local okX, xv = pcall(UI.XPBarValues, DR.Nav)
   if okX then self:DrawXPBar(xv) else DR:Error("ui xp bar", xv) end
+  if okX and type(xv) == "table" and xv.plan and not (b and b.planning) then -- #1246: the next milestone under the plan's bar
+    b = { scaleMax = 1, you = 0, labels = { xv.head or "" }, planning = true, planBar = true }
+  end
   if b then
-    self:DrawPace(b)
+    if not b.planBar then self:DrawPace(b) end
     local lbl = self.barLabel
     -- #177: the labels measured again only when they changed (each try is a SetText and a measure in the game)
     -- #296: the row under the bar says the drift (coloured); the XP/h readouts are the bar's hover
-    local labels = b.planning and b.labels or b.driftLabels or { "" }
+    local labels = b.planBar and b.labels or UI.BarLabels(rows) or { "" }
     local lsig = table.concat(labels, "\n")
     if lsig ~= self.barLabelSig or not self.barText then
       self.barLabelSig = lsig
@@ -355,6 +358,7 @@ local function whole(self)
   UI.Slice()
   T("window: fit rows", fitRows, self, rows)
   T("window: cards", self.DrawCards, self) -- #142: the top borders leave room for the captions as they read now
+  if self.StripRefresh then T("window: strip", self.StripRefresh, self) end -- #1234
   self.tipIsAnswer = rows.tipIsAnswer == true
   self.tipKind = rows.tipIsAnswer
   if DR.XPBuff then T("window: xp buff button", DR.XPBuff.ApplyButton, DR.XPBuff) end -- #77: its secure button (#143)

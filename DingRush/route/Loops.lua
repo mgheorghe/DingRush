@@ -1,4 +1,4 @@
--- DingRush: hub loops (new #116; new #115 item 17): the live line (Nav.steps, in order) grouped as the owner plays
+-- DingRush: hub loops (#116): the live line (Nav.steps, in order) grouped as the owner plays
 -- it: at a hub one batched step ("Pick up: A, B, C"), the field's objectives by place, back at the hub one batched
 -- turn-in. Pure functions, no game calls: the caller hands in the distance (yards, nil across maps) and the done check.
 local _, DR = ...

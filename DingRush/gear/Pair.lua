@@ -92,24 +92,29 @@ local function on()
   return T and T.On() and not (GS and GS.ShowPve and not GS.ShowPve())
 end
 
+-- "Tank vs Guard Charm  -0.9%"
+local function row(word, other, d, tie)
+  return { format("%s vs %s\t%s", word, nameOf(other), DR.Tip.Pct(d * 100, tie)), PLAIN }
+end
+
 -- The lines of a worn ring or trinket beside another one: {{text, color}}, or nil when this is not one
 function P.WornLines(link, slots)
   local pair = on() and links(slots)
   local at = pair and wornAt(link, pair)
   local v = at and P.Verdict(slots)
   if not v then return nil end
-  local other, out, main = nameOf(pair[3 - at]), {}, nil
+  local out, main = {}, nil
   for i, r in ipairs(v.rows) do
     local d = at == 1 and r.d or -r.d
     local s, gap = side(d), pct(abs(d)):gsub("^%+", "")
     if i == 1 then
       main = s
       if s == 0 then out[1] = { format("Your two %ss are equal for %s%s", v.kind, r.word, gap == "0.0%" and "" or format(" (%s apart)", gap)), PLAIN }
-      elseif s < 0 then out[1] = { format("Weaker %s: replace this one first (%s %s behind %s)", v.kind, r.word, gap, other), WEAKER }
-      else out[1] = { format("Better %s: keep it (%s %s ahead of %s)", v.kind, r.word, gap, other), BETTER } end
+      elseif s < 0 then out[1] = { format("Weaker %s: replace this one first", v.kind), WEAKER }
+      else out[1] = { format("Better %s: keep it", v.kind), BETTER } end
+      if s ~= 0 then out[2] = row(r.word, pair[3 - at], d) end
     elseif s ~= 0 and s ~= main then
-      out[#out + 1] = { format("For %s this is the %s one (%s %s)", r.word, s > 0 and "better" or "weaker", gap,
-        s > 0 and "ahead" or "behind"), PLAIN }
+      out[#out + 1] = row(r.word, pair[3 - at], d)
     end
   end
   return out
@@ -131,11 +136,11 @@ function P.NewLines(verdict, slots)
     local a, b = rowFor(each[first], r.key), rowFor(each[3 - first], r.key)
     if a and b and a.delta and b.delta then
       local up = a.upgrade or b.upgrade or false
+      local based = verdict.based == r.key -- #1253: not measured against the worn two: GearRank.TipLine names what
       if i == 1 then mainUp = up end
-      if i == 1 or up ~= mainUp then
-        local function change(x) return pct(x.delta) .. (x.tie and ", a tie" or "") end
-        out[#out + 1] = { format("If it replaces %s%s: %s %s · %s: %s", nameOf(v.links[first]),
-          s ~= 0 and format(" (your weaker %s)", v.kind) or "", r.word, change(a), nameOf(v.links[3 - first]), change(b)), PLAIN }
+      if not based and (i == 1 or up ~= mainUp) then
+        out[#out + 1] = row(r.word, v.links[first], a.delta, a.tie)
+        out[#out + 1] = row(r.word, v.links[3 - first], b.delta, b.tie)
       end
     end
   end

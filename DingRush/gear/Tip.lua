@@ -1,4 +1,4 @@
--- Item tooltip block (#754): item level and the gear model's percent per spec of the class (#1047), and the PvP model's under it (#950).
+-- Item tooltip block (#754): item level and the gear model's percent per spec of the class, and the PvP model's under it.
 -- A piece not worn: the change against what it replaces. A worn one: what it adds over an empty slot. One score: the advice's.
 -- T.Hover is the item tooltip hook: what it draws is kept per link until an input of the block moves (#1010).
 local _, DR = ...
@@ -187,8 +187,10 @@ function T.Scores(link, lines)
   if A then A.shown = nil end
   T.Inputs(false, scoreNow)
   scoreNow[3] = T.readGen
+  local Off = DR.GearOffSpec
+  scoreNow[11] = Off and Off.state and Off.state.sig or false -- #1253: the main spec's own pieces, off-spec gear worn
   local same = true
-  for i = 1, 10 do if scoreStamp[i] ~= scoreNow[i] then same, scoreStamp[i] = false, scoreNow[i] end end
+  for i = 1, 11 do if scoreStamp[i] ~= scoreNow[i] then same, scoreStamp[i] = false, scoreNow[i] end end
   if not same then T.memo, T.size, wornPts = {}, 0, {} end
   local got = T.memo[link]
   if got ~= nil then return got or nil end
@@ -222,6 +224,30 @@ local function rankOf(cell, id, lines)
     if norm(name) == cell.tree and type(c) == "table" and type(c[id]) == "table" then return c[id].rank end
   end
   return nil
+end
+
+-- Tip.Line with a tab in its text (#1298): the name on the left, its number in the tooltip's right column
+local oneLine = DR.Tip.Line
+function DR.Tip.Line(tt, text, color)
+  text = DR.Plain(text) -- (a secret value is skipped before anything reads it)
+  local a, b = tostring(text):match("^(.-)\t(.*)$")
+  if not a then return oneLine(tt, text, color) end
+  if not (tt and tt.AddDoubleLine) then return oneLine(tt, a .. "  " .. b, color) end
+  local c = color or DR.Tip.NOTE
+  tt:AddDoubleLine(a, b, c[1], c[2], c[3], c[1], c[2], c[3])
+end
+
+-- A change in percent, green up, red down, grey for none or a tie; bare: what a worn piece adds, no sign
+function DR.Tip.Pct(p, tie, bare)
+  if math.abs(p) < 0.05 then p = 0 end
+  local c = (p == 0 or tie) and "9d9d9d" or p > 0 and "4dff4d" or "ff6666"
+  return format((p == 0 or bare) and "|cff%s%.1f%%|r" or "|cff%s%+.1f%%|r", c, p)
+end
+
+-- A spec's word: the main one in gold, one you do not keep in grey
+local function specName(c, more)
+  local text = c.word .. (more or "")
+  return c.main and "|cffffd100" .. text .. "|r" or c.kept and text or "|cff9d9d9d" .. text .. "|r"
 end
 
 -- #950: the PvP score of each spec for a link, {cells = {{word, main, kept, score, gain, vs, worn}}}. Kept by link until the
@@ -260,30 +286,21 @@ function T.PvpScores(link, lines)
   return got or nil
 end
 
--- "PvP (battlegrounds): Tank 3.1% · Heal 4.8% · Ret 1.2%": what the piece adds over an empty slot, the main spec in gold.
-function T.PvpLine(link, lines)
-  local s = T.PvpScores(link, lines)
-  if not s then return nil end
-  local parts = {}
-  for i, c in ipairs(s.cells) do
-    local text = format("%s %.1f%%", c.word, c.score)
-    parts[i] = c.main and ("|cffffd100" .. text .. "|r") or text
-  end
-  return format("PvP (%s): %s", T.PVP_WORD[s.kind] or s.kind, tconcat(parts, " · "))
-end
-
--- Per kept spec "Score for PvP Heal +1.2% if you replace Lawbringer Helm"; none for a piece you wear
-function T.PvpAdvice(link, lines)
+-- "PvP (battlegrounds)", then a row a spec: "Tank vs Lawbringer Helm  +1.2%" for each kept spec, or what a worn piece
+-- adds over an empty slot, "Tank  3.1%", for every spec.
+function T.PvpLines(link, lines)
   local s = T.PvpScores(link, lines)
   local out = {}
   for _, c in ipairs(s and s.cells or {}) do
-    if c.kept and not c.worn then
+    if c.worn then
+      out[#out + 1] = specName(c) .. "\t" .. DR.Tip.Pct(c.score, nil, true)
+    elseif c.kept then
       local names = {}
       for i, l in ipairs(c.vs) do names[i] = tostring(l):match("%[(.-)%]") or "the worn piece" end
-      out[#out + 1] = format("Score for PvP %s %+.1f%% %s", c.word, c.gain,
-        #names > 0 and "if you replace " .. tconcat(names, " and ") or "in your empty slot")
+      out[#out + 1] = format("%s%s\t%s", specName(c), #names > 0 and " vs " .. tconcat(names, " and ") or ", empty slot", DR.Tip.Pct(c.gain))
     end
   end
+  if #out > 0 then table.insert(out, 1, format("PvP (%s)%s", T.PVP_WORD[s.kind] or s.kind, s.cells[1].worn and ", worn, adds:" or "")) end
   return out
 end
 
@@ -292,50 +309,55 @@ local function showPve()
   return not (GS and GS.ShowPve) or GS.ShowPve()
 end
 
--- "Tank* +3.7%", a change; "Tank* 5.2%", what a worn piece adds; "~": the stand-in weights; a player's own numbers say so
-local function cellText(c, worn)
-  local p = math.abs(c.pct) < 0.05 and 0 or c.pct
-  local num = format((worn or p == 0) and "%.1f%%" or "%+.1f%%", p)
-  return format("%s%s %s%s%s", c.word, c.kept and "*" or "", c.est and "~" or "", num, c.own and " (your own weights)" or "")
-end
-
 function T.Never(link) local A = DR.GearAdvise return A and A.Never and A.Never(link) or false end
 
--- The lines: "Item level 47", the gear set's (#1040) and "Tank* +3.7% [#3] · Heal* -4.1% · Ret -0.8%" (* = a kept spec; the main spec first, in
--- gold; a worn piece: "Worn, adds over an empty slot: Tank* 5.2% ..."), then the PvP line; showPve and showPvp pick the score lines (#950)
+-- The lines (#1298): a row a spec, "Tank  +3.7%", the main one first (a worn piece: "Worn, adds over an empty slot:" above
+-- them), the PvP rows, then the gear set's (#1040) and "Item level 47". "~": the stand-in weights. Then how many are PvE
+-- rows, and how many come before those last two. showPve and showPvp pick the score rows (#950).
 function T.Lines(link, lines)
   local s = T.Scores(link, lines)
   local set = DR.GearSetLabel and DR.GearSetLabel.Line(tostring(link):match("item:(%d+)"))
-  if not s then return set and { set } or nil end
-  local out = { s.ilvl and format("Item level %d", s.ilvl) or nil }
-  out[#out + 1] = set
-  if T.Never(link) then return #out > 0 and out or nil end -- a type the class never learns: no spec's percent
-  if s.cells and showPve() then
-    local parts, anyKept = {}, false
-    for _, c in ipairs(s.cells) do
-      local rank = rankOf(c, s.id, lines)
-      local text = cellText(c, s.worn) .. (rank and format(" [#%d]", rank) or "")
-      parts[#parts + 1] = c.main and ("|cffffd100" .. text .. "|r") or text
-      anyKept = anyKept or c.kept
-    end
-    out[#out + 1] = (s.worn and "Worn, adds over an empty slot: " or "") .. tconcat(parts, " · ") .. (anyKept and "  (* kept)" or "")
+  if not s then
+    if set then return { set }, 0, 0 end
+    return nil
   end
-  out[#out + 1] = T.PvpLine(link, lines)
-  return #out > 0 and out or nil
+  local out, head, foot = {}, 0, 0
+  if not T.Never(link) then -- (a type the class never learns: no spec's percent)
+    if s.cells and showPve() then
+      if s.worn then out[1] = "Worn, adds over an empty slot:" end
+      for _, c in ipairs(s.cells) do
+        local rank = rankOf(c, s.id, lines)
+        out[#out + 1] = specName(c, (rank and format(" #%d", rank) or "") .. (c.own and " (your own weights)" or "")) .. "\t"
+          .. (c.est and "~" or "") .. DR.Tip.Pct(c.pct, nil, s.worn)
+      end
+    end
+    head = #out
+    for _, l in ipairs(T.PvpLines(link, lines)) do out[#out + 1] = l end
+    foot = #out
+  end
+  out[#out + 1] = set
+  out[#out + 1] = s.ilvl and format("Item level %d", s.ilvl) or nil
+  if #out == 0 then return nil end
+  return out, head, foot
 end
 
--- Called for every item tooltip (gear/live/Gear.lua's hook): the block under the other DingRush lines
+-- Called for every item tooltip (gear/live/Gear.lua's hook): the block under the verdict; the advice's own rows
+-- (A.after: the worn pieces, the stats) go under the PvE scores
 function T.Paint(tt, id, lines)
+  local A = DR.GearAdvise
+  local after = A and A.after
+  if A then A.after = nil end
   if not (T.On() and tt and DR.Tip and DR.Tip.Line) then return end
+  local shut = A and A.NotYet and A.NotYet(id) and DR.Tip.GREY -- #1184: grey, no colours
+  local function line(text, color) DR.Tip.Line(tt, shut and DR.Tip.Strip(text) or text, shut or color) end
   local okL, _, link = pcall(function() if tt.GetItem then return tt:GetItem() end end)
   link = okL and type(link) == "string" and link:find("item:", 1, true) and link or (id and "item:" .. tostring(id))
-  if not link then return end
-  local text = T.Lines(link, lines)
-  local A = DR.GearAdvise
-  local shut = A and A.NotYet and A.NotYet(id or tonumber(link:match("item:(%d+)"))) -- #1184: grey, no gold main spec
-  for _, l in ipairs(text or {}) do DR.Tip.Line(tt, shut and l:gsub("|c%x%x%x%x%x%x%x%x(.-)|r", "%1") or l, shut and DR.Tip.GREY or { 0.75, 0.85, 1 }) end
-  if T.Never(link) then return end
-  for _, l in ipairs(T.PvpAdvice(link, lines)) do DR.Tip.Line(tt, l, shut and DR.Tip.GREY or { 0.45, 0.75, 1 }) end
+  local text, head, foot
+  if link then text, head, foot = T.Lines(link, lines) end
+  text = text or {}
+  for i = 1, head or 0 do line(text[i], { 0.75, 0.85, 1 }) end
+  for _, l in ipairs(after and after.id == id and after or {}) do line(l[1], l[2]) end
+  for i = (head or 0) + 1, #text do line(text[i], i <= foot and { 0.75, 0.85, 1 } or DR.Tip.GREY) end
 end
 
 -- #1010: what the hook drew for a link and its count of data lines (a compare tooltip has one more), drawn again while

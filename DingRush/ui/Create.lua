@@ -112,12 +112,48 @@ do
     put(t[3], x + cap + mid, cap)
   end
 
+  -- #1246: a plan bar's milestone ticks at fractions xs of width W (done ones gold, the rest grey); the pool grows
+  local pools = setmetatable({}, { __mode = "k" }) -- (by bar: a frame answers every unknown field in the harness)
+  function UI.TickPool(bar) return pools[bar] end
+  function UI.DrawTicks(bar, xs, done, W)
+    pools[bar] = pools[bar] or {}
+    local pool = pools[bar]
+    xs = type(xs) == "table" and xs or {}
+    for k = 1, math.max(#xs, #pool) do
+      local t = pool[k]
+      local x = xs[k]
+      if x and not t then
+        t = { tri = bar:CreateTexture(nil, "OVERLAY", nil, 3), line = bar:CreateTexture(nil, "OVERLAY", nil, 3) }
+        t.tri:SetTexture(MEDIA .. "XPBarMarker")
+        t.tri:SetSize(8, 7)
+        t.line:SetColorTexture(1, 1, 1, 1)
+        t.line:SetSize(1, UI.XPBAR_H)
+        pool[k] = t
+      end
+      if t and x then
+        local px = floor(max(0, min(1, x)) * W + 0.5)
+        local c = done and done[k] and { 1, 0.82, 0.25 } or { 0.8, 0.8, 0.8 }
+        t.tri:SetVertexColor(c[1], c[2], c[3], 1)
+        t.line:SetVertexColor(c[1], c[2], c[3], 0.9)
+        t.tri:ClearAllPoints()
+        t.tri:SetPoint("BOTTOM", bar, "TOPLEFT", px, -2)
+        t.line:ClearAllPoints()
+        t.line:SetPoint("CENTER", bar, "LEFT", px, 0)
+        t.tri:Show()
+        t.line:Show()
+      elseif t then
+        t.tri:Hide()
+        t.line:Hide()
+      end
+    end
+  end
+
   -- the level bar for UI.XPBarValues v: track, rested (from under the fill's round end), fill, glow and
   -- spark at the leading edge, the numbers. Keeps v and the segments (self.xpValues, self.xpSeg).
   function UI:DrawXPBar(v)
     local bar = self.bar
     if not (bar and bar.fill and type(v) == "table") then return end
-    local sig = UI.Sig(v) -- #177: the same values as painted: nothing to do
+    local sig = v.sigx or UI.Sig(v) -- #177: the same values as painted: nothing to do (#1246: a plan bar's own sig)
     if sig == self.xpSig then return end
     self.xpSig = sig
     local W, H = UI.XPBAR_W, UI.XPBAR_H
@@ -138,6 +174,7 @@ do
       bar.glow:Hide()
       bar.spark:Hide()
     end
+    UI.DrawTicks(bar, v.ticks, v.tickDone, W)
     local text = tostring(v.text or "")
     if v.restText then text = text .. "|cffaaccff" .. DOT .. v.restText .. "|r" end
     bar.text:SetText(text)
@@ -231,7 +268,8 @@ local PARTS = {
     for _, key in ipairs(hoverRows) do
       local setup = key:find("^setup") ~= nil
       local dq = key:find("^dq%d") ~= nil -- #175: a quests tile row
-      local h = CreateFrame((key == "title" or key == "buff" or key == "dungeon" or setup or dq) and "Button" or "Frame", nil, f)
+      local dc = key:find("^dc%d") ~= nil -- #1233: the stop card's "I have a group"
+      local h = CreateFrame((key == "title" or key == "buff" or key == "dungeon" or setup or dq or dc) and "Button" or "Frame", nil, f)
       if key == "what" then -- the lure button (Fishing.lua) sits at the start of this row: leave it the clicks
         h:SetPoint("TOPLEFT", self.rows[key], "TOPLEFT", 20, 0)
         h:SetPoint("BOTTOMRIGHT", self.rows[key], "BOTTOMRIGHT", 0, 0)
@@ -254,6 +292,10 @@ local PARTS = {
       if dq then -- #175: a click opens the row's quest in the quest log (a plain call)
         if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp") end
         h:SetScript("OnClick", DR.Safe("nav quest row click", function() UI:QuestRowClick(key) end))
+      end
+      if dc then
+        if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp") end
+        h:SetScript("OnClick", DR.Safe("nav card click", function() UI:DungeonCardClick(key) end))
       end
       if setup then -- #148: click or right-click on a setup row: "Do this now"
         if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
@@ -405,8 +447,8 @@ local PARTS = {
     self.barLabel = line("GameFontHighlightSmall", UI.LAYOUT_FULL.label, 12, UI.LABEL_W)
     -- Hover over the bar or its label: what the numbers mean ("~" = uncalibrated).
     local lh = CreateFrame("Frame", nil, f)
-    lh:SetPoint("TOPLEFT", f, "TOPLEFT", 10, UI.LAYOUT_FULL.bar + 2)
-    lh:SetSize(INNER, (UI.LAYOUT_FULL.bar + 2) - (UI.LAYOUT_FULL.label - 12)) -- the bar's top to the label's bottom
+    lh:SetPoint("TOPLEFT", f, "TOPLEFT", 10, UI.LAYOUT_FULL.hover.y) -- UI:ApplyLayout moves it (#1206)
+    lh:SetSize(INNER, UI.LAYOUT_FULL.hover.h)
     draggable(lh)
     lh:SetScript("OnEnter", DR.Safe("nav bar tip", function(self) UI:ShowBarTooltip(self) end))
     lh:SetScript("OnLeave", DR.Safe("nav bar tip", function()

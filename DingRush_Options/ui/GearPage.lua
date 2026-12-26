@@ -404,7 +404,15 @@ local function buildSpecs(f)
   y = y - 24
   fs(f, "GameFontDisableSmall", X0 + 6, y, W - 2 * X0):SetText(
     "A slider moves the weights of any kept spec that tanks or heals. 70 / 50 is the starting point.")
-  y = y - 20
+  y = y - 28
+
+  -- #1238: a plan that puts one item in your bags
+  fs(f, "GameFontNormal", X0, y):SetText("Plan an item")
+  y = y - 22
+  GP.planItem = textBox(f, X0, y, 240)
+  local go = button(f, "Plan it", X0 + 256, y, 90, function() DR.GearPlan.Say(GP.planItem:GetText()) end)
+  tip(go, "Plan it", "Type an item's number or paste its link. The plan to get it is saved in your Plans and ticked.")
+  y = y - 30
   f:SetHeight(-y + 16)
 end
 

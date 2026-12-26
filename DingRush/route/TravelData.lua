@@ -31,6 +31,9 @@
 --          CC0), as #175 put the boats in. No raw client table and no emulator value is copied here.
 --          Licence: the ids, places, names and stops are facts read from the game client; Blizzard's rights
 --          in the game remain. Only our computed path seconds and models are CC0 (LICENSE-DATA).
+-- teleports: { trigger, uiMap, x, y, trigger it lands at, uiMap, x, y, near }   (#1219: step on the first, stand
+--          at the second, near = close to it; data/curated/teleports.json, places from the client's
+--          AreaTrigger. One row a direction. The travel net does not route over them yet)
 -- world:   #278: the world build these came from; links = { [link id] = where its numbers come from },
 --          modelled = the links on routes modelled and never ridden; unlinked = the routes no link takes;
 --          joins = the multi-hop savings left out
@@ -626,6 +629,10 @@ DR.TRAVEL_DATA = {
     { 11588, 3276, 8, 173.4 },
     { 11589, 8, 3276, 184.6 },
   } },
+  teleports = {
+    { 2211, 1452, 54.44, 51.25, 2213, 1452, 52.65, 55.77, true },
+    { 2213, 1452, 52.65, 55.77, 2211, 1452, 54.44, 51.25, true },
+  },
   world = { build = "1.60.1.71309", links = {
     ["auberdine-menethil"] = "world route 11167, modelled, never ridden",
     ["auberdine-southshore"] = "world route 11167, modelled, never ridden",

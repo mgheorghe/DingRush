@@ -19,4 +19,5 @@
 ## X-DingRush-Licence: as DingRush (LICENSE, LICENSE-DATA)
 ## X-DingRush-Instances: 129
 
+Paint129Data.lua
 Plan129Data.lua

@@ -373,7 +373,7 @@ function UI.BuildRows(Nav)
       local bn = type(inside.boss) == "table" and inside.boss.name
       rows.where = (bn and (tostring(bn) .. DOT) or "") .. "inside " .. inside.name
     end
-    UI.HintRow(rows, Nav, s, nil)
+    UI.HintRow(rows, Nav, s, nil, Nav.steps[n.step])
     UI.Slice()
     local what = whatText(Nav, s, liveObj)
     -- the current action in words where the plain objective line says nothing of where or what to do (#115)
@@ -567,6 +567,8 @@ function UI.BuildRows(Nav)
     forms[#forms + 1] = place
     rows.where, rows.short.where = rows.whereHead .. DOT .. place, forms
   end
+  if UI.DungeonCardRows and not inside and not dnv then UI.DungeonCardRows(rows, Nav, n, errand, s) end -- #1225
+  if UI.WayRows and not dnv then UI.WayRows(rows, Nav, s, errand) end -- #1221
   rows.short.tip = UI.ShortTip(rows.tip)
   for _, f in ipairs(UI.TipForms(rows.tip)) do rows.short.tip[#rows.short.tip + 1] = f end -- new #115: shorter wordings, not a cut mid-word
   if rows.tipIsAnswer == "how" then rows.short.tip = { howTip.plain } end

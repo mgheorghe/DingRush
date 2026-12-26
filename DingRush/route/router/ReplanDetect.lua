@@ -1,4 +1,4 @@
--- Replan, part 4/13 (#153): detection, failed quests (new #61), never empty (#91).
+-- Replan, part 4/13: detection, failed quests, never empty.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Router = DR.Router

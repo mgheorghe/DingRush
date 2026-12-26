@@ -1,4 +1,4 @@
--- UI, part 10/12 (#153): the Here tile (#39), the dungeon card (#173), /dr here.
+-- UI, part 10/12: the Here tile, the dungeon card, /dr here.
 local _, DR = ...
 local UI = DR.UI
 local format, min = string.format, math.min
@@ -297,7 +297,7 @@ DR:On("QUEST_LOG_UPDATE", DR.Safe("here quest log", function()
   end))
 end))
 
--- #173: the dungeon card, under the window (above Here and the professions) in dungeon mode or inside. #175: "GEAR - Gnomeregan - run 1 of 2" with fold and x (/dr dungeon off), then each boss in kill order
+-- The dungeon card, under the window (above Here and the professions) in dungeon mode or inside: "GEAR - Gnomeregan - run 1 of 2" with fold and x (/dr dungeon off), then each boss in kill order
 -- with, indented, its items worth a roll (need: green with the dice, greed: yellow with the coin, so it reads without colour; chance in grey). The next boss has the purple band.
 -- Nothing protected; in combat a height change waits for PLAYER_REGEN_ENABLED.
 do

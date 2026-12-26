@@ -81,7 +81,7 @@ function Plan.Checkpoints(steps, xp0)
   end
 end
 
--- #613 (#463/#529): the kills short of a hand-in's checkpoint (rounded up, at its XP a kill) while at most
+-- #613: the kills short of a hand-in's checkpoint (rounded up, at its XP a kill) while at most
 -- HANDIN_KILLS and their seconds (sec1 a kill) are under the shortfall's ask (Plan.XPSec); a bigger gap is left to the
 -- repair, never a grind block. Works without the ledger switch. -> kills or nil, why
 function Plan.KillMore(short, x1, sec1)

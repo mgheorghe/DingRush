@@ -440,6 +440,13 @@ R("Rep", DR.Rep.K, {
 })
 
 -- Known items (gear/Known.lua, #1046): when the game's reading of one differs from its catalog row.
+-- live/DropRate.lua
+R("DropTip", DR.Live.DropTipK, {
+  RATE_NPCS = "mobs|an objective's drop sources asked for a rate, up to this many|",
+  TRY_SEC = "s|the mob tooltip waits for Questie's own lines: looked again this often ...|",
+  WAIT_SEC = "s|... and hooked without them after this long|",
+})
+
 R("GearKnown", DR.GearKnown.K, {
   NOTED_MAX = "items|records ix a character keeps for one client build; past it none is added|",
   STAT_OFF = "points|a stat the game reads this much off its row is a difference, or a suffix's extra (chances have one decimal)|",

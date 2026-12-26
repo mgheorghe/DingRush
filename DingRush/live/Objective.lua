@@ -326,36 +326,9 @@ local function questieRate(item, npc)
   return c[1] or nil
 end
 
--- The prior for objective ob of quest q: the route's p (Routes v2 quests[q].obj[i]), else
--- QuestieDB's rate for the mob you're fighting (or the hunt's, or the objective's first one
--- that has a rate). Returns p, pn, source ("route" / "questie"), npc.
-function Live:ObjectivePrior(q, ob)
-  local r = self.route
-  local qi = type(r) == "table" and type(r.quests) == "table" and r.quests[q] or nil
-  local spec = type(qi) == "table" and type(qi.obj) == "table" and qi.obj[ob.i] or nil
-  if type(spec) == "table" and spec.item and tonumber(spec.p) then
-    return tonumber(spec.p), tonumber(spec.pn) or K.PRIOR_N, "route"
-  end
-  local item = ob.item
-  if not item then return nil end
-  local order, seen = {}, {}
-  local function push(id) if id and not seen[id] then seen[id] = true; order[#order + 1] = id end end
-  local a, hp = self.active, self.hunt and self.hunt.p
-  for _, id in ipairs(ob.npcs or {}) do
-    if a and a.mob and self:NpcName(id) == a.mob then push(id) end
-  end
-  for _, id in ipairs(ob.npcs or {}) do if hp and hp.npc == id then push(id) end end
-  for _, id in ipairs(ob.npcs or {}) do push(id) end
-  for k, id in ipairs(order) do
-    if k > 8 then break end
-    local pct = questieRate(item, id)
-    if pct and pct > 0 then return min(1, pct / 100), K.PRIOR_N, "questie", id end
-  end
-  return nil
-end
-
-function Live:DropInfo(q, ob)
-  local prior, pn, src, npc = self:ObjectivePrior(q, ob)
+-- npc: the mob asked for (its tooltip), else the objective's (Live:ObjectivePrior, live/DropRate.lua)
+function Live:DropInfo(q, ob, mobId)
+  local prior, pn, src, npc, est = self:ObjectivePrior(q, ob, mobId)
   local r = self:Tracker(q, ob.i)
   local ek, ed
   if src == "route" then -- #49: the plan's p already holds the kills it was made from
@@ -365,6 +338,8 @@ function Live:DropInfo(q, ob)
   end
   local e = Live.DropEstimate(prior, pn, r.k, r.d, ob.need - ob.have, r.z, ek, ed)
   e.src, e.npc, e.pn = src, npc, pn
+  -- an estimate until your own kills outweigh it and one of them dropped it
+  e.est = est and e.p and not (e.drops > 0 and e.kills > (pn or K.PRIOR_N)) or nil
   return e
 end
 
@@ -373,15 +348,20 @@ local function fmtPct(p)
   if v >= 9.95 then return format("%d%%", floor(v + 0.5)) end
   return format("%.1f%%", v)
 end
+-- the rate of estimate e as shown: "38%", "~40% (estimate)"; short: "~40%"
+local function fmtRate(e, short)
+  if not e.est then return fmtPct(e.p) end
+  return "~" .. fmtPct(e.p) .. (short and "" or " (estimate)")
+end
 
 -- #132: the one drop % every line quotes (Hunt line, Here tile, loot row): DropInfo for item objective i of quest q, the
--- log's open objective (fb, {i, item, npcs, have, need}, when the log scan lacks it). -> "18%" or nil, the estimate.
+-- log's open objective (fb, {i, item, npcs, have, need}, when the log scan lacks it). -> "18%" ("~40%" for a guess) or nil, the estimate.
 function Live:DropPct(q, i, fb)
   local ob = fb
   for _, o in ipairs(type(self.logOpen) == "table" and self.logOpen[q] or {}) do if o.i == i then ob = o break end end
   if not (ob and ob.item) then return nil end
   local e = self:DropInfo(q, ob)
-  return e.p and fmtPct(e.p) or nil, e
+  return e.p and fmtRate(e, true) or nil, e
 end
 
 -- The objective line (#47): "Gooey Spider Leg 0/6 - 27% - ~22 kills left (Gooey Spider)", "Pygmy Venom Web Spider
@@ -402,17 +382,20 @@ function Live:ObjectiveLine(q, ob, mob)
     local e = self:DropInfo(q, ob)
     local dry = e.dry and (" - dry " .. e.dry) or ""
     if e.p then
-      local pct = fmtPct(e.p)
-      forms[1] = format("%s - %s - ~%d kills left%s", head, pct, e.killsLeft, dry)
+      local pct = fmtRate(e, true)
+      forms[1] = format("%s - %s - ~%d kills left%s", head, fmtRate(e), e.killsLeft, dry)
       forms[2] = format("%s - %s - ~%d left%s", head, pct, e.killsLeft, dry)
       forms[3] = format("%s - ~%d left%s", head, e.killsLeft, dry)
       local how
       if e.src == "route" then how = format("plan %s", fmtPct(e.prior))
       elseif e.src == "questie" then
         how = format("QuestieDB %s%s", fmtPct(e.prior), e.npc and (" for " .. (self:NpcName(e.npc) or ("npc " .. e.npc))) or "")
+      elseif e.src == "own" then
+        how = format("DingRush %s%s", fmtPct(e.prior), e.npc and (" for " .. (self:NpcName(e.npc) or ("npc " .. e.npc))) or "")
+      elseif e.src == "default" then how = "no rate known"
       else how = "measured" end
       -- #82: label | value rows under a short title
-      tip[#tip + 1] = { "Drop rate", format("%s  (%s)", pct, how) }
+      tip[#tip + 1] = { "Drop rate", format("%s  (%s)", fmtRate(e), how) }
       tip[#tip + 1] = { "Seen", format("%d drop%s in %d kill%s", e.drops, e.drops == 1 and "" or "s", e.kills,
         e.kills == 1 and "" or "s") }
       tip[#tip + 1] = { "Kills left", format("~%d \194\183 %d or fewer 4 in 5", e.killsLeft, e.p80 or e.killsLeft) }
@@ -841,4 +824,5 @@ end
 
 -- #153: the locals the later parts of Live use (each re-localizes them from Live._)
 Live._.objLabel, Live._.qdb, Live._.questieRate, Live._.fmtPct = objLabel, qdb, questieRate, fmtPct
+Live._.fmtRate = fmtRate
 Live._.areaUi = areaUi

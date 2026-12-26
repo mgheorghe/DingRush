@@ -263,6 +263,9 @@ function Text.HeldGear()
     out.wornBags, out.wornBagsAt = e.wornBags, tonumber(e.wornBagsT)
   end
   if not (out.bags or out.bank or out.wornBags) then return nil end
+  local k = type(e.kits) == "table" and tonumber(e.kits.t) and e.kits -- #1253, #1301: noted while playing (gear/Kits.lua)
+  if k and k.sets then out.sets, out.setsAt = k.sets, k.t end
+  if k and k.kits then out.kits, out.kitsAt = k.kits, k.t end
   return out
 end
 

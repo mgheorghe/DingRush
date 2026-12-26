@@ -135,12 +135,31 @@ function M.Goals(char, rows, ctx, partner)
   return out
 end
 
--- The goal with each enchant on the slot, in order; `dmg` is damage a swing of the weapon there. One that adds nothing
+-- An enchant's effect rows with a share of the wearer's own sheet as points: `x` {stat = share}, `hp` of the health (#1264).
+local function ownShare(rows, sheet)
+  local out = {}
+  for i, row in ipairs(rows) do
+    local r = {}
+    for key, v in pairs(row) do r[key] = v end
+    if row.x then
+      r.x, r.st = nil, {}
+      for stat, share in pairs(row.x) do r.st[stat] = share * (tonumber(sheet().stats[stat]) or 0) end
+    end
+    if row.hp then r.hp, r.shield = nil, row.hp * sheet().health end
+    out[i] = r
+  end
+  return out
+end
+
+-- The goal with each enchant on the slot, in order; `rows` are effects as an item's (E.Rows), `dmg` is damage a swing of the weapon there. One that adds nothing
 -- the model reads gives false.
 function M.EnchantGoals(char, slot, rows, ctx)
-  local out, ranged = {}, slot == "ranged"
+  local out, ranged, sh = {}, slot == "ranged", nil
+  local function sheet() sh = sh or M.Run(char, ctx).sheet; return sh end
   for i, row in ipairs(rows) do
-    local nxt = row.stats and M.Put(char, M.FromCatalog({ slot = "enchant_" .. slot, stats = row.stats }), ctx) or char
+    local worn = (row.stats or row.rows) and M.FromCatalog({ slot = "enchant_" .. slot, stats = row.stats or {} })
+    if row.rows then worn.rows, worn.bare = ownShare(row.rows, sheet), true end -- bare: no tie-break mark
+    local nxt = worn and M.Put(char, worn, ctx) or char
     local at = row.dmg and G.main_weapon(nxt.items, ranged)
     local speed = at and tonumber(nxt.items[at].weapon.speed) or 0
     if speed > 0 then nxt = G.weapon_bump(nxt, row.dmg / speed, 0, ranged) end
@@ -239,7 +258,8 @@ local function hands(all)
 end
 
 -- on[key] = the worn piece it replaces (true: a free place) for each of `new` that is not worn and past the tie margin.
-local function change(on, worn, new, places)
+-- cands: its group; #1253: over an off-spec piece it is measured against the best other one owned.
+local function change(on, worn, new, places, cands)
   local out, come, stay = {}, {}, {}
   for _, c in ipairs(new) do stay[c] = true; if c.where ~= "worn" then come[#come + 1] = c end end
   for _, c in ipairs(worn) do if not stay[c] then out[#out + 1] = c end end
@@ -247,6 +267,7 @@ local function change(on, worn, new, places)
   table.sort(come, up)
   for i, c in ipairs(come) do
     local over = out[i - max(0, places - #worn)]
+    if over and over.offSpec and cands then over = DR.GearOffSpec.Baseline(cands, c) end
     if c.resWin or ahead(c.score - sc(over)) then on[c.key] = over or true end
   end
 end
@@ -261,11 +282,12 @@ end
 
 -- The owned gear for one spec: doll = the set to wear as {key, slot}, base = the score a new piece of each slot must beat
 -- (the weaker of two; a weapon swap brings or drops its partner; no offhand: none goes with the two-hander), up = the
--- pieces to put on over what is worn (tie: equal but for more resistance), pairs = the worn rings and trinkets and the doll's. dual: two one-handers are worn.
-function M.Owned(all, dual)
+-- pieces to put on (tie: equal but for more resistance), pairs = the worn rings and trinkets and the doll's. dual: two one-handers worn. sets, who: gear/OffSpec.lua IsOff's (#1253).
+function M.Owned(all, dual, sets, who)
   local R, S, hand = DR.GearRank, DR.GearSituational, {}
   for i, c in ipairs(all) do
     c.n, c.unit, c.tie = i, "%", S.Points(c.item) * S.K.RES_TIE
+    c.offSpec = sets and who and c.where == "worn" and DR.GearOffSpec.IsOff(sets, c.id, who) or nil
     if c.hand then hand[c.loc == "INVTYPE_2HWEAPON" and "two" or c.hand] = c end
   end
   local groups = R.Groups(all, dual)
@@ -280,7 +302,7 @@ function M.Owned(all, dual)
         if c.where == "worn" then worn[#worn + 1] = c end
         if c.best then best[#best + 1], low = c, math.min(low or c.score, c.score); out.doll[#out.doll + 1] = { key = c.key, slot = slot } end
       end
-      change(on, worn, best, cands.cap)
+      change(on, worn, best, cands.cap, cands)
       out.base[slot] = #best == cands.cap and low or 0
       if cands.cap == 2 then out.pairs[slot] = { now = pairOf(worn), doll = pairOf(best) } end
     end
@@ -291,12 +313,15 @@ function M.Owned(all, dual)
   local was = list(hand.two or hand.main, hand.off)
   if #was > 0 and two ~= (hand.two ~= nil) then -- a two-hander for a pair, or a pair for it: one change
     if ahead(sc(main) + sc(off) - sc(was[1]) - sc(was[2])) then
-      for _, c in ipairs(list(main, off)) do if c.where ~= "worn" then on[c.key] = true end end
+      for _, c in ipairs(list(main, off)) do
+        local over = was[1].offSpec and DR.GearOffSpec.Baseline(groups[(R.GroupOf(c.loc, dual))], c, was[1])
+        if c.where ~= "worn" and (not over or ahead(c.score - over.score)) then on[c.key] = over or true end
+      end
     end
-  elseif dual then change(on, was, list(main, off), 2)
+  elseif dual then change(on, was, list(main, off), 2, groups.onehand)
   else
-    change(on, list(hand.two or hand.main), list(main), 1)
-    change(on, list(hand.off), list(off), 1)
+    change(on, list(hand.two or hand.main), list(main), 1, groups.mainhand)
+    change(on, list(hand.off), list(off), 1, groups.offhand)
   end
   local base, with = out.base, two and R.Hands(all, dual) or { main = main, off = off }
   if two then
@@ -359,29 +384,92 @@ local function pageCaps(sh, shown, mobs, k)
   return out, { miss = even.miss, dodge = even.dodge, parry = even.parry, block = even.block, skill = skill - 5 * sh.level }
 end
 
--- The character's own sheet (#1052): naked stats, the worn items' stats and their set bonuses, and no talents, Use effects
--- procs or effects against one kind of creature. gives = what a stat adds: the sheet against the same one without the stat. mobs: the levels to show caps for;
--- shown: the armory's defense, dodge, parry and block.
-function M.PageSheet(char, mobs, shown, ctx)
+-- What the caps count (#1262, #1265): Defense, the swing a mob of the level loses to miss, dodge, parry and block, and hit.
+local RAW = { "defense", "dodge", "parry_base", "block_base", "hit", "spell_hit" }
+local ADDS = { "agi", "defense", "dodge", "parry", "block", "hit", "spell_hit" }
+
+-- The rows of the talents taken without what is up only part of the time (Redoubt): the caps count what always holds.
+local function standing(class, build)
+  local out = {}
+  for _, row in ipairs(M.Ensure(class).talents or {}) do
+    if build[row.name] then
+      local kept = {}
+      for _, e in ipairs(row.effect or {}) do if not e.uptime then kept[#kept + 1] = e end end
+      out[#out + 1] = { name = row.name, gear = row.gear, src = row.src, effect = kept }
+    end
+  end
+  return out
+end
+
+-- Each source alone against the bare character, as {defense, avoid, hit, spell_hit}: `from`, a worn item {id}, a set bonus
+-- {set, count}, an enchant {enchant, slot} or a talent of the character's own build (`build`: ranks by name) {talent, rank}; `bare`, with none of them;
+-- `adds`, one point of each item stat; `talents`, what the talents add to the sheet's own fields.
+local function capSources(char, ctx, items, build, k)
+  local worn, from, own, rows, blank = char.items, {}, {}, ctx.talents, nil
+  for _, it in ipairs(items) do
+    if it.shield or it.slot == "shield" then blank = { slot = it.slot, shield = it.shield, stats = {} } end
+  end
+  local function sheet(it, talents)
+    char.items, char.talents = { it or blank, it and blank }, talents or {}
+    return (G.sheet(char, ctx))
+  end
+  local function caps(sh)
+    return { defense = sh.defense, avoid = DR.GearTable.Mob(sh, sh.level, k).raw_avoid, hit = sh.hit, spell_hit = sh.spell_hit }
+  end
+  local bareSheet = sheet()
+  local bare, adds = caps(bareSheet), {}
+  local function over(sh)
+    local out, any = {}, false
+    for name, n in pairs(caps(sh)) do
+      n = math.floor((n - bare[name]) * 1e6 + 0.5) / 1e6
+      if n ~= 0 then out[name], any = n, true end
+    end
+    return any and out
+  end
+  local function add(e, sh) e.adds = over(sh); if e.adds then from[#from + 1] = e end end
+  for i, it in ipairs(items) do
+    local b = worn[i].bonus
+    local set = b and DR.GearSets.Get(b[1])
+    add(set and { set = set.name, count = set.bonuses[b[2]].count } or worn[i].enchant and { enchant = worn[i].enchant, slot = it.slot:gsub("^enchant_", "") .. "" }
+      or { id = worn[i].id }, sheet(it))
+  end
+  for _, stat in ipairs(ADDS) do adds[stat] = over(sheet({ slot = "neck", stats = { [stat] = 1 } })) or {} end
+  ctx.talents = standing(char.class, build or {})
+  for _, row in ipairs(ctx.talents) do
+    local sh = sheet(nil, { [row.name] = build[row.name] })
+    for _, field in ipairs(RAW) do own[field] = (own[field] or 0) + sh[field] - bareSheet[field] end
+    add({ talent = row.name, rank = build[row.name] }, sh)
+  end
+  ctx.talents, char.items, char.talents = rows, items, {}
+  return { from = from, bare = bare, adds = adds, talents = own }
+end
+
+-- The character's own sheet (#1052): naked stats, worn items and set bonuses that always hold; only the caps' stats count
+-- `build`, the talents taken (#1262, #1265). gives = what a stat adds: the sheet against the same one without the stat.
+-- mobs: the levels to show caps for; shown: the armory's defense, dodge, parry and block.
+function M.PageSheet(char, mobs, shown, ctx, build)
   local k, GT, items = G.kn(ctx), DR.GearTable, {}
-  ctx.talents, ctx.builds, char.owned, char.form, char.talents = {}, {}, nil, "none", {}
-  for i, it in ipairs(DR.GearSets.With(char.items)) do -- no id: the bonuses and the effects are named here, once
+  ctx.talents, ctx.builds, char.owned, char.form, char.talents, char.standing = {}, {}, nil, "none", {}, true
+  local worn = DR.GearSets.With(char.items)
+  for i, it in ipairs(worn) do -- no id: the bonuses and the effects are named here, once
     local rows = M.Effects.Rows(it)
     local always = rows and {}
     for _, r in ipairs(rows or {}) do if r.on == "equip" and (r.w or 1) >= 1 then always[#always + 1] = r end end
     items[i] = { slot = it.slot, hands = it.hands, shield = it.shield, stats = it.stats, armor = it.armor, block_value = it.block_value,
       weapon = it.weapon, equip = it.equip, rows = always }
   end
-  char.items = items
+  char.items = worn
+  local sources = capSources(char, ctx, items, build, k)
   local function run(stats)
     char.stats = stats or {}
     local sh, _, gear = G.sheet(char, ctx)
+    for field, n in pairs(sources.talents) do sh[field] = sh[field] + n end
     sh.regen, sh.even = G.spirit_regen(sh, k) * 5, GT.Mob(sh, sh.level, k)
     return sh, gear
   end
   local sh, gear = run()
   local out = { level = sh.level, stats = sh.stats, base = {}, gear = gear, gives = {}, ap = sh.ap, crit = sh.melee_crit, armor = sh.armor,
-    defense = sh.defense, dodge = sh.even.dodge, parry = sh.can_parry and sh.even.parry or nil, block = sh.can_block and sh.even.block or nil,
+    defense = sh.defense, sources = sources, dodge = sh.even.dodge, parry = sh.can_parry and sh.even.parry or nil, block = sh.can_block and sh.even.block or nil,
     block_value = sh.shield and sh.block_value or nil, health = sh.health, mana = sh.mana, spell_crit = sh.spell_crit, regen = sh.regen,
     mp5 = sh.mp5, sp = sh.sp, healing = sh.healing, from_defense = k.DEFENSE_PER_POINT * (sh.defense - 5 * sh.level),
     reduction = { [60] = G.armor_reduction(sh.armor, 60, k), [63] = G.armor_reduction(sh.armor, 63, k) } }

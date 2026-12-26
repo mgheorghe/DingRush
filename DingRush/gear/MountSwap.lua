@@ -41,7 +41,7 @@ local function byHand()
 end
 -- The saved swap: snap (real trinkets by slot), carrot (the item put on; kind "dawn": the Commission), slot/id/link
 -- (where it sits, what it replaced), seen (read as worn), prev (the swap item it takes over from, until seen).
--- A pre-#820 save (no snap) is read as one when the carrot is where it says.
+-- A save without snap is read as one when the carrot is where it says.
 local function state()
   local s = type(DingRushLog) == "table" and DingRushLog.mountSwap or nil
   if type(s) ~= "table" then return nil end
@@ -382,11 +382,11 @@ function MS.Check()
   if s then MS.Back(s, MS.waited) end
 end
 
-local KEEP_OUT = "swapped out for the ride: it goes back on when you dismount"
-local KEEP_OUT_DAWN = "swapped out for the Argent Dawn trinket: it goes back on when you leave"
-local KEEP_DAWN = "worn in the Plaguelands, Scholomance and Stratholme: Scourgestones drop only with it on"
-local KEEP_MOUNT = "mount-speed trinket: worn while riding"
-local KEEP_BLOCKED = "mount-speed trinket: not worn, %s already speeds your mount (they don't stack)"
+local KEEP_OUT = "goes back on when you dismount"
+local KEEP_OUT_DAWN = "goes back on when you leave"
+local KEEP_DAWN = "wear it for Scourgestones"
+local KEEP_MOUNT = "worn while riding"
+local KEEP_BLOCKED = "not worn: %s already speeds your mount"
 local function snapped(s, id)
   return s and id and (id == s.id or (s.snap[13] and s.snap[13].id == id) or (s.snap[14] and s.snap[14].id == id))
 end

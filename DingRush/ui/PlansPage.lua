@@ -1,14 +1,15 @@
--- PlansPage, part 1/2 (#860): the Plans page of the settings, as logic: every plan the player can choose in one list (the
--- built-in plan with and without dungeon runs, a part of it between two levels, the dungeons, your own plan codes), select,
--- add, rename, delete, export. PlansPageView.lua draws it; your own plans are DingRushLog.lpCodes (DR.PlanCode, #857).
+-- PlansPage, part 1/2 (#860): every plan the player can choose, in one list (the built-in plan with and without dungeon
+-- runs, its level ranges, the dungeons, your own codes in DingRushLog.lpCodes): run, add, rename, delete, export.
+-- PlansPageView.lua draws it. Which are ticked: PlansActive.lua (#1229); what is left of each: PlansLeft.lua.
 local _, DR = ...
 local Plans = {}
 DR.Plans = Plans
 
-local format, tostring, tonumber, type, ipairs, pcall = string.format, tostring, tonumber, type, ipairs, pcall
+local format, tostring, tonumber, type, ipairs, pairs, pcall = string.format, tostring, tonumber, type, ipairs, pairs, pcall
 local floor = math.floor
 local TOP, SPAN = 60, 10 -- the built-in plans' last level, the levels a listed part covers
 local DUNGEONS = ":dungeons"
+Plans.TOP = TOP
 
 local function say(msg) DR.Print(msg) end
 local function onlyRec()
@@ -56,8 +57,9 @@ local function dungeonRow(e, lo, hi, dm, mine)
     detail = mine and lv .. ", your level" or lv, active = dm ~= nil and dm.key == e.key }
 end
 local function ofSide(e, faction) return type(e.side) ~= "string" or e.side:sub(1, 1) == tostring(faction):sub(1, 1) end
+Plans.OfSide = ofSide
 -- Your side's dungeons outside your level, by level (#1160: always listed)
-local function otherDungeons(out, seen, dm)
+local function otherDungeons(add, seen, dm)
   local d = DR.Dungeon and DR.Dungeon.Data and DR.Dungeon.Data()
   local _, _, faction = DR.Plan.CharInfo()
   local more = {}
@@ -69,7 +71,7 @@ local function otherDungeons(out, seen, dm)
     if x ~= y then return x < y end
     return tostring(a.name) < tostring(b.name)
   end)
-  for _, e in ipairs(more) do out[#out + 1] = dungeonRow(e, e.lo, e.hi, dm) end
+  for _, e in ipairs(more) do add(dungeonRow(e, e.lo, e.hi, dm)) end
 end
 
 -- #1161: your side's built-in attunement and key plans (DR.AttunePlans), by the level they open at
@@ -78,25 +80,75 @@ local function attuneRows(add, R)
   local f = tostring(faction or ""):sub(1, 1)
   for _, p in ipairs(DR.AttunePlans or {}) do
     if p.side:find(f, 1, true) then
-      add({ kind = "attune", id = "attune:" .. p.id, plan = p, name = p.v.name,
-        detail = format("from level %d: %s", p.level, p.unlocks), active = R ~= nil and R.code ~= nil and R.name == p.v.name })
+      local active = R ~= nil and R.code ~= nil and (R.attune == p.id or not R.attune and R.name == p.v.name)
+      add({ kind = "attune", id = "attune:" .. p.id, plan = p, name = p.v.name, available = p.available, why = p.why, -- (#1227)
+        detail = format("from level %d: %s", p.level, p.unlocks)
+          .. (p.available ~= false and p.why and ". " .. p.why or ""), active = active })
     end
   end
 end
 
--- Every plan, in the page's order: { kind = "builtin" | "range" | "custom" | "attune" | "dungeon", id, name, detail, active,
--- custom (can rename, delete) }. #1160: every dungeon of your side, those of your level first
+-- #1218: plan families made by other files (runs, gear, mounts): fn(faction) -> { { id, name, detail, v = payload or
+-- make = function(left) -> payload or nil, why; available, why } }; a row's key in the saved set: "made:<family>:<id>"
+local families = {}
+Plans.families = families
+function Plans.AddFamily(family, title, note, fn) families[#families + 1] = { id = family, title = title, note = note, fn = fn } end
+-- #1239: plan pid's steps v are all done and its goal is not reached: its steps made anew, nil when they are the same
+local function stepsKey(v)
+  local out = {}
+  for i, e in ipairs(v.steps) do
+    out[i] = format("%s:%s:%s:%s", e.t, tostring(e.q or e.item or e.npc or e.name), tostring(e.q and e.n), tostring(DR.PlanCode.GoalText(e.till)))
+  end
+  return table.concat(out, "|")
+end
+function Plans.Remade(pid, v)
+  local fam, id = tostring(pid):match("^made:([^:]+):(.+)$")
+  local _, _, faction = DR.Plan.CharInfo()
+  for _, f in ipairs(fam and families or {}) do
+    local ok, list = pcall(f.fn, faction)
+    for _, p in ipairs(f.id == fam and ok and list or {}) do
+      if tostring(p.id) == id and p.make then
+        local okM, new = pcall(p.make, true)
+        return okM and new and stepsKey(new) ~= stepsKey(v) and new or nil
+      end
+    end
+  end
+  return nil
+end
+local function madeRows(add, R)
+  local _, _, faction = DR.Plan.CharInfo()
+  for _, f in ipairs(families) do
+    local ok, list = pcall(f.fn, faction)
+    if not ok then DR:Error("plans " .. f.id, list) end
+    for _, p in ipairs(ok and type(list) == "table" and list or {}) do
+      local id = "made:" .. f.id .. ":" .. tostring(p.id)
+      add({ kind = "made", id = id, family = f.id, plan = p, name = p.name, available = p.available, why = p.why,
+        detail = tostring(p.detail or "") .. (p.available ~= false and p.why and ". " .. p.why or ""),
+        active = R ~= nil and R.fam == id })
+    end
+  end
+end
+
+-- Every plan, in the page's order: { kind = "builtin" | "range" | "custom" | "attune" | "made" | "dungeon", id, name, detail, active,
+-- custom (can rename, delete), pid (its key in the saved set), on (ticked), since, available and why (#1227) }. active: it runs
+-- now. #1240: goal (ticked as a leveling goal), beside (runs beside leveling), lev (what its tick means there). #1160: every dungeon of your side, those of your level first
 function Plans.List()
   local out = {}
-  local function add(e) out[#out + 1] = e end
+  local function add(e)
+    e.pid = Plans.Key(e)
+    e.on, e.since = Plans.IsOn(e), Plans.Since(e)
+    if DR.PlanPool.Holds(e.pid) then e.active = true end -- #1230
+    Plans.LevelMark(e) -- #1240
+    out[#out + 1] = e
+  end
   local R, dm = onlyRec(), dungeonOn()
   local _, _, has = builtin()
   local live, runs = not R and not dm, withRuns(has)
-  add({ kind = "builtin", id = "builtin", name = ownName(), detail = has and "without planned dungeon runs" or "made for you",
-    active = live and not runs })
+  add({ kind = "builtin", id = "builtin", name = "Level 60", variant = not runs,
+    detail = ownName() .. (has and ", without planned dungeon runs" or ""), active = live and not runs })
   if has then
-    add({ kind = "builtin", id = "builtin-dungeons", runs = true, name = ownName() .. ", with dungeons",
-      detail = "dungeon runs planned in", active = live and runs })
+    add({ kind = "builtin", id = "builtin-dungeons", runs = true, name = "Level 60, with dungeons", variant = runs,
+      detail = ownName() .. ", dungeon runs planned in", active = live and runs })
   end
   local range = R and R.code and R.range or nil
   for lo = floor(DR.Nav.MyLevel() / SPAN) * SPAN, TOP - SPAN, SPAN do
@@ -104,12 +156,21 @@ function Plans.List()
     add({ kind = "range", id = format("range:%d-%d", from, to), lo = from, hi = to, name = Plans.RangeName(from, to),
       detail = "this part of your built-in plan", active = range ~= nil and range.lo == from and range.hi == to })
   end
+  for k in pairs(Plans.OnKeys()) do -- (#1229: a ticked part under your level keeps its row)
+    local a, b = k:match("^range:(%d+)%-(%d+)$")
+    a, b = tonumber(a), tonumber(b)
+    if a and floor(a / SPAN) < floor(DR.Nav.MyLevel() / SPAN) then
+      add({ kind = "range", id = k, lo = a, hi = b, name = Plans.RangeName(a, b), detail = "this part of your built-in plan",
+        active = range ~= nil and range.lo == a and range.hi == b })
+    end
+  end
   local on = DR.PlanCode.Running()
   for i, p in ipairs(DR.PlanCode.Saved()) do
     add({ kind = "custom", id = "code:" .. i, index = i, name = tostring(p.name), custom = true,
       detail = format("%d steps", tonumber(p.n) or 0), active = on ~= nil and on == p.name })
   end
   attuneRows(add, R)
+  madeRows(add, R)
   local seen = {}
   local D = DR.Dungeon
   local _, _, faction = DR.Plan.CharInfo()
@@ -119,12 +180,17 @@ function Plans.List()
       add(dungeonRow(r.e, r.lo, r.hi, dm, true))
     end
   end
-  otherDungeons(out, seen, dm)
+  otherDungeons(add, seen, dm)
   return out
 end
 
 -- What runs now, in words, and whether that is your built-in plan
 function Plans.Now(list)
+  if DR.PlanPool.On() then
+    local names = {}
+    for _, p in ipairs(DR.PlanPool.State().plans) do names[#names + 1] = tostring(p.name) end
+    return table.concat(names, ", "), false
+  end
   for _, e in ipairs(list or Plans.List()) do
     if e.active then return e.name, e.kind == "builtin" end
   end
@@ -148,8 +214,8 @@ function Plans.Find(word)
   return nil
 end
 
--- Back to the built-in plan the live router plays: ends a plan code, a level range, /dr only and dungeon mode
-function Plans.Back()
+-- Ends a plan code, a level range, /dr only and dungeon mode (Plans.Back also takes the ticks off)
+function Plans.StopAll()
   local D = DR.Dungeon
   if D and D.Stop then D:Stop("plan chosen") end
   if onlyRec() then DR.Only.Clear() end
@@ -157,7 +223,7 @@ end
 
 -- The dungeons setting a built-in plan needs: "every one once" plans the runs in; without them "when they pay" is
 -- enough unless your measured group wait plans them in there too
-local function setRuns(runs)
+function Plans.SetRuns(runs)
   local _, _, has = builtin()
   if withRuns(has) == runs or (not has and not runs) then return true end
   if runs then DR.SetDungeonMode("once")
@@ -170,27 +236,45 @@ local function setRuns(runs)
   return true
 end
 
--- Make the entry the active plan. -> true, or false and why
-function Plans.Select(e)
-  if type(e) ~= "table" then return false, "no such plan" end
+-- An entry's steps as a plan code payload; left: without what is done. -> v, or nil and why
+function Plans.Payload(e, left)
+  local PC = DR.PlanCode
+  if e.kind == "attune" then return e.plan.v end
+  if e.kind == "made" then
+    if e.plan.v then return e.plan.v end
+    return e.plan.make(left)
+  end
+  if e.kind == "range" then return rangeCode(e.lo, e.hi, left) end
+  if e.kind == "dungeon" then
+    local de = DR.Dungeon and DR.Dungeon.Entry(e.key)
+    if not de then return nil, "no such dungeon" end
+    -- #1236: a prep guide of yours is never replaced; else the made run plan, else the dungeon's quest list
+    return not DR.Dungeon.Guide(e.key) and DR.RunPlans.For(de) or PC.FromDungeon(de)
+  end
+  if e.kind == "custom" then
+    local p = PC.Saved()[e.index]
+    if not p then return nil, "no such plan" end
+    local v, _, why = PC.Decode(p.text)
+    return v, why
+  end
+  return PC.FromStays(staysOf(e.runs == true), { name = ownName() .. (e.runs and ", with dungeons" or "") })
+end
+
+-- Make the entry the plan that runs (the ticks are Plans.Select's and Plans.Tick's). -> true, or false and why
+function Plans.Run(e)
   local D, PC = DR.Dungeon, DR.PlanCode
-  if e.kind == "custom" or e.kind == "range" or e.kind == "attune" then
-    local v, why
-    if e.kind == "range" then v, why = rangeCode(e.lo, e.hi, true)
-    elseif e.kind == "attune" then v = e.plan.v
-    else
-      local p = PC.Saved()[e.index]
-      if not p then return false, "no such plan" end
-      local _
-      v, _, why = PC.Decode(p.text)
-    end
+  if e.kind == "custom" or e.kind == "range" or e.kind == "attune" or e.kind == "made" then
+    local v, why = Plans.Payload(e, true)
     if not v then return false, tostring(why) end
     if D and D.Stop then D:Stop("plan chosen") end
     local n
     n, why = PC.Run(v, e.name)
     if not n then return false, tostring(why) end
     local R = onlyRec()
-    if R and e.kind == "range" then R.range = { lo = e.lo, hi = e.hi } end
+    if R and R.code == v then
+      if e.kind == "range" then R.range = { lo = e.lo, hi = e.hi } elseif e.kind == "attune" then R.attune = e.plan.id
+      elseif e.kind == "made" then R.fam = e.id end
+    end
     return true
   end
   if e.kind == "dungeon" then
@@ -199,7 +283,7 @@ function Plans.Select(e)
     local de = D.Entry(e.key)
     if not de then return false, "no such dungeon" end
     if not D.Guide(e.key) then -- #1160: no prep guide of yours: the dungeon's own plan holds its quests
-      local n, why = DR.PlanCode.Run(DR.PlanCode.FromDungeon(de), de.name)
+      local n, why = DR.PlanCode.Run(Plans.Payload(e, true), de.name)
       if not n then return false, tostring(why) end
       local R = onlyRec()
       if R then R.dungeon = e.key end
@@ -207,9 +291,9 @@ function Plans.Select(e)
     if not D:Start(e.key) then return false, "no such dungeon" end
     return true
   end
-  local ok, why = setRuns(e.runs == true)
+  local ok, why = Plans.SetRuns(e.runs == true)
   if not ok then return false, why end
-  Plans.Back()
+  Plans.StopAll()
   say("plans: your plan is " .. e.name)
   return true
 end
@@ -257,11 +341,7 @@ function Plans.Export(e)
     if not p then return nil, "no such plan" end
     return p.text, tonumber(p.n)
   end
-  local v, why
-  if e.kind == "attune" then v = e.plan.v
-  elseif e.kind == "dungeon" then v = PC.FromDungeon(DR.Dungeon.Entry(e.key))
-  elseif e.kind == "range" then v, why = rangeCode(e.lo, e.hi)
-  else v, why = PC.FromStays(staysOf(e.runs == true), { name = e.name }) end
+  local v, why = Plans.Payload(e)
   if not v then return nil, why end
   local text
   text, why = PC.Encode(v)
@@ -269,7 +349,7 @@ function Plans.Export(e)
   return text, #v.steps
 end
 
-local HELP = "plans: /dr plans | select <n> | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | open"
+local HELP = "plans: /dr plans | on <n> | off <n> | select <n> (only that one) | add | range <from> <to> | rename <n> <name> | delete <n> | export <n> | group <dungeon>|off | open"
 
 -- "Levels 20-30 new name" -> the entry and the rest: a number or the longest name in front
 local function pick(text)
@@ -297,12 +377,18 @@ function Plans.Command(rest)
   w = w:lower()
   if w == "" or w == "list" or w == "all" then
     for i, e in ipairs(Plans.List()) do
-      say(format("  %d. %s%s%s", i, e.name, e.active and " [active]" or "", e.detail ~= "" and " (" .. e.detail .. ")" or ""))
+      local left = e.available == false and "not now: " .. tostring(e.why) or e.on and not e.goal and Plans.LeftText(e) or nil
+      say(format("  %d. [%s] %s%s%s%s", i, e.on and "x" or " ", e.name, e.active and " [active]" or e.goal and " [leveling goal]" or e.beside and " [beside leveling]" or "",
+        e.detail ~= "" and " (" .. e.detail .. ")" or "", left and ": " .. left or ""))
     end
+    local head, under = Plans.Head()
+    say("plans: " .. head)
+    say(under)
     say(HELP)
     return
   end
   if w == "open" then DR.PlansView.Open() return end
+  if w == "group" then DR.PlanGroup.Command(more) return end -- #1233
   if w == "add" or w == "paste" then DR.PlanCodeView.Open("paste") return end
   if w == "range" then
     local lo, hi = more:match("^(%d+)[%s%-]+(%d+)$")
@@ -310,7 +396,7 @@ function Plans.Command(rest)
     told(ok, "saved as %s", got)
     return
   end
-  if not (w == "select" or w == "run" or w == "rename" or w == "delete" or w == "export") then say(HELP) return end
+  if not (w == "on" or w == "off" or w == "select" or w == "run" or w == "rename" or w == "delete" or w == "export") then say(HELP) return end
   local e, name = pick(more)
   if not e then say("plans: no plan " .. more .. " - /dr plans lists them") return end
   if w == "rename" then
@@ -323,6 +409,9 @@ function Plans.Command(rest)
     local text, n = Plans.Export(e)
     if not text then say("plans: " .. tostring(n)) return end
     DR.PlanCodeView.Open("export", text)
+  elseif w == "on" or w == "off" then
+    local ok, why = Plans[w == "on" and "Tick" or "Untick"](e)
+    told(ok, e.name .. " is " .. w .. ". %s", ok and Plans.Head() or why)
   else
     local ok, why = Plans.Select(e)
     if not ok then say("plans: " .. tostring(why)) end

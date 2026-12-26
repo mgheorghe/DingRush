@@ -8,7 +8,7 @@ local tsort = table.sort
 local REQ, GATHER, okv, npcIDFromGUID = Live._.REQ, Live._.GATHER, Live._.okv, Live._.npcIDFromGUID
 local inCombat, busy, zoneSize, dist01 = Live._.inCombat, Live._.busy, Live._.zoneSize, Live._.dist01
 local colour, nodeCache, GM, nodeName, qdb = Live._.colour, Live._.nodeCache, Live._.GM, Live._.nodeName, Live._.qdb
-local fmtPct = Live._.fmtPct
+local fmtRate = Live._.fmtRate
 local areaUi = Live._.areaUi
 -- #55: what around you still gives a gathering skill-up (the professions tile, the Mining / Herbalism row, node tooltips). Classic bands: red below the
 -- requirement, orange to +25, yellow to +50, green to +100, grey after (and at the rank cap). GatherInfo and SkinInfo are cached per profession until a
@@ -434,7 +434,7 @@ function Live:TickHunt(map, px, py, now)
   local ho = self.huntObj
   if q and ho and ho.o and ho.o.type == "item" then
     local e = self:DropInfo(q, ho)
-    if e.p then full = format("%s \194\183 %s \194\183 ~%d left", act, fmtPct(e.p), e.killsLeft) end
+    if e.p then full = format("%s \194\183 %s \194\183 ~%d left", act, fmtRate(e, true), e.killsLeft) end
     if e.dry then full = full .. " \194\183 dry " .. e.dry end
     tip = self:ObjectiveLine(q, ho).tip
   end

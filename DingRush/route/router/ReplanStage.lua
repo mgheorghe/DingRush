@@ -336,6 +336,8 @@ do
         todo, fresh = rest, got
         if not fresh or #todo == 0 then break end
       end
+      -- #1240: the quests of the plans ticked beside leveling (route/router/ReplanBeside.lua); without one: nothing
+      if V6.BesideItems then nNew = nNew + V6.BesideItems(v6b, a, v6s, items, todo, addOpt, a.free - #a.chosen - nNew) end
       -- #170: a complete off-plan hand-in at any distance, priced by the search (ReplanLift.lua)
       if V6.Lift then
         todo = V6.Lift(v6b, a, v6s, items, todo, { addOpt = addOpt, optional = optional, near = near, nNew = nNew })

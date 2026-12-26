@@ -107,8 +107,8 @@ function Perf.LoginLines()
   return out
 end
 
--- #1079: counts by reason ("dungeon advice: <why>") in their own table DingRushLog.perfWhy. A count has no slowest run,
--- so among DingRushLog.perf's 80 keys it was the first pushed out, and which one followed the table's order.
+-- #1079: counts by reason ("dungeon advice: <why>") in their own table DingRushLog.perfWhy: a count has no slowest run,
+-- so among DingRushLog.perf's 80 keys it would be the first pushed out.
 local WHY_MAX = 300
 Perf.WHY_MAX = WHY_MAX
 function Perf.Count(key, ms, kb)

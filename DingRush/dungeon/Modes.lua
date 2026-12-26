@@ -1,4 +1,4 @@
--- Dungeon, part 3/5 (#153): the two modes and the block (new #42), a run priced and learned (new #105), the runs left.
+-- Dungeon, part 3/5: the two modes and the block, a run priced and learned, the runs left.
 local _, DR = ...
 local D = DR.Dungeon
 local min, max = math.min, math.max
@@ -513,6 +513,7 @@ function D:Start(key, mode)
     end
   end
   if DR.RecDecision then pcall(DR.RecDecision, DR, "dungeon-start", nil, nil, e.key .. (mode == "only" and "!" or "")) end
+  if DR.Plans then DR.Plans.Changed("started") end -- #1229
   return true
 end
 
@@ -525,6 +526,7 @@ function D:Stop(why)
   D.rolls = {}
   D.hideRoll()
   say(format("Dungeon mode off: %s%s", e and e.name or tostring(s.key), why and (" (" .. why .. ")") or ""))
+  if DR.Plans then DR.Plans.Stopped(s.key) end -- #1229: your other ticked plans go on
   return true
 end
 

@@ -37,6 +37,7 @@ function Nav:StepTitle(s)
         tonumber(s.count) == 1 and "" or "s", nb > 0 and format(", buy %d", nb) or "") -- new #115
     end
   elseif t == "GRIND" and type(s.rep) == "table" then what = DR.Rep.GrindText(s) or s.name or "" -- #841
+  elseif t == "GRIND" and s.till then what = format("%s, until %s", tostring(s.name or ""), tostring(DR.PlanCode.GoalText(s.till))) -- #1239
   elseif t == "GRIND" then
     local lvl = grindLevel(s)
     local left = Nav.GrindXPLeft(s) -- the XP left to the live target, not the plan's quota at its start
@@ -44,7 +45,7 @@ function Nav:StepTitle(s)
     local tg = Nav.GrindTarget(s)
     if tg then lvl = DR.Lv(tg) end
     what = (xp and (Nav.FmtK(xp) .. " XP") or "") .. (lvl and ((xp and ", " or "") .. "until " .. lvl) or "")
-  elseif t == "DUNGEON" then what = s.name or "dungeon"
+  elseif t == "DUNGEON" then what = DR.PlanGroup and DR.PlanGroup.Title(s) or s.name or "dungeon" -- #1233
   elseif t == "DEATHWARP" then what = "to " .. tostring(s.to or "the graveyard") -- #123
   elseif t == "TRAIN" then what = s.title or s.name or "trainer" -- #159: "Polearms at Woo Ping for Gutrender"
   elseif t == "RUN" then what = s.name or (hasPos(s) and format("to %.0f, %.0f", s.x, s.y)) or ""
@@ -78,11 +79,17 @@ local function liveCall(method, ...)
 end
 Nav.LiveCall = liveCall
 
--- Where the arrow points now: the base target, or the entrance of its cave (#110) or dungeon (#171) while you're outside.
+-- Where the arrow points now: the base target, the link of its way you are on (#1220), or the entrance of its
+-- cave (#110) or dungeon (#171) while you're outside.
 function Nav:ArrowTarget()
   local t = self:BaseArrowTarget()
+  local W, way = DR.Ways, false -- #1220: a target's way first; it knows its cave
+  if W then
+    local ok, w, on = pcall(W.Redirect, self, t)
+    if not ok then DR:Error("ways arrow", w) else t, way = w, on end
+  end
   local C = DR.Caves
-  if C then
+  if C and not way then
     local ok, c = pcall(C.Redirect, C, self, t)
     if not ok then DR:Error("caves arrow", c) else t = c end
   end
@@ -246,7 +253,7 @@ do
       head = "[" .. R.label .. "] " .. short, act = format(R.verb, tostring(l.name or short)),
       wkey = "ride:" .. l.mode .. ":" .. tostring(l.name),
       ride = { mode = l.mode, code = R.code, label = R.label, toName = l.name, short = short, place = placeOf(l),
-        npc = l.npc, sec = w.sec, rideSec = l.sec, walkTo = w.walkTo, to = l.to, says = w.says } }
+        npc = l.npc, legs = w.legs, sec = w.sec, rideSec = l.sec, walkTo = w.walkTo, to = l.to, says = w.says } }
   end
 end
 

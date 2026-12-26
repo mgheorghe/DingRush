@@ -257,8 +257,13 @@ function Setup.BankItems()
       "Pick one: your characters then mail it what a later level or skill needs and what sells better on the auction house.",
       "|cff8cbfffClick or right-click: pick the bank alt|r" }
     it.menu = {}
+    local keys = {}
     for _, e in ipairs(alts) do
-      it.menu[#it.menu + 1] = { key = "alt:" .. e.name, text = B.AltLine(e), func = function() B:SetAlt(e.name) end }
+      -- #1258: the setting keeps the name tag; a second character of one name gets its own menu key
+      local key = "alt:" .. e.name
+      if keys[key] then key = "alt:" .. tostring(e.to) end
+      keys[key] = true
+      it.menu[#it.menu + 1] = { key = key, text = B.AltLine(e), func = function() B:SetAlt(B.Full(e.name, e.tag)) end }
     end
     it.menu[#it.menu + 1] = { key = "settings", text = "Open the Bags and alts settings", func = function() if DR.Settings then DR.Settings.OpenPage("bags") end end }
     it.menu[#it.menu + 1] = { key = "quiet", text = "Don't suggest it again", func = function() B:Quiet(true) end }
@@ -285,7 +290,7 @@ function Setup.BankItems()
       "|cff8cbfffClick or right-click: set it up|r" }
     it.menu = {
       { key = "settings", text = "Open the Bags and alts settings", func = function() if DR.Settings then DR.Settings.OpenPage("bags") end end },
-      { key = "me", text = "This character is my bank alt", func = function() B:SetAlt(B.Me()) end },
+      { key = "me", text = "This character is my bank alt", func = function() B:SetAlt(B.Full(B.Me(), B.Tag())) end },
       { key = "quiet", text = "Don't suggest it again", func = function() B:Quiet(true) end },
     }
     out[#out + 1] = it

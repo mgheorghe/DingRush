@@ -140,6 +140,14 @@ do
       return ui
     end
     local function list(v) return type(v) == "table" and v or nil end
+    -- #1296: an item's drop rates, {[npc] = per mille}, without the estimates (dropEst): the router prices those as unknown
+    function Replan._.dropRates(item)
+      local rates, est = list(qget("ItemDB", item, "dropRates")), list(qget("ItemDB", item, "dropEst"))
+      if not (rates and est) then return rates end
+      local out = {}
+      for npc, v in pairs(rates) do if not est[npc] then out[npc] = v end end
+      return out
+    end
     -- (new #114: reserve, ms: the next step's expected cost, which would take the slice past its budget; a slice
     -- already a quarter spent ends here then: Search.lua's road walks, each priced on its own. -> true when it yielded)
     local function pause(force, reserve)

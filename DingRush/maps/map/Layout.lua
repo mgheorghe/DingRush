@@ -90,6 +90,7 @@ function Map.Points(steps, from, most, numOf)
     local okP, k = pcall(Cv.PlayerCave, Cv)
     inCave = okP and k or nil
   end
+  local Wy, prevStep = DR.Ways, nil -- #1220: the links of a way before a stop
   local pending -- the leg of the stop that comes after a flight, a boat or the Hearthstone
   for j = from, #steps do
     if #out >= (most or C.MAIN) then break end
@@ -110,7 +111,16 @@ function Map.Points(steps, from, most, numOf)
         if numOf then numOf[s] = #out end
       else
         local kind = (t == "COMPLETE" and s.explore) and "explore" or KIND[t] or "stop" -- #115: its own pin
-        if Cv and Cv.MapStops then
+        local okW, wy = false, nil
+        if Wy then okW, wy = pcall(Wy.MapStops, prevStep, s) end
+        if okW and wy then
+          inCave = wy.cave
+          for _, e in ipairs(wy.stops) do
+            e.leg, pending = pending or e.leg, nil
+            out[#out + 1] = e
+          end
+          pending = pending or wy.leg
+        elseif Cv and Cv.MapStops then
           local okM, add, now = pcall(Cv.MapStops, Cv, last, inCave, s)
           if okM then
             inCave = now
@@ -133,6 +143,7 @@ function Map.Points(steps, from, most, numOf)
             labels = { (boat and "The boat lands here" or "The flight lands here") }, leg = boat and "boat" or "flight" }
         end
       end
+      prevStep = s
     end
   end
   return out
@@ -164,6 +175,7 @@ local LEG_SAYS = {
   tram = "By the Deeprun Tram",
   portal = "Through a portal",
   hearth = "With the Hearthstone",
+  rune = "By the rune: step on it", -- #1220: a way's rune (DR.Ways)
   far = "Far off, in another zone: the line would not be the way there",
 }
 Map.LEG_SAYS = LEG_SAYS
@@ -424,15 +436,16 @@ do
     local gen = DR.Craft and DR.Craft.StepGen and DR.Craft.StepGen() or 0
     local qg = DR.Gen and DR.Gen.quest or 0
     local cave = caveNow()
+    local wg = DR.Ways and DR.Ways.gen
     local c = cache
     if c.steps == steps and c.n == #steps and c.from == from and c.gen == gen and c.qg == qg and c.shift == shift
-      and c.ex == ex and c.ey == ey and c.cave == cave then
+      and c.ex == ex and c.ey == ey and c.cave == cave and c.wg == wg then
       return c.numOf
     end
     local numOf = {}
     Map.Points(steps, from, C.MAIN, numOf)
     if shift > 0 then for k, v in pairs(numOf) do numOf[k] = v + shift end end
-    cache = { steps = steps, n = #steps, from = from, gen = gen, qg = qg, shift = shift, ex = ex, ey = ey, cave = cave,
+    cache = { steps = steps, n = #steps, from = from, gen = gen, qg = qg, shift = shift, ex = ex, ey = ey, cave = cave, wg = wg,
       numOf = numOf }
     return numOf
   end
@@ -450,7 +463,12 @@ function Map:Routes(noAlt)
   if ok and type(e) == "table" and N.HasPos(e) then
     local vendor = type(e.kind) == "string" and (e.kind == "town" or e.kind:find("vendor", 1, true) or e.kind:find("repair", 1, true))
     local pin = e.kind == "setup" and DR.Setup and DR.Setup.PinKind and DR.Setup:PinKind() or nil -- #148
-    table.insert(main, 1, { map = e.map, x = e.x, y = e.y, kind = pin or (vendor and "vendor" or "stop"),
+    local g, at = e, 1
+    if e.wayLink and e.goal then -- #1220: the way out first (Map.Points has it), then the errand's own place
+      while main[at] and main[at].way do at = at + 1 end
+      if at > 1 then g = e.goal end
+    end
+    table.insert(main, at, { map = g.map, x = g.x, y = g.y, kind = pin or (vendor and "vendor" or "stop"),
       labels = { tostring(e.head or e.title or "On the way") } })
   end
   local alt

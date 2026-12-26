@@ -17,6 +17,8 @@ local K = {
   SPOT_YD = 40,  -- #318: a target's spot this close to one of the cave's inside spawns is inside
   ENTER_YD = 18,  -- the entrance's circle: where you leave it says in or out
   LEAVE_YD = 100,  -- farther than the reach + this from every entrance: out
+  WIDE_YD = 300,  -- #1300: a cave that reaches farther than this from its doors: indoors is in it only ...
+  PART_YD = 120,  -- ... this close to one of its inside spawns (a house over a long tunnel is not)
   WIND = 1.3,  -- inside: the straight line x this (CaveData.wind)
 }
 Caves.K = K
@@ -83,6 +85,17 @@ local function spotIn(c, map, x, y)
   end
   last.c, last.x, last.y, last.v = c, x, y, v
   return v
+end
+
+-- #1300: is map, x, y within yd of an inside spawn of c?
+local function nearPart(c, map, x, y, yd)
+  local pts = c.pts
+  if type(pts) ~= "table" or not pts[1] then return true end
+  for i = 1, #pts - 1, 2 do
+    local d = DR.Geo.Dist(map, x, y, map, pts[i], pts[i + 1])
+    if d and d <= yd then return true end
+  end
+  return false
 end
 
 -- The cave key quest q's objectives are done in (CaveData.quests), or nil. A quest in several caves (CaveData.multi,
@@ -176,6 +189,21 @@ function Caves.SpotCave(p)
   return key
 end
 
+-- #1316: a door past the edge of its cave's map (Timbermaw Hold's Moonglade door on Felwood's) on the map of the same
+-- cave's next part that shows it, the most central one; p when none does
+local function onMap(c, p)
+  if p.x >= 0 and p.x <= 100 and p.y >= 0 and p.y <= 100 then return p end
+  local best, bestD
+  for _, o in pairs(data().caves) do
+    if o.name == c.name and o.map ~= p.map then
+      local x, y = DR.Geo.Project(p.map, p.x, p.y, o.map)
+      local d = x and y and math.max(math.abs(x - 0.5), math.abs(y - 0.5))
+      if d and d <= 0.5 and (not bestD or d < bestD) then best, bestD = { map = o.map, x = x * 100, y = y * 100 }, d end
+    end
+  end
+  return best or p
+end
+
 -- The mouth of reviewed cave key on the way a -> b (the least sum of straight lines): { map, x, y } or nil.
 function Caves.EntranceOn(key, a, b)
   local c = Caves.Get(key)
@@ -187,7 +215,7 @@ function Caves.EntranceOn(key, a, b)
     local d = (da or 0) + (db_ or 0)
     if not bestD or d < bestD then best, bestD = p, d end
   end
-  return best
+  return best and onMap(c, best)
 end
 
 -- Seconds a -> b when a reviewed cave is at either end and not both: legs go by its mouth; base(p, q) prices the open air,
@@ -195,6 +223,8 @@ end
 function Caves.TravelVia(a, b, base, secPerYd)
   local ca, cb = Caves.PointCave(a), Caves.PointCave(b)
   if ca == cb then return nil end
+  local W = DR.Ways -- #1220: from the cave to a ledge its rune leads to (or back) no mouth is passed: the travel net's price
+  if W and W.InCave(a, b) then return nil end
   local wind = tonumber((data() or {}).wind) or K.WIND
   local sec, from = 0, a
   if ca then
@@ -366,7 +396,7 @@ function Caves:Track(key, pm, px, py) -- pm, px, py: the tick's position read; n
     end
     st.at = nil
     local reach = tonumber(c.mr) or 200
-    if ind == true and dEnt <= reach then
+    if ind == true and dEnt <= reach and (st.inside or reach <= K.WIDE_YD or nearPart(c, pm, px, py, K.PART_YD)) then
       local dm = mx and ydist(pm, px, py, c.map, mx, my)
       if not mx or (dm and dm < dEnt) then st.inside = true end
     elseif ind == false and st.seenIndoors then
@@ -375,6 +405,13 @@ function Caves:Track(key, pm, px, py) -- pm, px, py: the tick's position read; n
     if dEnt > reach + K.LEAVE_YD then st.inside = false end
   end
   return st.inside or false
+end
+
+-- A rune took you into or out of cave key (DR.Ways): no mouth was passed.
+function Caves.SetInside(key, inside)
+  local st = Caves.track[key]
+  if not st then st = {}; Caves.track[key] = st end
+  st.inside, st.at = inside and true or false, nil
 end
 
 -- Is the player inside this cave? A reviewed one on your map: Caves:Track; else your subzone is the cave.
@@ -453,9 +490,11 @@ function Caves:State(Nav, s, base)
   elseif Caves.Inside(info.key) then
     return nil
   end
-  if DR.Pos() ~= map then return nil end
+  -- (from the next zone only by a cave with several doors, one of which may be there: Timbermaw Hold)
+  local seed = info.key and Caves.Get(info.key, map)
+  if DR.Pos() ~= map and not (seed and seed.mouth[2]) then return nil end
   local d = Nav.Vector(map, x, y)
-  if not d or d > (info.key and Caves.Get(info.key, map) and K.SEED_NEAR_YD or K.NEAR_TARGET_YD) then return nil end
+  if not d or d > (seed and K.SEED_NEAR_YD or K.NEAR_TARGET_YD) then return nil end
   info.map, info.x, info.y = map, x, y
   info.entrance = self:Entrance(Nav, info.key, map, x, y)
   return info
@@ -483,6 +522,10 @@ function Caves:Exit(Nav, base)
     key = info and info.key
   end
   if key == here then return nil end
+  -- #1300: a dungeon's door in this cave, or a place in it that is no quest's (a vendor, a trainer): no way out first
+  local at = type(s) == "table" and s.map == base.map and s.x == base.x and s.y == base.y and s or base
+  if at.type == "DUNGEON" and nearSeed(c, base) then return nil end
+  if not (base.q or at.q) and spotIn(c, base.map, base.x, base.y) then return nil end
   local pm, px, py = DR.Pos()
   local e = Caves.EntranceOn(here, { map = pm, x = px, y = py }, base)
   if not e then return nil end
@@ -537,6 +580,7 @@ end
 function Caves:Tip(Nav, s, q)
   q = tonumber(q)
   local arrow = Nav.arrow
+  if type(arrow) == "table" and arrow.wayLink then return nil end -- #1220: the way's own hint says it
   local st
   if type(arrow) == "table" and arrow.cave and tonumber(arrow.q) == q then
     -- the arrow already knows (Redirect): its entrance, or the cave it could not find one for
@@ -642,10 +686,12 @@ end
 local function tick()
   local pm, px, py = DR.Pos()
   local d = data()
-  if not (pm and px and py and d and type(d.caves) == "table") then return end
-  for key, c in pairs(d.caves) do
-    if type(c) == "table" and c.map == pm and Caves.Get(key) then Caves:Track(key, pm, px, py) end
+  if pm and px and py and d and type(d.caves) == "table" then
+    for key, c in pairs(d.caves) do
+      if type(c) == "table" and c.map == pm and Caves.Get(key) then Caves:Track(key, pm, px, py) end
+    end
   end
+  if DR.Ways then DR.Ways.Tick(pm, px, py) end -- #1220: with the same position read
 end
 Caves.Tick = tick
 DR:On("PLAYER_LOGIN", DR.Safe("caves ticker", function()

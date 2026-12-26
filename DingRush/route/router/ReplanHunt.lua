@@ -274,11 +274,10 @@ do
       return out
     end
     -- new #127: the mobs of a drop objective that count for a pack: those whose drop rate (the data plugin's) is
-    -- PACK_RATE or more (tools/atlas.py's floor and rule: a mob with no known rate is left out). -> ids (empty: none
-    -- counts)
+    -- PACK_RATE or more (tools/atlas.py's rule: a mob with no known rate is left out). -> ids
     HUNT.PACK_RATE = 0.05
     function HUNT.PackIds(item, ids)
-      local rates = qget("ItemDB", item, "dropRates")
+      local rates = Replan._.dropRates(item)
       local out = {}
       for _, id in ipairs(type(rates) == "table" and ids or NO_LIST) do
         local v = tonumber(rates[id])
@@ -307,11 +306,24 @@ do
       end
       return out
     end
-    -- The drop chance of `item` from the mobs `ids`, weighted by their spawns `w` ({[id] = n}, else 1 each): the data plugin's
-    -- dropRates, else QuestieDB's GetItemDroprate; none known: 1 when every source is rare or elite or has at most UNIQUE_SPAWNS
-    -- spawns, else DR.DropK.DEFAULT_P; your loot moves it (DR.DropPosterior). -> p, source ("plugin", "questie", "unique", "default"; " + yours")
+    -- The guess for an item of `ids` with no known rate -> p, source
+    function HUNT.Unknown(ids)
+      local spawns, rare = 0, true
+      for _, id in ipairs(ids) do
+        local rank = tonumber(qget("NpcDB", id, "rank")) or 0
+        if rank == 0 then rare = false end
+        for _, pts in pairs(list(qget("NpcDB", id, "spawns")) or NO_LIST) do
+          if type(pts) == "table" then spawns = spawns + #pts end
+        end
+        if not rare and spawns > HUNT.UNIQUE_SPAWNS then break end
+      end
+      if #ids > 0 and (rare or spawns <= HUNT.UNIQUE_SPAWNS) then return 1, "unique" end
+      return DR.DropK.DEFAULT_P, "default"
+    end
+    -- The drop chance of `item` from the mobs `ids`, weighted by their spawns `w` ({[id] = n}, else 1): the plugin's dropRates,
+    -- else QuestieDB's, else HUNT.Unknown; your loot moves it (DR.DropPosterior). -> p, source
     function HUNT.Rate(item, ids, w, q)
-      local rates = qget("ItemDB", item, "dropRates")
+      local rates = Replan._.dropRates(item)
       rates = type(rates) == "table" and rates or nil
       local sum, src, known = 0, nil, 0
       for k, id in ipairs(ids) do
@@ -336,16 +348,7 @@ do
       if known > 0 then
         p = sum / known
       else
-        local spawns, rare = 0, true
-        for _, id in ipairs(ids) do
-          local rank = tonumber(qget("NpcDB", id, "rank")) or 0
-          if rank == 0 then rare = false end
-          for _, pts in pairs(list(qget("NpcDB", id, "spawns")) or NO_LIST) do
-            if type(pts) == "table" then spawns = spawns + #pts end
-          end
-        end
-        if #ids > 0 and (rare or spawns <= HUNT.UNIQUE_SPAWNS) then p, src = 1, "unique"
-        else p, src = DR.DropK.DEFAULT_P, "default" end
+        p, src = HUNT.Unknown(ids)
       end
       -- your loot: Live's count for the log objective that names the item
       local N = DR.Nav

@@ -271,6 +271,7 @@ function Survey.HookMap(W)
   if type(W) ~= "table" or mapHooked[W] then return W ~= nil and mapHooked[W] or false end
   mapHooked[W] = true
   if W.HookScript then pcall(W.HookScript, W, "OnShow", queueMap) end
+  if W.HookScript and DR.ConfMap then pcall(W.HookScript, W, "OnShow", DR.ConfMap) end -- #1223
   if type(W.OnMapChanged) == "function" then pcall(hooksecurefunc, W, "OnMapChanged", queueMap) end
   return true
 end

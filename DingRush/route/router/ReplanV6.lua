@@ -1,4 +1,4 @@
--- Replan, part 10/13 (#153): V6: the live router held to the plan's stay (new #77), stage helpers (new #85).
+-- Replan, part 10/13: V6: the live router held to the plan's stay, stage helpers.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Replan = DR.Replan
@@ -270,7 +270,7 @@ do
       return V6.NextPlace(p)
     end
     -- #736: a due route grind g's place -> the camp to play instead (c.upTo its target, c.why the window's words), or nil.
-    -- Plan.K.grindLeg 0: FallbackFirst (as before #736's gate). Else the plan's camp against the best near one for the same XP (to the next whole
+        -- Plan.K.grindLeg 0: FallbackFirst. Else the plan's camp against the best near one for the same XP (to the next whole
     -- level at most), each with its leg in, kills, deaths and the leg on to the line's next step at that weight.
     function V6.GrindPlace(g, spot, target, here, level, cls, around, p)
       local w, upTo = DR.Plan.K.grindLeg or 0, min(target, floor(level) + 1)

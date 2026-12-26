@@ -59,12 +59,16 @@ local function forRole(v, role)
 end
 
 -- Minutes from the standing you have (Neutral when not known) to the one asked; 0 when reached, nil with no rate.
+-- By role (#1211): a stretch climbed by dungeon clears takes the role's wait.
 local function climb(rep, need, ctx)
   local from, to = STANDING[ctx and ctx.rep and ctx.rep[rep]] or STANDING.Neutral, STANDING[need]
   if not to then return nil end
   if from >= to then return 0 end
-  return tonumber(packed((times().rep or NONE)[rep], from * 10 + to))
+  local v = packed((times().rep or NONE)[rep], from * 10 + to)
+  return v and forRole(v, ctx and ctx.role) or nil
 end
+
+GearSrc.Times, GearSrc.Climb = times, climb -- (#1239: the reputation goals of the Plans list)
 
 -- Minutes of one run: by the boss (a wing), else by the dungeon's name.
 function GearSrc.RunMinutes(src, role)

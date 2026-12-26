@@ -255,8 +255,9 @@ function Goto.FindQuest(text)
   return nil, "ambiguous", tier
 end
 
--- The quests to turn in before q can be taken, the first first (Nav.Prereqs: the route, QuestieDB, the chain).
-function Goto.Chain(q)
+-- The quests to turn in before q can be taken, the first first (Nav.Prereqs: the route, QuestieDB, the chain); own: the
+-- quests a plan does itself, taken first where one of several is enough (#1236).
+function Goto.Chain(q, own)
   local out, seen = {}, { [q] = true }
   local function visit(x, depth)
     if depth > K.MAX_CHAIN then return end
@@ -265,12 +266,13 @@ function Goto.Chain(q)
     local need = {}
     for _, p in ipairs(pr.all or {}) do if not turnedIn(p) then need[#need + 1] = p end end
     if #(pr.any or {}) > 0 then
-      local met, take = false, nil
+      local met, take, mine = false, nil, nil
       for _, p in ipairs(pr.any) do
         if turnedIn(p) then met = true break end
         if inLog(p) and not take then take = p end
+        if own and own[p] and not mine then mine = p end
       end
-      if not met then need[#need + 1] = take or pr.any[1] end
+      if not met then need[#need + 1] = take or mine or pr.any[1] end
     end
     for _, p in ipairs(need) do
       if not seen[p] then
@@ -322,9 +324,19 @@ local function questDef(kind, q, why, ref)
   return a
 end
 
--- The step defs for quest q: mode nil ("quest": what is next for it), "start", "objective" or "turnin".
--- -> defs, or nil and why
-function Goto.QuestDefs(q, mode)
+-- #1291: the data knows quest q, lists nothing to do for it and its hand-in is outside: taking it is all its work. A
+-- quest in the log goes by the log (objectivesDone); one handed in inside a dungeon keeps the step its run does.
+local function noWork(q)
+  if inLog(q) or not qdb(q, "name") or qdb(q, "triggerEnd") then return false end
+  local o = qdb(q, "objectives")
+  for _, v in pairs(type(o) == "table" and o or {}) do if type(v) ~= "table" or next(v) then return false end end
+  return not DR.PlanPool.Runs.Inside(q, true)
+end
+Goto.NoWork = noWork
+
+-- The step defs for quest q: mode nil ("quest": what is next for it), "start", "objective" or "turnin". work: the caller
+-- has work for q whatever the data lists (a plan's objective line). -> defs, or nil and why
+function Goto.QuestDefs(q, mode, own, work)
   q = tonumber(q)
   if not q then return nil, "no quest" end
   if turnedIn(q) then return nil, Nav.ChatName(q, questName(q)) .. " is turned in already" end
@@ -355,16 +367,16 @@ function Goto.QuestDefs(q, mode)
     end
     return defs
   end
-  for _, p in ipairs(Goto.Chain(q)) do
+  for _, p in ipairs(Goto.Chain(q, own)) do
     local why = "before " .. target
     if not inLog(p) then add("ACCEPT", p, why) end
-    if not objectivesDone(p) then add("COMPLETE", p, why) end
+    if not (objectivesDone(p) or noWork(p)) then add("COMPLETE", p, why) end
     add("TURNIN", p, why)
   end
   addNeed()
   add("ACCEPT", q, "you asked: its giver")
   if mode == "objective" or mode == "turnin" then
-    objective()
+    if work or need or not noWork(q) then objective() end
     add("TURNIN", q, "you asked: its hand-in")
   end
   return defs

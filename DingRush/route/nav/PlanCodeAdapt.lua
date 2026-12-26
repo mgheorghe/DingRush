@@ -34,19 +34,22 @@ end
 -- A milestone keeps its place: every step before it stays before, every one after stays after.
 function PC.Milestone(e) return e.t == "dungeon" or e.milestone == true or e.milestone == 1 end
 
--- The router orders the code's free steps: every code but one marked order "given" (#911, owner 17 Dec)
+-- The router orders the code's free steps: every code but one marked order "given" (#911)
 function PC.Routed(code) return type(code) == "table" and code.order ~= "given" end
 
 -- Entry e done, as a sign of where you went: its quest (turned in; taken for a pick-up), a dungeon's quests
 local function entryDone(e)
+  if e.open then return false end -- (#1230: a pooled run a plan names no quest for ends when you leave it)
+  if e.till then return PC.GoalMet(e.till) end -- (#1239)
   local t, q = e.t, tonumber(e.q)
   if q then
     if t == "pickup" or t == "accept" then return (inLog(q) or turnedIn(q)) and true or false end
     if t == "objective" then return (turnedIn(q) or objectivesDone(q)) and true or false end
     return turnedIn(q) and true or false
   end
-  if t == "dungeon" and type(e.quests) == "table" and #e.quests > 0 then
-    for _, dq in ipairs(e.quests) do
+  local quests = t == "dungeon" and PC.RunQuests(e)
+  if quests then
+    for _, dq in ipairs(quests) do
       if not (turnedIn(dq) or objectivesDone(dq)) then return false end
     end
     return true
@@ -132,7 +135,7 @@ local function reached(h, g)
   return false
 end
 
-local function isTravel(h) return h.pcHint == "travel" and h.type ~= "NOTE" end
+local function isTravel(h) return h.pcHint == "travel" and h.type ~= "NOTE" and not h.mkey end
 
 -- The list without the hints you made pointless: each group of hints with the goal after it, a detour from the stop
 -- before (from: where you stand) drops the group's travel, and in front of the first goal, one you stand past.
@@ -158,7 +161,7 @@ function A.Pass(list, from)
       end
     end
     for x = k, j - 1 do
-      if not (x <= upto and list[x].pcHint == "travel") then out[#out + 1] = list[x] end
+      if not (x <= upto and list[x].pcHint == "travel" and not list[x].mkey) then out[#out + 1] = list[x] end
     end
     if j <= n then
       out[#out + 1] = list[j]
@@ -207,6 +210,8 @@ local function predsOf(seg)
   end
   return preds
 end
+
+A.Split, A.PredsOf = split, predsOf -- (#1231: route/PlanPoolSearch.lua)
 
 local function lastPlace(list)
   for k = #list, 1, -1 do if hasPos(list[k]) then return list[k] end end
@@ -289,8 +294,8 @@ end
 -- A window's defs as the route: ordered by the router (not with order "given"), then the hints you made pointless
 -- passed. nextPt: the code's next goal past the window, where its last segment heads
 function A.Arrange(R, defs, nextPt)
-  if PC.Routed(R.code) and #defs > 1 then defs = A.Order(R, defs, nextPt) end
-  return A.Pass(defs, herePt())
+  if #defs > 0 then defs = DR.PlanPool.Order({ R = R, defs = defs, nextPt = nextPt }) end
+  return DR.PlanPool.Moves.Into(A.Pass(defs, herePt())) -- (#1231: a bind, Hearthstone or flight that pays)
 end
 
 -- NOW or NEXT shows a step you made pointless, or a later step is done out of order -> true
@@ -319,7 +324,7 @@ end
 
 -- A route step's key across installs: the steps you skipped stay skipped when the route is made anew
 function A.SkipKey(i, a) return tostring(i) .. ":" .. tostring(a.type) .. ":" .. tostring(a.q or a.name) end
-local function keepSkips(R)
+function A.KeepSkips(R)
   local n = DingRushLog.nav
   for _, j in ipairs(type(n) == "table" and type(n.skipped) == "table" and n.skipped or {}) do
     local s = Nav.steps[j]
@@ -333,16 +338,40 @@ end
 -- Look again (you moved, a quest step was done): a code's route made anew when NOW or NEXT went stale. -> true then
 function A.Refresh(why)
   local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
-  if A.busy or not (type(R) == "table" and R.code) or flag(UnitOnTaxi) then return false end
+  if A.busy or not (type(R) == "table" and R.code) or DR.PlanHold.Wait(why) then return false end -- (#1232)
   A.busy = true
   local ok, stale = pcall(A.Stale, R)
   if ok and stale then
-    keepSkips(R)
+    if not R.pool then A.KeepSkips(R) end
     ok, stale = pcall(DR.Only.Install, why or "adapt")
   end
   A.busy = nil
   if not ok then DR:Error("plan code adapt", stale) return false end
   return stale and true or false
+end
+
+-- #1224: the running plan's goal looked at (its kind: only for a goal of that kind); reached: the plan ends. -> true then
+function A.GoalCheck(kind)
+  local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
+  local g = type(R) == "table" and type(R.code) == "table" and R.code.goal
+  local pool = type(R) == "table" and R.pool and DR.PlanPool.HasGoal(kind, true) -- #1230
+  if A.busy or not pool and (type(g) ~= "table" or (kind and g.t ~= kind)) then return false end
+  if InCombatLockdown and InCombatLockdown() then return false end -- (PLAYER_REGEN_ENABLED looks again)
+  return (pool or PC.GoalMet(g)) and PC.Next(R) or false
+end
+-- the client's value is a moment behind its event; a standing is read REP_DEBOUNCE s after it (data/RecorderRep.lua)
+local GOAL_EVENTS = { BAG_UPDATE_DELAYED = { "item", 0 }, SKILL_LINES_CHANGED = { "skill", 1 }, PLAYER_LEVEL_UP = { "level", 1 },
+  UPDATE_FACTION = { "rep", DR.Recorder.K.REP_DEBOUNCE + 1 }, TAXIMAP_OPENED = { "taxi", 1 }, --[[#1239]] PLAYER_REGEN_ENABLED = { nil, 0 } }
+for ev, x in pairs(GOAL_EVENTS) do
+  local kind, wait = x[1], x[2]
+  local look = DR.Safe("plan goal", function() A.GoalCheck(kind) end)
+  DR:On(ev, function()
+    local R = DingRushLog and DingRushLog.lpOnly
+    local s = type(R) == "table" and Nav:Current()
+    if s and s.till and s.till.t == kind then C_Timer.After(wait, function() Nav:SoonCheck() end) end -- #1239
+    if not (type(R) == "table" and type(R.code) == "table" and (R.code.goal or R.pool and DR.PlanPool.HasGoal())) then return end
+    if wait > 0 then C_Timer.After(wait, look) else look() end
+  end)
 end
 for _, ev in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_CONTROL_GAINED" }) do
   DR:On(ev, function() A.Refresh("moved") end)

@@ -38,6 +38,12 @@ function TN.LegSeconds(a, b, sig)
   local LS = TN.legStats
   LS.calls = LS.calls + 1
   if not (sig and S.hasPos(a) and S.hasPos(b)) then LS.none = LS.none + 1 return nil end
+  local c, ws = S.viaWay(a, b, (S.cost().RUN or S.DEF.RUN) * sig.speedF) -- #1220: through a way's chain
+  if c then
+    if not c.from then return ws end
+    local v = TN.LegSeconds(c.from, c.to, sig)
+    return v and v + ws
+  end
   local E = ents[sig.key]
   if E and E.fv ~= TN.flyVer then E = nil end
   if not E then

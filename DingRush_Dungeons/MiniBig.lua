@@ -132,13 +132,13 @@ local function plan(map, e)
     if path then
       local P, Z = {}, {}
       for i, n in ipairs(path) do P[2 * i - 1], P[2 * i], Z[i] = g.n[2 * n - 1], g.n[2 * n], g.z and g.z[n] end
-      legs[#legs + 1] = { P = P, Z = Z, np = #path }
+      legs[#legs + 1] = { P = P, Z = Z, np = #path, nodes = path }
     end
   end
 end
 
 -- The marks where leg f changes level ahead of s yards: {x, y, dir, text}, at most BIG_STEPS (cached on the leg).
-local function stepsOf(map, f, s)
+local function stepsOf(map, f, s, cut)
   local all = f.steps
   if not all then
     all = {}
@@ -159,7 +159,7 @@ local function stepsOf(map, f, s)
   local out = Big.steps
   for k = #out, 1, -1 do out[k] = nil end
   for _, m in ipairs(all) do
-    if m.at >= s and #out < K.BIG_STEPS then out[#out + 1] = m end
+    if m.at >= s and not (cut and m.at > s + cut) and #out < K.BIG_STEPS then out[#out + 1] = m end
   end
   return out
 end
@@ -185,7 +185,11 @@ function Big.Draw(M, leg, s, radius, half, facing, square, a, ox, oy)
   local cs, sn = cos(facing or 0), sin(facing or 0)
   -- the legs to the later bosses
   local n = 0
-  for _, L in ipairs(Big.legs) do n = dotsInto(Big.dots, L.P, L.Z, L.np, radius, half, facing, square, n, hx, hy, hz) end
+  for _, L in ipairs(M.cut and {} or Big.legs) do -- #1259: none past the stairs
+    local np = M.floor and D.PaintStay(map, L.nodes, M.floor) or L.np
+    n = dotsInto(Big.dots, L.P, L.Z, np, radius, half, facing, square, n, hx, hy, hz)
+    if np < L.np then break end
+  end
   for k = 1, n do
     local d = Big.dots[k]
     put(texture(f, Big.dotTex, k, D.ROUTE.DOT_TEX, K.DOT - 1), f, d.x + ox, d.y + oy, d.a * a * K.LATER_A, K.LATER)
@@ -194,10 +198,11 @@ function Big.Draw(M, leg, s, radius, half, facing, square, a, ox, oy)
   Big.nd, Big.nLater = n, n
   -- the bosses
   local marks, nr = Big.marks, 0
+  local pd = M.floor and D.PaintData(map)
   for _, g in ipairs(Big.goals) do
     local north, east = g.x - hx, hy - g.y
     local x, y = (east * cs + north * sn) * ppy, (north * cs - east * sn) * ppy
-    if inside(x, y, lim, square) then
+    if inside(x, y, lim, square) and not (pd and D.PaintNode(pd, g.node) ~= M.floor) then
       nr = nr + 1
       local c = (g.nth == 1) and K.COLOR or K.LATER
       local ring = texture(f, Big.rings, nr, D.ART_MARK and D.ART_MARK.RING_TEX or "Interface\\AddOns\\DingRush\\media\\MapBadge", K.BIG_RING)
@@ -220,7 +225,7 @@ function Big.Draw(M, leg, s, radius, half, facing, square, a, ox, oy)
   Big.nr = nr
   -- where the way changes level
   local ns, turn = 0, DR.Map and DR.Map.Turn
-  for _, m in ipairs(stepsOf(map, leg, s)) do
+  for _, m in ipairs(stepsOf(map, leg, s, M.cut)) do
     local north, east = m.x - hx, hy - m.y
     local x, y = (east * cs + north * sn) * ppy, (north * cs - east * sn) * ppy
     if inside(x, y, lim, square) then

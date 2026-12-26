@@ -1,0 +1,202 @@
+-- The task pool, part 6 (#1231): the travel moves of an order: a bind, a Hearthstone or a flight goes in as a step of its
+-- own when it pays, with its minutes. Found by the search's job for the order in hand; saved as hand.moves = { move, ... },
+-- move = { t, before = the key of the goal after it, prev = the key before that, save = s, ... }. docs/PLANPOOL.md.
+local _, DR = ...
+local Nav, Pool = DR.Nav, DR.PlanPool
+local Cost, K = Pool.Cost, Pool.K
+local Mv = {}
+Pool.Moves = Mv
+
+local format, type, tostring, ipairs, pcall = string.format, type, tostring, ipairs, pcall
+local insert, max, floor = table.insert, math.max, math.floor
+local TYPE = { bind = "BIND", hearth = "HEARTH", fly = "FLY" }
+local NONE = {}
+
+local function minutes(sec) return format("%d min", max(1, floor(sec / 60 + 0.5))) end
+local function refused(S, m)
+  local no = type(S.st) == "table" and S.st.noMove
+  return type(no) == "table" and no[m.key .. ">" .. m.before] or DR.Moves.Refused(m.key)
+end
+
+-- The inn of p's map nearest p that serves your side (Moves.InnOn's table has Alliance inns), or nil
+local function innBy(p)
+  local inn = DR.Moves.InnOn(p.map, p)
+  local db = _G.NpcDB
+  local ok, fr = pcall(function() return inn and inn.npc and db and db.Get(inn.npc, "friendlyToFaction") end)
+  if not (inn and ok and type(fr) == "string") then return nil end -- (unknown: no advice)
+  return fr:find(UnitFactionGroup("player") == "Horde" and "H" or "A", 1, true) and inn or nil
+end
+local function apart(a, b, yd) return not (a and b and a.map == b.map) or (Nav.PointDistance(a, b) or 1e9) > yd end
+
+-- One more bind in line (sec) that saves BIND_GAIN or more on the Hearthstone after it -> the line with it, sec, or nil
+local function bindIn(S, line, sec)
+  local best, bs, at
+  local tried = {}
+  for k = 1, #line do
+    local a, b = line[k - 1] and line[k - 1].at or S.from, line[k].at
+    local gap = k == 1 or apart(a, b, DR.Search.K.STOP_YD) -- (a stop is not left for the inn before it is done)
+    for _, p in ipairs(gap and not line[k].inn and { b, a } or NONE) do -- (never a bind in front of a bind)
+      local inn = p and innBy(p)
+      local id = inn and tostring(inn.npc) .. ":" .. k
+      if id and not tried[id] then
+        tried[id] = true
+        local el = { at = Cost.Spot(S, inn), w = DR.Moves.C.BIND_SEC, bind = inn.name or tostring(inn.npc), inn = inn, pre = NONE }
+        el.move = { t = "bind", key = "move:bind:" .. tostring(inn.npc), before = line[k].key }
+        if el.at and not refused(S, el.move) and apart(S.bind, inn, DR.Moves.C.BIND_YD) then
+          local new = {}
+          for j, x in ipairs(line) do
+            if j == k then new[#new + 1] = el end
+            new[#new + 1] = x
+          end
+          local s = Cost.Play(S, new)
+          if sec - s >= K.BIND_GAIN and (not bs or s < bs) then best, bs, at = new, s, el end
+        end
+        if S.step then S.step() end
+      end
+    end
+  end
+  if best then at.move.save = sec - bs end
+  return best, bs
+end
+
+-- A flight that is the first ride of the way a -> b and beats the way on foot by FLY_GAIN -> its move, or nil
+local function flight(a, b)
+  local T = DR.TravelNet
+  if not (a and T and T.Way) then return nil end
+  local ok, w = pcall(T.Way, a, b, true)
+  local r = ok and type(w) == "table" and w.ride
+  if not (r and r.mode == "flight" and r.from and r.to) then return nil end
+  local okF, f = pcall(T.Way, a, b, "all")
+  if not (okF and type(f) == "table" and f.sec - w.sec >= K.FLY_GAIN) then return nil end
+  return { t = "fly", key = "move:fly:" .. tostring(r.name), save = f.sec - w.sec, name = r.name, npc = r.npc,
+    map = r.from.map, x = r.from.x, y = r.from.y, dest = { map = r.to.map, x = r.to.x, y = r.to.y } }
+end
+
+-- The moves of line, in order. own: the code has its own bind or Hearthstone lines, so no bind of ours
+function Mv.Find(S, line, own)
+  if K.MOVES == 0 then return {} end
+  local play, sec = line, Cost.Play(S, line)
+  for _ = 1, S.stone and not own and K.BINDS or 0 do
+    local new, s = bindIn(S, play, sec)
+    if not new then break end
+    play, sec = new, s
+  end
+  local out, prev, last = {}, S.from, nil
+  local function put(m, el)
+    m.before, m.prev = el.key, last
+    if not refused(S, m) then out[#out + 1] = m end
+  end
+  local name = S.bindName
+  local legs = {}
+  Cost.Play(S, play, function(k, _, saved) legs[k] = saved or false end)
+  for k, el in ipairs(play) do
+    if el.inn then
+      local m, inn, nx = el.move, el.inn, play[k + 1]
+      m.npc, m.name, m.map, m.x, m.y = inn.npc, inn.name, inn.map, inn.x, inn.y
+      put(m, nx)
+      name = inn.name
+    else
+      if legs[k] then put({ t = "hearth", key = "move:hearth", save = legs[k], name = name }, el)
+      else
+        local m = flight(prev, el.at)
+        if m then put(m, el) end
+        if S.step then S.step() end
+      end
+      last = el.key
+      if el.bind then name = el.bind end
+    end
+    prev = el.at or prev
+  end
+  return out
+end
+
+local function inZone(map)
+  local i = map and C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+  return i and i.name and "the inn in " .. i.name or "the inn"
+end
+
+local function step(m)
+  local s = { type = TYPE[m.t], pcHint = "travel", mkey = m.key, before = m.before, npc = m.npc, map = m.map, x = m.x, y = m.y,
+    save = m.save, lpOnly = true }
+  local min = minutes(m.save)
+  if m.t == "bind" then
+    s.at, s.line = m.name, format("Bind at %s: saves %s on the way back.", m.name or inZone(m.map), min)
+  elseif m.t == "hearth" then
+    s.to, s.line = m.name, format("Hearthstone to %s: saves %s.", tostring(m.name or "your inn"), min)
+  else s.to, s.dest, s.line = m.name, m.dest, format("Fly to %s: saves %s over the way on foot.", tostring(m.name), min) end
+  s.note = s.line
+  return s
+end
+
+-- The move steps for list (goals in route order, each with key): { [key] = { step, ... } }. A move goes in only while the
+-- goal before it is still that one, or done by now; the Hearthstone in front of the first goal only when it is ready
+function Mv.Steps(S, list)
+  local h, out, at = type(S.st) == "table" and S.st.hand, {}, {}
+  for i, n in ipairs(list) do at[n.key] = i end
+  for _, m in ipairs(type(h) == "table" and h.moves or NONE) do
+    local i = at[m.before]
+    local prev = i and i > 1 and list[i - 1].key or nil
+    local ok = i and (prev == m.prev or (prev == nil and not at[m.prev or ""]))
+    if ok and m.t == "hearth" and i == 1 and S.hAt > 0 then ok = false end
+    if ok and m.t == "bind" and not apart(S.bind, m, DR.Moves.C.BIND_YD) then ok = false end
+    if ok and not refused(S, m) then
+      local t = out[m.before] or {}
+      out[m.before] = t
+      t[#t + 1] = step(m)
+    end
+  end
+  return out
+end
+
+-- The moves in front of goal d whose own travel hints are lead: none of a kind the code has there itself
+function Mv.Before(d, lead)
+  local out = {}
+  for _, s in ipairs(Mv.now and Mv.now[Pool.Search.Key(d)] or NONE) do
+    local own = false
+    for _, h in ipairs(lead or NONE) do own = own or h.type == s.type end
+    if not own then out[#out + 1] = s end
+  end
+  return out
+end
+
+-- One code's route steps with the moves in front of their goals
+function Mv.Into(list)
+  local out, lead = {}, {}
+  for _, d in ipairs(list) do
+    if d.pcHint then lead[#lead + 1] = d
+    else
+      for _, s in ipairs(Mv.Before(d, lead)) do s.pcI = d.pcI; out[#out + 1] = s end
+      lead = {}
+    end
+    out[#out + 1] = d
+  end
+  return out
+end
+
+-- The moves you passed with Next stay out for that goal
+function Mv.Fold(st)
+  local n = DingRushLog.nav
+  for _, j in ipairs(type(n) == "table" and type(n.skipped) == "table" and n.skipped or NONE) do
+    local s = Nav.steps[j]
+    if s and s.mkey and s.before then
+      st.noMove = type(st.noMove) == "table" and st.noMove or {}
+      st.noMove[s.mkey .. ">" .. s.before] = true
+    end
+  end
+end
+
+-- The same moves? (their minutes may differ)
+function Mv.Sig(moves)
+  local t = {}
+  for _, m in ipairs(moves or NONE) do insert(t, m.key .. ">" .. m.before) end
+  return table.concat(t, "|")
+end
+
+-- NOW is a Hearthstone move whose wait costs more than it saves (you were faster, or used it), or that lands elsewhere by
+-- now (the bind before it was passed): it is passed
+function Mv.Late(s)
+  if s.mkey ~= "move:hearth" or s.pcHint == nil then return false end
+  local h = DR.Moves.Hearth()
+  local at = h and h.bind and h.bind.name
+  return h == nil or h.cd > (s.save or 0) or (s.to and at and tostring(at):lower() ~= tostring(s.to):lower()) or false
+end

@@ -179,9 +179,9 @@ Plan.K = {
   dungeonListSec = true,  -- #287 (S7): the dungeon list's pick and tip by the seconds to 60 a run saves (over 0), a
                         -- guide's runs, on-way turn-ins and the prep's order at the bid (Dungeon's D.SecBid), not XP/h
 }
--- Where the stays come from (Plan.Build). K.source "atlas" (default, #112): the Atlas plan of your race and class
--- (DingRush_Atlas, loaded on demand; Plan.AddAtlas), key "<race id>:<CLASS>". Without one (a chat line says so): the
--- personal route regrouped (Plan.Regroup, #76), then the warm route or start. A saved plan is made again when the build or source changes (Plan.Ensure).
+-- Where the stays come from (Plan.Build). K.source "atlas" (default): the Atlas plan of your race and class (DingRush_Atlas, on demand; Plan.AddAtlas),
+-- key "<race id>:<CLASS>". Without one (a chat line says so): the personal route regrouped (Plan.Regroup), then the warm route or start.
+-- A saved plan is made again when the build or source changes (Plan.Ensure).
 Plan.SOURCES = { atlas = true, route = true }
 Plan.REROUTE = { calm = 2, normal = 1, eager = 0.5 }
 local K = Plan.K

@@ -1,4 +1,4 @@
--- The boss a quest or a spot is near, one distance rule (#43, #1168; moved out of Inside.lua, #1181): D.QuestRank (the
+-- The boss a quest or a spot is near, one distance rule (#43): D.QuestRank (the
 -- dungeon tile's kill order), D.PlaceOf and D.QuestPlace (the route's place line inside: "Near <boss>, before <boss>").
 local _, DR = ...
 local D = DR.Dungeon

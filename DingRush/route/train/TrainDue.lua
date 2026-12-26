@@ -1,4 +1,4 @@
--- Train, part 2/2 (#153): due now (new #125), moving the step, the trainer window and its marks (new #65), live XP.
+-- Train, part 2/2: due now, moving the step, the trainer window and its marks, live XP.
 local _, DR = ...
 local Train = DR.Train
 local min = math.min

@@ -19,7 +19,7 @@ Model.DUNGEON.MEASURED = {
   Stockade = { clear = 25.4, kills = 69, n = 1, ml_off = -3.6, elite = 1 },
   HallOfThanes = { clear = 68.2, kills = 139, n = 2 }, -- #231
   Deadmines = { clear = 57.6, kills = 161, n = 1, ml_off = -2.8, elite = 0.64 }, -- #231
-  -- #1144 (21 Dec): the dungeons the runs reached since; Scholomance's mean holds a short run (68 kills)
+    -- the dungeons the runs reached (#1144); Scholomance's mean holds a short run (68 kills)
   DrownedCity = { clear = 84.1, kills = 260, n = 1 },
   Kroldok = { clear = 91.5, kills = 171.3, n = 3 },
   Uldaman = { clear = 55.5, kills = 171, n = 5, ml_off = -5.4, elite = 0.58 },

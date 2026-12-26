@@ -194,7 +194,7 @@ function UI.TooltipLine(tooltip)
 end
 
 -- At a merchant: after the greys, offer once per visit to sell what Live marked "vendor".
--- {bag, slot, itemID, name, link, quality, icon, count, value (copper, the whole stack), why, full} per slot.
+-- {bag, slot, itemID, name, link, quality, icon, count, value (copper, the whole stack), why, full, inSet (a kept set's, #1290)} per slot.
 -- new #40: an item you kept at the merchant waits (Live:SellDeclineState: "held" or "never") and isn't listed.
 function UI.VendorAdvised()
   local out = {}
@@ -217,7 +217,8 @@ function UI.VendorAdvised()
           or (type(i.hyperlink) == "string" and i.hyperlink:match("%[(.-)%]")) or ("item " .. tostring(id))
         out[#out + 1] = { bag = bag, slot = slot, itemID = id, name = name, count = n, value = price * n,
           link = type(i.hyperlink) == "string" and i.hyperlink or nil, quality = tonumber(i.quality), icon = i.iconFileID,
-          why = a.why and tostring(a.why) or "marked as not needed", full = a.full and tostring(a.full) or nil }
+          why = a.why and tostring(a.why) or "marked as not needed", full = a.full and tostring(a.full) or nil,
+          inSet = L and L.EquipSetKept and L.EquipSetKept(bag, slot) or nil }
       end
     end
   end
@@ -287,15 +288,16 @@ UI.SALE_PAGE, UI.SALE_ROW_H = 8, 40
 UI.QUALITY_HEX = { [0] = "ff9d9d9d", [1] = "ffffffff", [2] = "ff1eff00", [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000" }
 UI.SALE_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
--- The rows of a VendorAdvised list: {itemID, name, link, quality, icon, count, value, why, full, slots}.
+-- The rows of a VendorAdvised list: {itemID, name, link, quality, icon, count, value, why, full, inSet, slots}. A copy in
+-- an equipment set has its own row (#1290).
 function UI.SaleRows(list)
   local rows, by = {}, {}
   for _, it in ipairs(list or {}) do
-    local k = it.itemID or it.name
+    local k = tostring(it.itemID or it.name) .. (it.inSet and ":set" or "")
     local r = by[k]
     if not r then
       r = { itemID = it.itemID, name = it.name or "item", link = it.link, quality = it.quality, icon = it.icon,
-        count = 0, value = 0, why = it.why, full = it.full, slots = {} }
+        count = 0, value = 0, why = it.why, full = it.full, inSet = it.inSet, slots = {} }
       by[k] = r
       rows[#rows + 1] = r
     end
@@ -487,7 +489,7 @@ function UI:SalePopupFinish(sell, quiet)
   for k, r in ipairs(pop.rows) do
     if sell and pop.checked[k] then
       for _, it in ipairs(r.slots) do list[#list + 1] = it end
-    elseif r.itemID and not r.keep then
+    elseif r.itemID and not r.keep and not r.inSet then -- (nobody unticked those: no decline)
       keep[#keep + 1] = r.itemID
     end
   end
@@ -510,13 +512,13 @@ end
 function UI:SalePopupSell() self:SalePopupFinish(true) end
 function UI:SalePopupCancel() self:SalePopupFinish(false) end
 
--- Show the list for rows (UI.SaleRows); all checked. Returns the frame.
+-- Show the list for rows (UI.SaleRows); all checked but kept gear and set pieces. Returns the frame.
 function UI:SalePopupOpen(rows)
   if not CreateFrame or type(rows) ~= "table" or #rows == 0 then return nil end
   if UI.salePop then self:SalePopupFinish(nil, true) end
   local f = UI.saleFrame or UI.SaleBuild()
   local pop = { rows = rows, pos = 0, checked = {} }
-  for k, r in ipairs(rows) do if not r.keep then pop.checked[k] = true end end -- #385: a kept piece starts unticked
+  for k, r in ipairs(rows) do if not (r.keep or r.inSet) then pop.checked[k] = true end end -- #385, #1290
   UI.salePop = pop
   f:Show()
   self:SalePopupRender()
@@ -558,11 +560,13 @@ end
 function UI:OfferAdvisedSale()
   if self.advisedAsked then return end
   local list = UI.VendorAdvised()
-  if #list == 0 then return end
+  local ticked = {}
+  for _, it in ipairs(list) do if not it.inSet then ticked[#ticked + 1] = it end end
+  if #ticked == 0 then return end -- (#1290: set pieces alone open no window, as kept gear)
   self.advisedAsked = true
   -- #125: the items by name, count and vendor value; new #40: as a checkbox list
   -- #385: kept gear is on the list too, unticked, with its role icon and the rule
-  local what = UI.SaleText(list)
+  local what = UI.SaleText(ticked)
   local rows = UI.SaleRows(list)
   for _, r in ipairs(UI.KeptGearRows()) do rows[#rows + 1] = r end
   -- #138: DingRush's own frame, never the game's shared popups

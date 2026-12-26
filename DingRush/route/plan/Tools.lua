@@ -1,6 +1,5 @@
--- The Atlas plan's tools (new #88): the mount, XP food, First Aid, the Sleeping Bag (#485) and potions (#554), priced by
--- their payback on the plan's re-time;
--- the gold record and the price of gold.
+-- The Atlas plan's tools: the mount, XP food, First Aid, the Sleeping Bag and potions, priced by
+-- their payback on the plan's re-time; the gold record and the price of gold.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Plan = DR.Plan

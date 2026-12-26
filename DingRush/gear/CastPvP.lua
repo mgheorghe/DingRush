@@ -34,7 +34,7 @@ function P.k_for(k, pvpType)
 end
 
 function P.ctx(ctx, pvpType)
-  return { k = P.k_for(G.kn(ctx), pvpType), spec = ctx.spec, talents = ctx.talents, builds = ctx.builds }
+  return { k = P.k_for(G.kn(ctx), pvpType), spec = ctx.spec, talents = ctx.talents, builds = ctx.builds, wear = ctx.wear }
 end
 
 local function heals_others(k)
@@ -75,11 +75,55 @@ function P.foe(sh, k)
     level = sh.level }
 end
 
+-- The spell half of the focus by school (#1199): each attacker class's spells, weighted by its armor class's share and
+-- by how much of its damage is spells. Assumed from each class's main damage spells; holy can't be resisted.
+P.SCHOOLS = {
+  MAGE = { "PVP_CLOTH", 1, frost = 0.7, fire = 0.3 }, -- Frostbolt, Fire Blast
+  WARLOCK = { "PVP_CLOTH", 1, shadow = 0.8, fire = 0.2 }, -- Shadow Bolt, Corruption, Curse of Agony; Immolate
+  PRIEST = { "PVP_CLOTH", 1, shadow = 0.8, holy = 0.2 }, -- Mind Blast, Shadow Word: Pain, Mind Flay; Smite
+  DRUID = { "PVP_LEATHER", 0.6, nature = 0.5, arcane = 0.5 }, -- Wrath, Insect Swarm; Starfire, Moonfire
+  ROGUE = { "PVP_LEATHER", 0.2, nature = 1 }, -- poisons
+  SHAMAN = { "PVP_MAIL", 0.6, nature = 0.7, frost = 0.2, fire = 0.1 }, -- Lightning Bolt, Earth Shock; Frost Shock; Flame Shock
+  HUNTER = { "PVP_MAIL", 0.2, nature = 0.5, arcane = 0.5 }, -- Serpent Sting; Arcane Shot
+  PALADIN = { "PVP_PLATE", 0.3, holy = 1 }, -- seals, Judgement, Exorcism
+  WARRIOR = { "PVP_PLATE", 0 },
+}
+local PER_ARMOR = {}
+for _, row in pairs(P.SCHOOLS) do PER_ARMOR[row[1]] = (PER_ARMOR[row[1]] or 0) + 1 end
+
+-- {school = share} of the spell half of the focus, for k's armor class shares.
+function P.mix(k)
+  local out, total = {}, 0
+  for _, row in pairs(P.SCHOOLS) do
+    local w = max(k[row[1]] or 0, 0) / PER_ARMOR[row[1]] * row[2]
+    total = total + w
+    for school, part in pairs(row) do
+      if type(school) == "string" then out[school] = (out[school] or 0) + w * part end
+    end
+  end
+  for school, n in pairs(out) do out[school] = total > 0 and n / total or 0 end
+  return out
+end
+
+local MIXES = setmetatable({}, { __mode = "k" }) -- by run k: a run's armor shares don't change
+-- The share of the spell half that gets through the sheet's resistances (GearMath.resisted, #1200); casters of the
+-- character's level. Holy stays out of the shares: no resistance lowers it, All Resistances included.
+function P.unresisted(sh, k)
+  local shares = MIXES[k]
+  if not shares then
+    shares = P.mix(k)
+    shares.holy = nil
+    MIXES[k] = shares
+  end
+  return 1 - M.resisted(sh, sh.level, shares)
+end
+
 local function incoming(sh, k)
   local mob = P.foe(sh, k)
   local taken = mob.dps * mob_factor(sh, mob, k) * (1 - armor_reduction(sh.armor, mob.level, k))
   taken = taken * (sh.stopped or 1) -- a swing slowed or stunned; a slow does not touch a cast
   taken = taken + mob.spell_dps * (1 - k.PVP_SPELL_MISS / 100) * (1 + k.PVP_ENEMY_CRIT / 100 * k.SPELL_CRIT_BONUS)
+    * P.unresisted(sh, k)
   taken = taken * (sh.self_taken or 1)
   taken = taken - min(M.absorbed(sh, mob, k), taken * 0.8)
   return max(taken, 0.05)
@@ -138,18 +182,29 @@ function P.parts(sh, br, k, purpose)
     kill = burst / k.TARGET_HEALTH }
 end
 
+-- #1198: run speed shortens the seconds on foot of a fight and the gap after it (gap_s); a slow lengthens them.
+function P.run(sh, k, purpose)
+  local s = max(sh.run_speed or 0, -0.9)
+  if s == 0 then return 1 end
+  local cycle = k.PVP_FIGHT_S + (DR.GearPvPData and DR.GearPvPData.gap_s[k.PVP_TYPE] or 0)
+  local foot = min(purpose == "pvp_fc" and k.PVP_FC_RUN_S or k.PVP_RUN_S, cycle)
+  return cycle / (cycle - foot * s / (1 + s))
+end
+
 local function goal(purpose, share)
   return function(sh, br, k, sources, out)
     sources.classic, sources.assumed = true, true
     local a, got = min(max(k[share], 0), 1), P.parts(sh, br, k, purpose)
-    got.utility = M.Effects.Utility(k)
+    got.utility, got.run = M.Effects.Utility(k), P.run(sh, k, purpose)
     if out then -- #1128: Explain's parts
       G.term(out, "burst", got.burst, "dmg", a)
       G.term(out, "kill", got.kill, "share", nil, "burst")
       G.term(out, "alive_focus", got.alive, "s", 1 - a)
       G.term(out, "utility", 1 + got.utility, "x", 1)
+      G.term(out, "run", got.run, "x", 1)
+      if purpose == "pvp_heal" then G.mp5_terms(out, sh, k) end
     end
-    return got.burst ^ a * got.alive ^ (1 - a) * (1 + got.utility), got
+    return got.burst ^ a * got.alive ^ (1 - a) * (1 + got.utility) * got.run, got
   end
 end
 G.goals.pvp = goal("pvp", "PVP_KILL_SHARE")

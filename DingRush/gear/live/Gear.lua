@@ -22,12 +22,22 @@ local function once(stats, w, k, v)
   local both = PLAIN_OF[k]
   return both and w[both] and math.max(0, v - (tonumber(stats[both]) or 0)) or v
 end
-function Live.StatScoreWith(stats, w)
-  local score = 0
-  for k, v in pairs(type(stats) == "table" and stats or {}) do
-    if type(v) == "number" and w and w[k] then score = score + w[k] * once(stats, w, k, v) end
-  end
-  return score
+-- #1290: a healer's stats with spell power's healing in them once: the healing a piece lists is what is left past its
+-- spell power, or, where the weights pay healing more (a player's own), all of it is healing. The same for damage done.
+local SP, HEAL = DR.Names.KEY.sp, DR.Names.KEY.healing
+local HEAL_LONG, DAMAGE = HEAL:gsub("_SHORT$", ""), {} -- (DAMAGE: spell power's older keys, damage alone)
+for k, stat in pairs(DR.Names.API) do if stat == "sp" and k ~= SP then DAMAGE[#DAMAGE + 1] = k end end
+function Live.HealerStats(stats, w)
+  local sp = tonumber(stats[SP]) or 0
+  if sp <= 0 and not (stats[HEAL] and stats[HEAL_LONG]) then return stats end
+  local heal = math.max(tonumber(stats[HEAL]) or 0, tonumber(stats[HEAL_LONG]) or 0)
+  local out = {}
+  for k, v in pairs(stats) do out[k] = v end
+  for _, k in ipairs(DAMAGE) do if out[k] and sp > 0 then out[k] = math.max(0, out[k] - sp) end end
+  out[HEAL_LONG] = nil
+  if (w[SP] or 0) >= (w[HEAL] or 0) then out[HEAL] = heal > sp and heal - sp or nil
+  else out[SP], out[HEAL] = nil, math.max(heal, sp) end
+  return out
 end
 
 -- #125: selling gear and goods nothing needs (Live:GearSellAdvice, Live:QuestUse). One table: the
@@ -233,9 +243,8 @@ function Live.ModelWeights(tree, role, set)
   local S = DR.GearStandIn
   return S and S.For(tree, role, set) or NONE
 end
--- The talent tree the stat weights are for and its role: #119 the settings page's role, else #157 the role of the
--- talent tree you have points in (a Ret paladin whose profile says Protection gears as Ret), else the
--- profile's.
+-- The talent tree the stat weights are for and its role: the tree's own with dual spec or when it is a role set in the
+-- settings (#1289), else the settings page's (#119), else the tree's (#157: Ret over a Protection profile), else the profile's.
 function Live:GearRole()
   local cls = select(2, UnitClass("player"))
   local tree = Live.ActiveTree()
@@ -246,7 +255,9 @@ function Live:GearRole()
     for r in pairs(ok and type(rs) == "table" and rs or {}) do n, treeRole = n + 1, r end
     if n ~= 1 then treeRole = nil end -- a Feral druid tanks or deals damage: the profile says which
   end
-  local role = (DR.Role and DR.Role(nil)) or treeRole or (DR.Role and DR.Role(self.route)) or "tank"
+  local set = treeRole and DR.Roles and DR.Roles()
+  local inUse = treeRole and ((set and set[treeRole]) or DR.Talents.Groups() >= 2) and treeRole or nil
+  local role = inUse or (DR.Role and DR.Role(nil)) or treeRole or (DR.Role and DR.Role(self.route)) or "tank"
   return tree or (self.route and self.route.spec), role, cls
 end
 local function baseWeights(self)
@@ -274,6 +285,7 @@ end
 -- The same score at any weights, role and class
 function Live.ScoreAt(stats, w, role, cls)
   local E = DR.GearMath and DR.GearMath.Effects
+  if role == "healer" then stats = Live.HealerStats(stats, w) end
   local score = 0
   for k, v in pairs(stats) do
     if type(v) == "number" then

@@ -4,7 +4,7 @@ local _, DR = ...
 local PS = DR.PlanSearch
 local pairs, type, setmetatable = pairs, type, setmetatable
 
--- net: price legs on the travel network (false: the straight line x PlanSearch.path, as before #625)
+-- net: price legs on the travel network (false: the straight line x PlanSearch.path)
 PS.LegK = { net = false }
 PS.legStats = { net = 0, line = 0, sigs = 0 }
 

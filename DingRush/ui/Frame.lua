@@ -18,6 +18,15 @@ local LAYOUT = {
   { "obj4", "GameFontHighlight", 0, 14 }, { "obj5", "GameFontHighlight", 0, 14 }, { "obj6", "GameFontHighlight", 0, 14 },
   { "what", "DingRushObjectiveFont", 0, 18 }, -- the action: bigger, outlined, blue
   { "why", "GameFontHighlightSmall", 0, 12 }, -- #370: a town errand's reason
+  -- #1225: the dungeon stop card's lines (ui/DungeonCard.lua)
+  { "dc1", "GameFontHighlightSmall", 0, 12 }, { "dc2", "GameFontHighlightSmall", 0, 12 },
+  { "dc3", "GameFontHighlightSmall", 0, 12 }, { "dc4", "GameFontHighlightSmall", 0, 12 },
+  { "dc5", "GameFontHighlightSmall", 0, 12 }, { "dc6", "GameFontHighlightSmall", 0, 12 },
+  { "dc7", "GameFontHighlightSmall", 0, 12 }, { "dc8", "GameFontHighlightSmall", 0, 12 },
+  { "dc9", "GameFontHighlightSmall", 0, 12 }, { "dc10", "GameFontHighlightSmall", 0, 12 },
+  { "dc11", "GameFontHighlightSmall", 0, 12 }, { "dc12", "GameFontHighlightSmall", 0, 12 },
+  { "dc13", "GameFontHighlightSmall", 0, 12 }, { "dc14", "GameFontHighlightSmall", 0, 12 },
+  { "dc15", "GameFontHighlightSmall", 0, 12 }, { "dc16", "GameFontHighlightSmall", 0, 12 },
   { "next", "GameFontDisableSmall", 0, 12 },
   -- #150, #317: the steps ahead, a 2nd/3rd/4th... badge at their start (UI.CoreK.NEXT_STEPS of them)
   { "next2", "GameFontDisableSmall", 0, 12 }, { "next3", "GameFontDisableSmall", 0, 12 },
@@ -41,6 +50,7 @@ UI.STEP_ROWS = { "next", "next2", "next3", "next4", "next5", "next6", "next7", "
 UI.BADGE_ROWS = { "next", "next2", "next3", "next4", "next5", "next6", "next7", "next8", "dq1", "dq2", "dq3", "dq4", "dq5", "dq6",
   "dq7", "dq8", "dungeon" } -- #164: the rows that take a badge (#175: the quests tile's too)
 UI.OBJ_ROWS = { "obj1", "obj2", "obj3", "obj4", "obj5", "obj6" } -- #317
+UI.DC_ROWS = { "dc1", "dc2", "dc3", "dc4", "dc5", "dc6", "dc7", "dc8", "dc9", "dc10", "dc11", "dc12", "dc13", "dc14", "dc15", "dc16" } -- #1225
 UI.SETUP_ROWS = { "setup1", "setup2", "setup3", "setup4", "setup5", "setup6" }
 local BAR_H = 12 -- #143: the level bar (UI.XPBAR_H)
 local ROW_X = 12               -- #142: the card rows start this far in (the cards span 2 to 338)
@@ -56,7 +66,7 @@ end
 -- the objectives (#317), what, why) and next ("NEXT", dimmer: the steps ahead with their badges, then the Use / Hearthstone / how row, setup and tip). An empty card hides; the tile's height follows.
 UI.CARD_ORDER = { "xp", "now", "next" }
 UI.CARD_ROWS = { xp = { "head" }, now = { "buff", "title", "where", "hint", "obj1", "obj2", "obj3", "obj4", "obj5", "obj6", "what",
-  "why" },
+  "why", "dc1", "dc2", "dc3", "dc4", "dc5", "dc6", "dc7", "dc8", "dc9", "dc10", "dc11", "dc12", "dc13", "dc14", "dc15", "dc16" },
   next = { "next", "next2", "next3", "next4", "next5", "next6", "next7", "next8", "dq1", "dq2", "dq3", "dq4", "dq5", "dq6", "dq7",
     "dq8", "dungeon", "then", "setup1", "setup2", "setup3", "setup4", "setup5", "setup6", "tip" } }
 -- the NOW and NEXT rows that take a slot by their text (UI:RowsShown) and have a hover (the title too)
@@ -91,8 +101,10 @@ do
   local LABEL_GAP = 4     -- the bar to its label row (and the pace gauge)
   local LABEL_H = 12
   local XP_BOTTOM = 3     -- the label to the xp card's bottom border
+  local XP_CAPTION_ONLY = 9 -- #1206: the xp card's height with only its caption (max level, no label)
   -- shown: {key = true} for the rows with text (the title always has a slot); shown.caption = false: no "NEXT" caption; shown.nextBelow: the next row is no step and goes under the numbered rows (#317).
-  -- -> {rows = {key = {y, h, x, w}}, order, cards = {name = {top, bottom}} (no next without rows), captions = {name = y of its middle on the top border}, bar, label, pace (the gauge, mid-label at its right end), height, sig}
+  -- #1206: shown.maxLevel: no bar, then shown.barLabel keeps the label row, shown.planning the gauge; #1246: shown.planBar keeps the bar.
+  -- -> {rows = {key = {y, h, x, w}}, order, cards = {name = {top, bottom}} (no next without rows), captions = {name = y of its middle on the top border}, bar, label, pace (the gauge, mid-label at its right end), hover {y, h}, height, sig}
   function UI.Layout(shown)
     shown = type(shown) == "table" and shown or {}
     local L = { rows = {}, order = {}, cards = {}, captions = {} }
@@ -106,10 +118,16 @@ do
     local top = y
     L.captions.xp = y
     put("head", y + H.head / 2, UI.CAPTION_X, UI.CARD_W - 16) -- the caption: its middle on the border
-    L.bar = y - BAR_PAD
-    L.label = L.bar - BAR_H - LABEL_GAP
-    L.pace = L.label - floor((LABEL_H - UI.PACE_H) / 2)
-    y = L.label - LABEL_H - XP_BOTTOM
+    if not shown.maxLevel or shown.planBar then
+      L.bar = y - BAR_PAD
+      L.label = L.bar - BAR_H - LABEL_GAP
+      L.hover = { y = L.bar + 2, h = (L.bar + 2) - (L.label - LABEL_H) } -- the bar's top to the label's bottom
+    elseif shown.barLabel then -- #1206: at max level no bar; the label row only while it has text
+      L.label = y - BAR_PAD
+      L.hover = { y = L.label + 2, h = LABEL_H + 2 }
+    end
+    if L.label and ((L.bar and not shown.maxLevel) or shown.planning) then L.pace = L.label - floor((LABEL_H - UI.PACE_H) / 2) end
+    y = L.label and (L.label - LABEL_H - XP_BOTTOM) or (y - XP_CAPTION_ONLY)
     L.cards.xp = { top = top, bottom = y }
     y = y - UI.CARD_GAP
     top = y
@@ -148,6 +166,8 @@ do
     end
     L.height = -y + 1
     L.sig = table.concat(L.order, ",") .. (L.captions.next and ",caption" or "")
+    if not L.bar then L.sig = L.sig .. ",nobar" .. (L.label and ",label" or "") .. (L.pace and ",pace" or "") end
+    if shown.maxLevel and L.bar then L.sig = L.sig .. ",planbar" end
     return L
   end
   -- the full layout: every row but the #148 setup rows (a fresh character's list); UI.LAYOUT_SETUP has them too
@@ -155,7 +175,7 @@ do
   for _, l in ipairs(LAYOUT) do
     all[l[1]] = true
     local extra = l[1]:find("^next%d") or l[1]:find("^dq%d") or l[1] == "dungeon" or l[1] == "then" -- #175: the quests tile's rows too
-      or l[1]:find("^obj%d") or l[1] == "why" -- #317, #370
+      or l[1]:find("^obj%d") or l[1] == "why" or l[1]:find("^dc%d") -- #317, #370, #1225
     if not extra then setup[l[1]] = true end
     if not (l[1]:find("^setup") or extra) then full[l[1]] = true end
   end
@@ -177,8 +197,7 @@ function UI.XPCaption(rows, variant, dropUp)
   if not lvl then return head end
   local rest = head:gsub("^DingRush", "", 1):gsub("|cff999999Level %d+ to [^|]*|r", "", 1)
   rest = rest:gsub("^%s+", ""):gsub("%s+$", "")
-  local maxLevel = GetMaxPlayerLevel and DR.Plain and DR.Plain(GetMaxPlayerLevel())
-  if type(maxLevel) ~= "number" or maxLevel <= 1 then maxLevel = 60 end
+  local maxLevel = UI.MaxLevel()
   local text = lvl < maxLevel and format("|cffe0e0e0Level %d -> %d|r", lvl, lvl + 1) or format("|cffe0e0e0Level %d|r", lvl)
   local up = dropUp and "" or tostring(rows.levelUp or "")
   if up ~= "" then text = text .. "|cff999999" .. DOT .. up .. "|r" end
@@ -396,6 +415,18 @@ do
     end
     shown.caption = not (rows and rows.death) and (DR.Nav and DR.Nav.route) ~= nil
     shown.nextBelow = rows ~= nil and rows.nextStep ~= true and shown.next == true -- #317
+    if UI.AtMaxLevel(DR.Nav) then -- #1206: no level bar at max level; the label row while it says something
+      shown.maxLevel = true
+      shown.planBar = DR.PlanCode and DR.PlanCode.Time and DR.PlanCode.Time.Running() ~= nil or nil -- #1246
+      local labels = UI.BarLabels(rows)
+      if type(labels) == "table" and type(labels[1]) == "string" and labels[1] ~= "" then
+        shown.barLabel = true
+        self.rowSeen.barLabel = now
+      elseif type(self.rowSeen.barLabel) == "number" and now - self.rowSeen.barLabel < UI.ROW_HOLD then
+        shown.barLabel = true
+      end
+      shown.planning = rows ~= nil and type(rows.bar) == "table" and (rows.progress ~= nil or rows.bar.planning == true)
+    end
     return shown
   end
 
@@ -587,21 +618,29 @@ do
       self.tipXButton:ClearAllPoints()
       self.tipXButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, layoutY("tip"))
     end
+    -- #1206: a piece the layout has no place for (max level) hides
     if self.bar then
       self.bar:ClearAllPoints()
-      self.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 10, L.bar)
+      if L.bar then self.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 10, L.bar) end
+      self.bar:SetShown(L.bar ~= nil)
     end
     if self.barLabel then
       self.barLabel:ClearAllPoints()
-      self.barLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 10, L.label)
+      if L.label then self.barLabel:SetPoint("TOPLEFT", f, "TOPLEFT", 10, L.label) end
+      self.barLabel:SetShown(L.label ~= nil)
     end
     if self.pace then -- #143: the pace gauge at the label row's right end
       self.pace:ClearAllPoints()
-      self.pace:SetPoint("TOPLEFT", f, "TOPLEFT", 10 + INNER - UI.PACE_W, L.pace)
+      if L.pace then self.pace:SetPoint("TOPLEFT", f, "TOPLEFT", 10 + INNER - UI.PACE_W, L.pace) end
+      self.pace:SetShown(L.pace ~= nil)
     end
     if self.barHover then
       self.barHover:ClearAllPoints()
-      self.barHover:SetPoint("TOPLEFT", f, "TOPLEFT", 10, L.bar + 2)
+      if L.hover then
+        self.barHover:SetPoint("TOPLEFT", f, "TOPLEFT", 10, L.hover.y)
+        self.barHover:SetSize(INNER, L.hover.h)
+      end
+      self.barHover:SetShown(L.hover ~= nil)
     end
     self:DrawCards()
     -- the secure buttons placed by absolute position follow on their next apply (their keys carry

@@ -26,8 +26,81 @@ function PC.Find(word)
   return nil
 end
 
+-- #1241: one code, several plans: {v = 2, plans = {payload, ...}}; a reader from before refuses v 2 as newer
+PC.SET_VERSION = 2
+
+-- The code of a list of payloads (one payload: its own plain code), or nil and why
+function PC.EncodeSet(list)
+  if #list == 1 then return PC.Encode(list[1]) end
+  if #list == 0 then return nil, "no plans" end
+  for _, v in ipairs(list) do
+    local code, why = PC.Validate(v)
+    if code then return nil, why end
+  end
+  local T = DR.Text
+  local out = T and T.Pack(PC.KIND, { v = PC.SET_VERSION, plans = list }, false)
+  if not out then return nil, "LibDeflate is not loaded" end
+  return out[1]
+end
+
+-- The payloads of a code holding several plans; {} for any other text (PC.Decode reads it); nil and why when broken
+function PC.DecodeSet(text)
+  text = tostring(text or "")
+  local T = DR.Text
+  if not T or #text > PC.K.MAX_CHARS then return {} end
+  local v = T.Unpack(text, PC.KIND)
+  if type(v) ~= "table" or v.v ~= PC.SET_VERSION or type(v.plans) ~= "table" then return {} end
+  if #v.plans == 0 then return nil, "the code holds no plan" end
+  for i, p in ipairs(v.plans) do
+    local code, why = PC.Validate(p)
+    if code then return nil, format("plan %d: %s", i, why) end
+  end
+  return v.plans
+end
+
+-- Save every plan of a set under its own name. -> the saved names, or nil and why
+local function saveSet(list)
+  local names = {}
+  for _, p in ipairs(list) do
+    local one, why = PC.Encode(p)
+    if not one then return nil, why end
+    local i, no = PC.Save(tostring(p.name or ""), one)
+    if not i then return nil, no end
+    names[#names + 1] = PC.Saved()[i].name
+  end
+  return names
+end
+
+-- Save and tick every plan of a set (/dr plan paste, Run). -> the step count, or nil and why
+local function runSet(list)
+  local names, why = saveSet(list)
+  if not names then return nil, why end
+  local Pl, n, ticked, last = DR.Plans, 0, 0, nil
+  for k, name in ipairs(names) do
+    for _, e in ipairs(Pl.List()) do
+      if e.kind == "custom" and e.name == name then
+        local ok, no = Pl.Tick(e)
+        if ok then ticked, n = ticked + 1, n + #list[k].steps
+        else last = no; say(format("plan code: %s not ticked: %s", name, tostring(no))) end
+        break
+      end
+    end
+  end
+  if ticked == 0 then return nil, last or "none of its plans could be ticked" end
+  say(format("plan code: %d plans saved, %d ticked", #names, ticked))
+  return n
+end
+
 -- Save a code under a name (the same name is replaced). -> index, or nil and why
+-- A code of several plans saves each under its own name (the given one is not used). -> the first's index
 function PC.Save(name, text)
+  local set, broken = PC.DecodeSet(text)
+  if not set then return nil, broken end
+  if set[1] then
+    local names, why = saveSet(set)
+    if not names then return nil, why end
+    return (PC.Find(names[1]))
+  end
   local v, _, msg = PC.Decode(text)
   if not v then return nil, msg end
   name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -46,6 +119,7 @@ function PC.Delete(word)
   if not i then return nil, "no saved plan " .. tostring(word) end
   local on = PC.Running() == p.name
   tremove(PC.Saved(), i)
+  if DR.Plans and not on then DR.Plans.Moved(p.name) end -- #1229: its tick goes too
   if on then DR.Only.Clear() end -- (#860: you were on it: back to your plan)
   return p.name
 end
@@ -53,7 +127,7 @@ end
 -- The saved plan that runs now, by name; nil when another code, a level range or none does
 function PC.Running()
   local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
-  return type(R) == "table" and R.code and not R.range and not R.dungeon and R.name or nil
+  return type(R) == "table" and R.code and not R.pool and not R.range and not R.dungeon and not R.attune and R.name or nil
 end
 
 function PC.Rename(word, name)
@@ -64,12 +138,16 @@ function PC.Rename(word, name)
   local j = PC.Find(name)
   if j and j ~= i then return nil, "a plan is called that already" end
   if PC.Running() == p.name then DingRushLog.lpOnly.name = name end
+  if DR.Plans then DR.Plans.Moved(p.name, name) end -- #1229: it keeps its tick
   p.name = name
   return name
 end
 
 -- Run a code's text. -> the step count, or nil and why
 function PC.RunText(text, name)
+  local set, broken = PC.DecodeSet(text)
+  if not set then return nil, broken end
+  if set[1] then return runSet(set) end
   local v, _, msg = PC.Decode(text)
   if not v then return nil, msg end
   return PC.Run(v, name)

@@ -1,5 +1,5 @@
 -- The attack-table caps (#393). The numbers are the Classic table.
--- Which taunt rolls spell hit is from SpellCategories on Forever build 1.60.1.71309, not a guess.
+-- Which taunt rolls spell hit is from SpellCategories on Forever build 1.60.1.71619, not a guess.
 -- The Gear page reads Lines at show time. Caps() is the same math on a sheet the tests pass in.
 local _, DR = ...
 
@@ -289,14 +289,16 @@ local function clip(m, n, t)
   return (1 - s) + s * min(1, t / (max(n, 1) * dot))
 end
 
+-- skip.nuke: the mana the caster's bolt may count on, less what the other spells took of it (#1282).
 local function fight_plan(meta, t, mana, mp5, root, k, skip, opener)
   local gain = GT.Pull(meta, root, k, t, opener)
   local leftT, leftM, casts = t + gain, mana + mp5 / 5 * t, {}
+  local spare = skip and skip.nuke and leftM - skip.nuke or 0
   for _, group in ipairs(FIGHT_GROUPS) do
     for i, m in ipairs(meta) do
       if m.role == group then
         local cap = m.c > 0 and leftT / m.c or HI_S
-        if m.cost > 0 then cap = min(cap, max(leftM, 0) / m.cost) end
+        if m.cost > 0 then cap = min(cap, max(m.nuke and leftM - spare or leftM, 0) / m.cost) end
         local want = group == "filler" and cap or max(1, t * m.per)
         if skip and skip[i] then want = 0 end
         local n = max(0, min(want, cap))
@@ -341,22 +343,22 @@ function GT.Timeline(rows, meta, hp, mana, mp5, root, k, skip)
   return t
 end
 
--- The seconds away of the shortest kill cycle (`cycle(br)`), its rates left in `rows`: over every
--- choice of the spells cast, so a better wand (#604) or more spell damage (#898) never makes it longer; a caster spec without
--- a wand keeps its cast-time spell in every choice, and may spend no more than the level's bare mana. br: the fixed fields.
+-- The seconds away of the shortest kill cycle (`cycle(br)`), its rates left in `rows`: over every choice of the spells cast, so a better
+-- wand (#604), spell damage (#898) or mana (#1282) never makes it longer; without a wand the cast-time spell stays in every choice, and a
+-- choice spends the bare mana at most, or that much on the bolt. No choice for a swing only out of mana (`last`). br: the fixed fields.
 function GT.Shortest(sh, rows, meta, hp, root, k, caster, br, cycle)
   local keep, spells, wand, swung, held, best, awayS = {}, {}, false, false, false, nil, 0
-  for _, m in ipairs(meta) do if m.role == "white" then wand, swung = wand or m.base > 0, swung or m.swung end end
+  for _, m in ipairs(meta) do if m.role == "white" and not m.last then wand, swung = wand or m.base > 0, swung or m.swung end end
   for i, m in ipairs(meta) do
     if swung and m.nuke then held = true
     elseif m.role and m.role ~= "white" then spells[#spells + 1] = i end
   end
   br.abilities = rows
   local plans = wand and 2 ^ #spells or 1
-  for n = 0, (held and 2 or 1) * plans - 1 do -- the bits of n: the spells left out, the last one lowest; then with the bare mana
-    local skip = {}
+  for n = 0, (held and 3 or 1) * plans - 1 do -- the bits of n: the spells left out, the last one lowest; then with the bare mana
+    local skip = { nuke = n >= 2 * plans and sh.mana_bare or nil }
     for j, i in ipairs(spells) do skip[i] = floor(n / 2 ^ (#spells - j)) % 2 == 1 end
-    local all = n < plans
+    local all = n < plans or n >= 2 * plans
     local t, away = GT.Timeline(rows, meta, hp, all and sh.mana or min(sh.mana_bare, sh.mana), all and sh.mp5 or 0, root, k, skip), 0
     if not t then break end
     if caster then away = min(t, GT.Away(meta, t > GT.Away(meta, 0) and root or 0)) end
@@ -415,6 +417,14 @@ function GT.Alone(abilities, hold, k)
     end
   end
   return out
+end
+
+-- Effects.RowRate (#1197): hits a second and the share of the time hitting; gs: shots and wands too (client proc flags)
+function GT.HitRate(row, often, land, speed, shot, ranged)
+  local swing, sp = row.g and (ranged and often.shoot or often.swing) or 1, row.gs and not ranged and tonumber(shot) or 0
+  if sp <= 0 then return speed > 0 and land / speed or 0, swing end
+  local a, b = speed > 0 and often.swing or 0, often.shoot
+  return a + b > 0 and (a * land / max(speed, 1e-9) + b * land / sp) / (a + b) or 0, min(1, often.swing + b)
 end
 
 -- The share of a mob's swings that land (hit, crit, crush, block): each pushes a cast back (#564).

@@ -47,6 +47,7 @@ function A.Apply(sh, char, ctx, purpose, rows, ranks)
   local late, copied
   local items = char.items or {}
   if DR.GearSets then items = DR.GearSets.With(items, char.owned, G.kn(ctx).TARGET_PLAYER, char.noBonus) end
+  items = G.with_race(items, char)
   for _, it in ipairs(items) do
     for _, e in ipairs(A.Of(it, char.class) or {}) do
       if e.k then

@@ -6,20 +6,18 @@ DR.GearMath.Register("PALADIN", {
   abilities = {
     Consecration = {
       {
-        classic = true,
         cooldown_s = 8,
         effects = {
           {
             duration_s = 8,
             every_s = 1,
             kind = "periodic_damage",
-            max = 8,
-            min = 8,
+            max = 6,
+            min = 6,
             school = "holy",
             sp_coef = 0.042,
+            src = "game",
             ticks = 8,
-            total_max = 64,
-            total_min = 64,
           },
         },
         id = 26573,
@@ -28,20 +26,18 @@ DR.GearMath.Register("PALADIN", {
         rank = 1,
       },
       {
-        classic = true,
         cooldown_s = 8,
         effects = {
           {
             duration_s = 8,
             every_s = 1,
             kind = "periodic_damage",
-            max = 15,
-            min = 15,
+            max = 10,
+            min = 10,
             school = "holy",
             sp_coef = 0.042,
+            src = "game",
             ticks = 8,
-            total_max = 120,
-            total_min = 120,
           },
         },
         id = 20116,
@@ -50,20 +46,18 @@ DR.GearMath.Register("PALADIN", {
         rank = 2,
       },
       {
-        classic = true,
         cooldown_s = 8,
         effects = {
           {
             duration_s = 8,
             every_s = 1,
             kind = "periodic_damage",
-            max = 24,
-            min = 24,
+            max = 17,
+            min = 17,
             school = "holy",
             sp_coef = 0.042,
+            src = "game",
             ticks = 8,
-            total_max = 192,
-            total_min = 192,
           },
         },
         id = 20922,
@@ -72,20 +66,18 @@ DR.GearMath.Register("PALADIN", {
         rank = 3,
       },
       {
-        classic = true,
         cooldown_s = 8,
         effects = {
           {
             duration_s = 8,
             every_s = 1,
             kind = "periodic_damage",
-            max = 35,
-            min = 35,
+            max = 28,
+            min = 28,
             school = "holy",
             sp_coef = 0.042,
+            src = "game",
             ticks = 8,
-            total_max = 280,
-            total_min = 280,
           },
         },
         id = 20923,
@@ -94,20 +86,18 @@ DR.GearMath.Register("PALADIN", {
         rank = 4,
       },
       {
-        classic = true,
         cooldown_s = 8,
         effects = {
           {
             duration_s = 8,
             every_s = 1,
             kind = "periodic_damage",
-            max = 48,
-            min = 48,
+            max = 39,
+            min = 39,
             school = "holy",
             sp_coef = 0.042,
+            src = "game",
             ticks = 8,
-            total_max = 384,
-            total_min = 384,
           },
         },
         id = 20924,
@@ -241,7 +231,7 @@ DR.GearMath.Register("PALADIN", {
     ["Holy Light"] = {
       {
         cast_s = 2.5,
-        classic = true,
+        client_max_level = 5,
         effects = {
           {
             kind = "heal",
@@ -249,6 +239,8 @@ DR.GearMath.Register("PALADIN", {
             min = 39,
             per_level = 0.8,
             school = "holy",
+            sp_coef = 0.714,
+            src = "game",
           },
         },
         id = 635,
@@ -259,7 +251,7 @@ DR.GearMath.Register("PALADIN", {
       },
       {
         cast_s = 2.5,
-        classic = true,
+        client_max_level = 11,
         effects = {
           {
             kind = "heal",
@@ -267,6 +259,8 @@ DR.GearMath.Register("PALADIN", {
             min = 76,
             per_level = 1.1,
             school = "holy",
+            sp_coef = 0.714,
+            src = "game",
           },
         },
         id = 639,
@@ -472,6 +466,7 @@ DR.GearMath.Register("PALADIN", {
     },
     Judgement = {
       {
+        client_cost_pct = 6,
         cooldown_s = 10,
         effects = {},
         id = 20271,
@@ -588,7 +583,7 @@ DR.GearMath.Register("PALADIN", {
         rank = 1,
       },
       {
-        classic = true,
+        client_max_level = 16,
         effects = {
           {
             kind = "damage",
@@ -596,7 +591,8 @@ DR.GearMath.Register("PALADIN", {
             min = 25,
             per_level = 1.9,
             school = "holy",
-            sp_coef = 0.312,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 20280,
@@ -606,7 +602,7 @@ DR.GearMath.Register("PALADIN", {
         rank = 2,
       },
       {
-        classic = true,
+        client_max_level = 24,
         effects = {
           {
             kind = "damage",
@@ -614,7 +610,8 @@ DR.GearMath.Register("PALADIN", {
             min = 39,
             per_level = 2.4,
             school = "holy",
-            sp_coef = 0.462,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 20281,
@@ -624,7 +621,7 @@ DR.GearMath.Register("PALADIN", {
         rank = 3,
       },
       {
-        classic = true,
+        client_max_level = 32,
         effects = {
           {
             kind = "damage",
@@ -632,7 +629,8 @@ DR.GearMath.Register("PALADIN", {
             min = 57,
             per_level = 2.8,
             school = "holy",
-            sp_coef = 0.5,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 20282,
@@ -642,7 +640,7 @@ DR.GearMath.Register("PALADIN", {
         rank = 4,
       },
       {
-        classic = true,
+        client_max_level = 40,
         effects = {
           {
             kind = "damage",
@@ -650,7 +648,8 @@ DR.GearMath.Register("PALADIN", {
             min = 78,
             per_level = 3.1,
             school = "holy",
-            sp_coef = 0.5,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 20283,
@@ -660,7 +659,7 @@ DR.GearMath.Register("PALADIN", {
         rank = 5,
       },
       {
-        classic = true,
+        client_max_level = 48,
         effects = {
           {
             kind = "damage",
@@ -668,7 +667,8 @@ DR.GearMath.Register("PALADIN", {
             min = 102,
             per_level = 3.8,
             school = "holy",
-            sp_coef = 0.5,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 20284,
@@ -678,7 +678,7 @@ DR.GearMath.Register("PALADIN", {
         rank = 6,
       },
       {
-        classic = true,
+        client_max_level = 56,
         effects = {
           {
             kind = "damage",
@@ -686,7 +686,8 @@ DR.GearMath.Register("PALADIN", {
             min = 131,
             per_level = 4.1,
             school = "holy",
-            sp_coef = 0.5,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 20285,
@@ -696,7 +697,7 @@ DR.GearMath.Register("PALADIN", {
         rank = 7,
       },
       {
-        classic = true,
+        client_max_level = 64,
         effects = {
           {
             kind = "damage",
@@ -704,7 +705,8 @@ DR.GearMath.Register("PALADIN", {
             min = 162,
             per_level = 4.1,
             school = "holy",
-            sp_coef = 0.5,
+            sp_coef = 0.429,
+            src = "game",
           },
         },
         id = 20286,
@@ -1114,14 +1116,14 @@ DR.GearMath.Register("PALADIN", {
     parry = 5,
     spell_crit_base = 3.7,
     spirit_regen = {
-      base = 7.5,
-      per_spi = 0.1,
+      base = 6.25,
+      per_spi = 0.125,
     },
   },
   points_per_row = 5,
   pools = {
-    hp = {28,26,34,42,50,58,66,84,92,100,108,116,124,132,131,141,152,164,177,191,206,222,239,247,266,286,307,329,342,366,391,407,434,462,481,511,542,564,597,621,656,682,719,747,786,816,857,889,922,966,1001,1037,1084,1122,1161,1201,1252,1294,1337,1381},
-    mana = {59,64,84,90,112,120,129,154,165,192,205,219,249,265,282,315,334,354,390,412,435,459,499,525,552,579,621,648,675,702,729,756,798,825,852,879,906,933,960,987,1014,1041,1068,1110,1137,1164,1176,1203,1230,1257,1284,1311,1338,1365,1392,1419,1446,1458,1485,1512},
+    hp = {18,26,34,42,50,58,66,84,92,100,108,116,124,132,131,141,152,164,177,191,206,222,239,247,266,286,307,329,342,366,391,407,434,462,481,511,542,564,597,621,656,682,719,747,786,816,857,889,922,966,1001,1037,1084,1122,1161,1201,1252,1294,1337,1381},
+    mana = {60,64,84,90,112,120,129,154,165,192,205,219,249,265,282,315,334,354,390,412,435,459,499,525,552,579,621,648,675,702,729,756,798,825,852,879,906,933,960,987,1014,1041,1068,1110,1137,1164,1176,1203,1230,1257,1284,1311,1338,1365,1392,1419,1446,1458,1485,1512},
   },
   races = {
     Dwarf = {
@@ -1136,22 +1138,31 @@ DR.GearMath.Register("PALADIN", {
         {
           classes = "all",
           gear = true,
-          kind = "skill",
-          name = "Gun Specialization",
-          skill = "gun",
-          src = "classic",
-          value = 5,
+          kind = "hit_pct",
+          name = "Artisan's Precision",
+          src = "client",
+          value = 1,
         },
         {
           classes = "all",
           gear = true,
-          kind = "resist",
-          name = "Frost Resistance",
-          schools = {
-            "frost",
+          kind = "damage_vs",
+          name = "Big Game Hunter",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.25,
+              wm = 0.0469,
+              wp = 0,
+              wr = 0.025,
+            },
           },
-          src = "classic",
-          value = 10,
+          src = "client",
+          type = "beast",
+          value = 5,
         },
       },
       src = "classic",
@@ -1160,7 +1171,7 @@ DR.GearMath.Register("PALADIN", {
       base = {
         agi = {20,21,21,22,22,23,23,24,24,25,25,26,27,27,28,28,29,30,30,31,32,32,33,34,34,35,36,36,37,38,39,39,40,41,42,43,43,44,45,46,47,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65},
         int = {20,21,21,22,22,23,24,24,25,25,26,27,27,28,29,29,30,31,31,32,33,34,34,35,36,37,37,38,39,40,41,42,42,43,44,45,46,47,48,49,50,51,52,52,53,54,56,57,58,59,60,61,62,63,64,65,66,68,69,70},
-        spi = {22,23,23,24,25,25,26,26,27,28,29,29,30,31,31,32,33,34,34,35,36,37,38,38,39,40,42,43,44,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,63,65,66,67,68,69,70,72,73,74,75,77,78},
+        spi = {23,24,24,25,26,26,27,27,28,29,30,30,31,33,33,34,35,36,36,37,38,39,40,40,41,42,44,45,46,46,47,48,49,50,51,52,53,55,56,57,58,59,60,61,62,63,64,66,68,69,70,71,72,73,75,77,78,79,81,82},
         sta = {22,23,24,25,26,27,28,28,29,30,31,32,33,34,36,37,38,39,40,41,42,43,44,46,47,48,49,50,52,53,54,56,57,58,60,61,62,64,65,67,68,70,71,73,74,76,77,79,81,82,84,86,87,89,91,93,94,96,98,100},
         str = {22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,38,39,40,41,42,43,45,46,47,48,50,51,52,54,55,56,58,59,61,62,64,65,67,68,70,71,73,74,76,78,79,81,83,84,86,88,90,92,93,95,97,99,101,103,105},
       },
@@ -1168,29 +1179,19 @@ DR.GearMath.Register("PALADIN", {
         {
           classes = "all",
           gear = true,
-          kind = "skill",
-          name = "Sword Specialization",
-          skill = "sword",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Mace Specialization",
-          skill = "mace",
-          src = "classic",
-          value = 5,
+          kind = "crit_pct",
+          name = "Ruthless",
+          src = "client",
+          value = 1,
         },
         {
           classes = "all",
           gear = true,
           kind = "stat_pct",
           name = "The Human Spirit",
-          src = "classic",
+          src = "client",
           stat = "spi",
-          value = 5,
+          value = 10,
         },
       },
       src = "classic",
@@ -1205,15 +1206,29 @@ DR.GearMath.Register("PALADIN", {
       },
       racials = {
         {
-          classes = "all",
-          gear = true,
-          kind = "resist",
-          name = "Shadow Resistance",
-          schools = {
-            "shadow",
+          classes = {
+            "PALADIN",
+            "ROGUE",
+            "WARRIOR",
           },
-          src = "classic",
-          value = 10,
+          gear = true,
+          kind = "proc",
+          name = "Touch of the Grave",
+          rows = {
+            {
+              back = 1.25,
+              c = 20,
+              g = 1,
+              gs = 1,
+              hp = 4,
+              icd = 15,
+              n = "Touch of the Grave",
+              on = "any",
+              s = "shadow",
+            },
+          },
+          src = "client",
+          value = 4,
         },
       },
       src = "derived",
@@ -1538,7 +1553,7 @@ DR.GearMath.Register("PALADIN", {
         },
         {
           armor = "ignore",
-          cost = 140,
+          cost = "rank",
           crit = true,
           enabled = false,
           kind = "weapon_proc",
@@ -1560,7 +1575,8 @@ DR.GearMath.Register("PALADIN", {
           armor = "ignore",
           before = "Seal of Command",
           cooldown = 8,
-          cost = 0,
+          cost = "rank",
+          cost_rank = "Judgement",
           flat_per_level = 2.2,
           kind = "spell",
           level = 4,
@@ -1573,6 +1589,8 @@ DR.GearMath.Register("PALADIN", {
         {
           armor = "ignore",
           cooldown = 8,
+          cost = "rank",
+          cost_rank = "Judgement",
           kind = "strike",
           level = 4,
           name = "Judgement",
@@ -1586,6 +1604,8 @@ DR.GearMath.Register("PALADIN", {
         {
           armor = "ignore",
           cooldown = 60,
+          cost = "rank",
+          cost_rank = "Judgement",
           enabled = false,
           kind = "strike",
           level = 4,
@@ -1759,6 +1779,11 @@ DR.GearMath.Register("PALADIN", {
           kind = "rating",
           per_rank = 1,
           stat = "hit",
+        },
+        {
+          kind = "rating",
+          per_rank = 1,
+          stat = "spell_hit",
         },
       },
       gear = "model",

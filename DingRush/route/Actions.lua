@@ -320,8 +320,19 @@ function Actions.SourceItems(q)
   return ids
 end
 
+-- #1295: the item the client's quest log shows a Use button for, for a quest whose item no database names. -> id or nil
+local function logItem(q)
+  local QL = C_QuestLog
+  local special = GetQuestLogSpecialItemInfo or (QL and QL.GetQuestLogSpecialItemInfo)
+  local idx = special and QL and QL.GetLogIndexForQuestID and QL.GetLogIndexForQuestID(q)
+  if not idx then return nil end
+  local ok, link = pcall(special, idx)
+  link = ok and DR.Plain(link) or nil
+  return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+end
+
 -- The quest item of quest q to use, in your bags: its sourceItemId, else one of its requiredSourceItems, with a Use
--- spell or named by the quest's text ("Use the Tallstrider Call", #740). -> item id or nil
+-- spell or named by the quest's text ("Use the Tallstrider Call", #740), else the quest log's own. -> item id or nil
 local doneObjItems = {}
 function Actions.UseItem(q)
   local QDB = DR.Data.Quests()
@@ -329,6 +340,8 @@ function Actions.UseItem(q)
   for _, id in ipairs(Actions.SourceItems(q)) do
     if itemCount(id) > 0 and usable(q, id, QDB) then return id end
   end
+  local own = logItem(q)
+  if own and itemCount(own) > 0 then return own end
   -- #842: a finished objective item with a Use spell (Shay's Bell) is the use item while another objective is open
   local open = DR.Live and DR.Live.logOpen and DR.Live.logOpen[q]
   local QL = C_QuestLog
@@ -482,23 +495,62 @@ function Actions.NowQuest(step)
   return type(step) == "table" and step.type == "COMPLETE" and step.q or nil
 end
 
+-- #1295: yards from (map, x, y) to the nearest NPC or object use action a's item is for: its open kill or object
+-- objectives' spawns, 0 when one of the NPCs is your target. nil: none known here.
+local entries = {}
+local function targetNpc()
+  if not (UnitExists and UnitGUID and UnitExists("target")) then return nil end
+  local g = DR.Plain(UnitGUID("target"))
+  local kind, id = (type(g) == "string" and g or ""):match("^(%a+)%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+  return (kind == "Creature" or kind == "Vehicle") and tonumber(id) or nil
+end
+local function targetDist(a, map, x, y)
+  local L, best = DR.Live, nil
+  if not (L and L.HereEntry and L.EntryNearest) then return nil end
+  local npc = targetNpc()
+  for _, ob in ipairs(L.logOpen and L.logOpen[a.q] or {}) do
+    local t = type(ob.o) == "table" and DR.Plain(ob.o.type)
+    if (t == "monster" or t == "object") and (not a.idx or a.idx == ob.i) then
+      local key = a.q .. ":" .. ob.i
+      local e = entries[key]
+      if not e then
+        local ok, objs = pcall(C_QuestLog.GetQuestObjectives, a.q)
+        e = L:HereEntry(a.q, ob.i, ob.label, ok and type(objs) == "table" and #objs or 0)
+        entries[key] = e
+      end
+      for _, id in ipairs(npc and e and e.npcs or {}) do if id == npc then return 0 end end
+      local d = e and not e.cloth and L:EntryNearest(e, map, x / 100, y / 100)
+      if d and (not best or d < best) then best = d end
+    end
+  end
+  return best
+end
+
+-- Yards from you to where use action a's item is used: its place, or the NPC or object it is for. nil: not known.
+function Actions.UseDist(a)
+  local map, x, y = DR.Pos()
+  local PD = DR.Nav and DR.Nav.PointDistance
+  if not (map and x and y and PD) then return nil end
+  nearRef.map, nearRef.x, nearRef.y = map, x, y
+  local d = a.place and PD(nearRef, a.place)
+  local t = targetDist(a, map, x, y)
+  if t and (not d or t < d) then d = t end
+  return d
+end
+
 -- #740: the nearest open use action within yd of its place, of any log quest but skipQ, item in your bags -> a, distance
 -- (step: the NOW step, so its quest's actions come from the same memo as Pick's).
 function Actions.NearUse(yd, skipQ, step)
   local n = useQuests()
   if n == 0 then return nil end
-  local map, x, y = DR.Pos()
-  local PD = DR.Nav and DR.Nav.PointDistance
-  if not (map and x and y and PD) then return nil end
-  nearRef.map, nearRef.x, nearRef.y = map, x, y
   local best, bd
   local nowQ = step and Actions.NowQuest(step)
   for i = 1, n do
     local q = withUse[i]
     if q ~= skipQ then
       for _, a in ipairs(Actions.ForQuest(q, q == nowQ and step or nil)) do
-        if a.kind == "use" and a.item and a.place and itemCount(a.item) > 0 and not Actions.Done(a) then
-          local d = PD(nearRef, a.place)
+        if a.kind == "use" and a.item and itemCount(a.item) > 0 and not Actions.Done(a) then
+          local d = Actions.UseDist(a)
           if d and d <= (yd or 0) and (not bd or d < bd) then best, bd = a, d end
         end
       end

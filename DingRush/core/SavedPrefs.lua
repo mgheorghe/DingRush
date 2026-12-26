@@ -418,7 +418,40 @@ do
     if I.dungeonsOff then return "off" end
     return I.dungeonAll and "once" or "pay"
   end
+  -- #1240: a dungeon that is a goal of its own (its tick), or one of "every one once"; off and left out: false
+  function DR.DungeonTicked(key)
+    local I = index()
+    if I.dungeonsOff or I.dungeonSkip[key] ~= nil then return false end
+    return I.dungeonAll ~= nil or I.dungeon[key] ~= nil
+  end
+  local function dropGoals(list) -- the single dungeon goals out of the list. -> were there any
+    local n = #list
+    for i = n, 1, -1 do
+      local o = list[i]
+      if type(o) == "table" and o.kind == "dungeon" and o.key ~= "*" and not o.avoid then table.remove(list, i) end
+    end
+    return #list < n
+  end
+  -- #1240: these dungeons, and no others, are goals (keys: a list); the mode becomes "pay", the ones left out stay so
+  function DR.SetDungeonGoals(keys)
+    local p = DR.Prefs()
+    local list = type(p.objectives) == "table" and p.objectives or {}
+    dropGoals(list)
+    local _, all = findObj(list, "dungeon", "*")
+    if all then table.remove(list, all) end
+    for _, k in ipairs(keys) do
+      local o, i = cleanObjective({ kind = "dungeon", key = tostring(k), n = 1 }), select(2, findObj(list, "dungeon", tostring(k)))
+      list[i or #list + 1] = o
+    end
+    p.objectives = #list > 0 and list or nil
+    exportLegacy(p)
+    mark(p)
+    DR.PrefsChanged("objectives")
+    return true
+  end
+  -- A mode other than today's takes the single goals with it: "pay" leaves every dungeon to its price (#1240)
   function DR.SetDungeonMode(mode)
+    if (mode or "pay") ~= DR.DungeonMode() and type(DR.Prefs().objectives) == "table" then dropGoals(DR.Prefs().objectives) end
     if mode == "off" then return DR.SetObjective("dungeon", "*", { avoid = true }) end
     if mode == "once" then return DR.SetObjective("dungeon", "*", { n = 1 }) end
     if mode == "pay" or mode == nil then return DR.SetObjective("dungeon", "*", nil) end

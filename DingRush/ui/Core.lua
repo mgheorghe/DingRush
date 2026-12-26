@@ -362,6 +362,10 @@ whereAt = UI.PosDep(whereAt)
 
 local function whereText(Nav, s)
   local t = Nav.arrow
+  if type(t) == "table" and t.wayLink then -- #1220: the link of the target's way you are on
+    local d, dx, dy = Nav.Vector(t.map, t.x, t.y)
+    return t.wayLink.title .. distPart(Nav, d, dx, dy, t.map, t.x, t.y)
+  end
   -- #110: a target in a cave: the entrance with its distance, or "find the entrance" (no yard count)
   local okC, cv = pcall(function() return DR.Caves and DR.Caves:Where(Nav) end)
   if not okC then DR:Error("ui caves where", cv)

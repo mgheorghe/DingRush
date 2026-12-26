@@ -169,7 +169,7 @@ function Report.Show()
   local r, err = Report.Build(Report.Gather())
   if not r then DR.Print("The bug report could not be built (" .. tostring(err) .. ").") return end
   DR.Print(r.header .. ". Copy the text and paste it into the bug report. It is not sent.")
-  if DR.Share and DR.Share.ShowText then DR.Share.ShowText(r.parts, r.header, "Bug report", "Read it first; it holds no names.") end
+  if DR.Share and DR.Share.ShowText then DR.Share.ShowText(r.parts, "It holds no names, and nothing has been sent. Paste it into the bug report.", "Bug report") end
 end
 
 DR.commands = DR.commands or {}

@@ -163,8 +163,16 @@ end
 
 local COSTED = { spell = true, heal = true, per_swing = true, on_block = true }
 
+-- A cost in percent of the base mana (the client's PowerCostPct: Judgement 6%, Arcane Shot 11%), in mana at the level (#1201).
+local function pct_cost(doc, rank, level)
+  local pct = tonumber(rank.client_cost_pct)
+  if not pct then return nil end
+  local pool = doc.pools and doc.pools.mana or {}
+  return pct / 100 * (tonumber(pool[min(max(level, 1), 60)]) or 0)
+end
+
 -- Before the talent edits, so they apply (#441): rows not learned yet are dropped, cast "rank" takes the rank's
--- cast time, cost "rank" its mana; a costed kind takes the client's cost when read. The rows are shared: copy to change.
+-- cast time, cost "rank" its mana (cost_rank: another spell's); a costed kind takes the client's cost when read. The rows are shared: copy to change.
 local function by_level(doc, abilities, level)
   local at = rowsAt[abilities]
   if not at or at.doc ~= doc then at = { doc = doc, often = {} }; rowsAt[abilities] = at end
@@ -177,7 +185,8 @@ local function by_level(doc, abilities, level)
       local secs = raw.cast == "rank" and rank and tonumber(rank.cast_s)
       if secs and secs > 0 then ab.cooldown = secs end
       if raw.cost == "rank" then
-        ab.cost = rank and (tonumber(rank.client_cost) or tonumber(rank.mana)) or 0
+        local of = raw.cost_rank and rank_of(doc, { name = raw.cost_rank }, level) or rank -- Judgement's own cost (#1201)
+        ab.cost = of and (pct_cost(doc, of, level) or tonumber(of.client_cost) or tonumber(of.mana)) or 0
       elseif rank and rank.client_cost ~= nil and COSTED[raw.kind] then
         ab.cost = rank.client_cost
       end

@@ -103,7 +103,7 @@ TN.HearthState = hearthState
 
 -- the way p summed up for the step window (TN.Way)
 local function summed(p)
-  local w = { sec = p.sec, yd = 0, direct = p.direct and true or false, how = p.how, walkTo = 0 }
+  local w = { sec = p.sec, legs = p.legs, yd = 0, direct = p.direct and true or false, how = p.how, walkTo = 0 }
   local parts = {}
   for _, l in ipairs(p.legs) do
     w.yd = w.yd + (l.yd or 0)
@@ -145,8 +145,34 @@ local function keepW(w, s0)
   w.gen, w.genT = jg, now()
   return w
 end
+local wayOf
 function TN.Way(a, b, off)
   if not (hasPos(a) and hasPos(b)) then return nil end
+  local c, ws, wyd, ps, pyd = S.viaWay(a, b, S.footRun(S.cost()))
+  if not c then return wayOf(a, b, off) end
+  -- #1220: the chain out of a, the way between, the chain in to b
+  if not c.from then return { sec = ws, yd = wyd, how = "way", direct = false, walkTo = ws } end
+  local m = wayOf(c.from, c.to, off)
+  local h = ps > 0 and not off and not (m and m.hearth) and hearthState() or nil
+  if h and h.cd <= 0 then -- (cast on the spot the Hearthstone also saves the way out)
+    local inn = { map = h.map, x = h.x, y = h.y }
+    local on = TN.Path(inn, c.to)
+    if on and (not m or K.HEARTH_CAST + on.sec + K.HEARTH_GAIN < ps + m.sec) then
+      local legs = { { mode = "hearth", from = { map = a.map, x = a.x, y = a.y }, to = inn, sec = K.HEARTH_CAST, name = h.name,
+        fromName = "Hearthstone", yd = 0 } }
+      for _, l in ipairs(on.legs) do legs[#legs + 1] = l end
+      m = summed({ sec = K.HEARTH_CAST + on.sec, legs = legs })
+      m.hearth = true
+    end
+  end
+  if not m then return nil end
+  local w = {}
+  for k, v in pairs(m) do w[k] = v end
+  if m.hearth then ws, wyd, ps = ws - ps, wyd - pyd, 0 end
+  w.sec, w.yd, w.walkTo, w.direct, w.how = m.sec + ws, (m.yd or 0) + wyd, (m.walkTo or 0) + ps, false, "way"
+  return w
+end
+function wayOf(a, b, off)
   local g = graph()
   if not g then return nil end
   local h = (not off) and hearthState() or nil

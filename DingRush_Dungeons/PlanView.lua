@@ -39,8 +39,8 @@ local function levelAt(plan, p)
   return D.PlanLevel(plan, p)
 end
 
--- Your level (#1002, #1003): the level button's pick (a level index, #1031), else the level at a tight fix, else the
--- sub-zone's room, else the level at the next leg's first node, else the plan's main level (#1068), else 1.
+-- Your level (#1002): the level button's pick (a level index), else the level at a tight fix, else the
+-- sub-zone's room, else the level at the next leg's first node, else the plan's main level, else 1.
 function D.PlanActive(plan, pick, pos, room, legStart)
   local n = plan and plan.levels and #plan.levels or 0
   if n == 0 then return 1 end
@@ -175,8 +175,10 @@ end
 
 -- The plan's fields on a tile view (a fit makes a new one).
 local cur = {} -- this draw's plan, key, active level, follow target
+local function tiltNow() return cur.floor and 0 or D.PlanTilt() end -- #1259: a painted floor lies flat
 local function attach(v)
-  v.plan, v.tilt, v.active, v.next = cur.plan, D.PlanTilt(), cur.active, cur.next
+  v.plan, v.tilt, v.active, v.next = cur.plan, tiltNow(), cur.active, cur.next
+  v.paint, v.floor, v.mine = cur.paint, cur.floor, cur.mine
   v.lz = levelZ(cur.plan, cur.active)
   v.cz = v.cz or v.lz
   v.posZ = cur.posZ
@@ -239,14 +241,27 @@ function D.PlanBroke(err)
   if U.broken then return end
   U.broken = true
   local v = D.artView
-  if v then v.plan = nil end
-  for _, w in pairs(D.artViews or {}) do w.plan = nil end
+  if v then v.plan, v.floor = nil, nil end
+  for _, w in pairs(D.artViews or {}) do w.plan, w.floor = nil, nil end
   cur.plan = nil
   if DR.Print then DR.Print("dungeon map: the floor plan failed, back to the tiles (" .. tostring(err) .. ")") end
 end
 
 -- ArtLayout's first step: the plan painted under the route (or its regions hidden in tile mode).
 function D.PlanLayout(c, v)
+  if v and v.plan and v.floor then -- #1259: the game's painting of the floor; a tile that fails leaves the plan
+    local ok, shown = pcall(D.PaintLayout, c, v)
+    if ok and shown then
+      local P = rawget(c, "drPlan") -- cleared once, not every frame
+      if P and P.key and P.key.plan then D.PlanPaint(c, nil, nil) end
+      if rawget(c, "drGround") then D.PlanGround(c, nil) end
+      return
+    end
+    D.paintBroken[tonumber(v.plan.map) or 0] = true
+    cur.floor, cur.paint, v.floor, v.paint = nil, nil, nil, nil
+    v.tilt = D.PlanTilt()
+  end
+  D.PaintHide(c)
   if not (v and v.plan) then
     if rawget(c, "drPlan") then D.PlanPaint(c, nil, nil) end
     if rawget(c, "drGround") then D.PlanGround(c, nil) end
@@ -326,16 +341,26 @@ local function gather(st, plan, w, h)
   cur.active = D.PlanActive(plan, D.levelPick and D.levelPick[st.key], here, st.zone, start)
   cur.posZ = posZ
   cur.next = leg and D.PlanNext(plan, g, leg.nodes, cur.active) or nil
+  local F = D.PaintPick(cur, st, wx, wy, type(hz) == "number" and hz or nil, a0)
   local me = wx and { wx, wy, meZ } or nil
   local goal
   if leg and g and leg.nodes then
-    local gx, gy, gz = D.PlanAhead(g, leg.nodes, PS.FOLLOW_AHEAD)
+    local way = leg.nodes
+    if F then -- #1259: not past the stairs
+      local a, b = D.PaintRun(cur.paint, g, way, F)
+      way = {}
+      for q = a or 1, b or 0 do way[#way + 1] = leg.nodes[q] end
+    end
+    local gx, gy, gz
+    if way[1] then gx, gy, gz = D.PlanAhead(g, way, PS.FOLLOW_AHEAD) end
     goal = gx and { gx, gy, gz } or nil
     local a = leg.nodes[1]
     if not me and g.n[2 * a] then me = { g.n[2 * a - 1], g.n[2 * a], g.z and g.z[a] } end
   end
-  local cx, cy, s, cz = D.PlanFollow(me, goal, w, h, D.PlanTilt())
+  local cx, cy, s, cz = D.PlanFollow(me, goal, w, h, tiltNow())
+  if F and s then s = min(s, D.PaintZoom(cur.paint, F)) end
   cur.goal = cx and { cx, cy, s, cz } or nil
+  if F and g and (F ~= cur.mine or not cur.goal) then cur.goal = D.PaintFit(cur.paint, g, F, w, h) or cur.goal end
 end
 
 local function planDraw(f, st, w, h, plan, tileDraw)
@@ -379,7 +404,7 @@ function D.PlanTiltToggle()
   local s = settings()
   s.dungeonMapTilt = not s.dungeonMapTilt or nil
   local v = D.artView
-  if v and v.plan then v.tilt = D.PlanTilt() end
+  if v and v.plan then v.tilt = tiltNow() end
   if D.MapDraw then D.MapDraw() end
   local S = DR.Settings
   if S and S.Refresh then S:Refresh() end -- the Maps page's row follows the button
@@ -398,11 +423,12 @@ function D.PlanRow(f)
   local lb = rawget(f, "levelBtn")
   local gx = -28
   if lb and lb:IsShown() then gx = gx - ((D.GUIDE and D.GUIDE.BTN_W) or 84) - PS.BTN_GAP end
+  local bx = (D.artView and D.artView.floor) and gx or gx - PS.BTN_VIEW_W - PS.BTN_GAP -- no View button on a painting
   vb.gx = gx
   vb:ClearAllPoints()
   vb:SetPoint("TOPRIGHT", f, "TOPRIGHT", gx, -7)
   rb:ClearAllPoints()
-  rb:SetPoint("TOPRIGHT", f, "TOPRIGHT", gx - PS.BTN_VIEW_W - PS.BTN_GAP, -7)
+  rb:SetPoint("TOPRIGHT", f, "TOPRIGHT", bx, -7)
 end
 
 function D.PlanButtons(f, on)
@@ -412,7 +438,7 @@ function D.PlanButtons(f, on)
   D.PlanRow(f)
   if vb then
     vb.text:SetText("|cffb0b0b0View:|r " .. (D.PlanTilt() > 0 and "3D" or "2D"))
-    if on then vb:Show() else vb:Hide() end
+    if on and not (D.artView and D.artView.floor) then vb:Show() else vb:Hide() end
   end
   if rb then
     rb.text:SetText("Recentre")
@@ -427,7 +453,7 @@ function D.ArtDraw(f, st, w, h)
   if not plan then
     cur.plan, cur.key = nil, nil
     local v = st and st.key and D.artViews[st.key]
-    if v then v.plan, v.goal, v.posZ = nil, nil, nil end
+    if v then v.plan, v.goal, v.posZ, v.floor, v.paint = nil, nil, nil, nil, nil end
     D.PlanButtons(f, false)
     return wrapped(f, st, w, h)
   end
@@ -437,5 +463,6 @@ function D.ArtDraw(f, st, w, h)
   D.PlanButtons(f, false)
   local c = rawget(f, "art")
   if c and rawget(c, "drPlan") then D.PlanPaint(c, nil, nil) end
+  if c then D.PaintHide(c) end
   return wrapped(f, st, w, h)
 end

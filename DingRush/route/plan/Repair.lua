@@ -1,4 +1,4 @@
--- Plan, part 4/5 (#153): the tail table (new #85), the drift ladder, the repair and its switching rule (new #87).
+-- Plan, part 4/5: the tail table, the drift ladder, the repair and its switching rule.
 local _, DR = ...
 local NO_LIST = {} -- #635: read in place of a nil list (no table a loop)
 local Plan = DR.Plan

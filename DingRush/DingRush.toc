@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.398.5
+## Version: 0.7.522.7
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -60,6 +60,8 @@ data\RecorderUse.lua
 data\RecorderMeasure.lua
 data\RecorderStays.lua
 data\RecorderLegs.lua
+data\RecorderConfusion.lua
+data\RecorderFlips.lua
 data\RecorderWrong.lua
 data\RecorderSurvey.lua
 data\Export.lua
@@ -119,6 +121,7 @@ route\router\ReplanBuild.lua
 route\router\ReplanV6.lua
 route\router\ReplanStage.lua
 route\router\ReplanDStay.lua
+route\router\ReplanBeside.lua
 route\router\ReplanLedger.lua
 route\router\ReplanLift.lua
 route\router\ReplanHere.lua
@@ -141,6 +144,8 @@ route\walk\Leg.lua
 Answers.lua
 route\CaveData.lua
 route\Caves.lua
+route\WayData.lua
+route\Ways.lua
 route\HintData.lua
 route\OwnHintData.lua
 route\GiverFixData.lua
@@ -149,6 +154,7 @@ route\nav\Core.lua
 route\nav\Steps.lua
 route\nav\Arrow.lua
 route\nav\ArrowPin.lua
+route\nav\OwnArrow.lua
 route\nav\Rules.lua
 route\nav\Focus.lua
 route\nav\FocusQuest.lua
@@ -167,6 +173,17 @@ route\nav\PlanCode.lua
 route\nav\PlanCodeAdapt.lua
 route\nav\PlanCodeStore.lua
 route\nav\PlanCodeStays.lua
+route\nav\PlanCodeTime.lua
+route\PlanPoolDungeon.lua
+route\PlanPool.lua
+route\PlanPoolRun.lua
+route\PlanPoolCost.lua
+route\PlanPoolSearch.lua
+route\PlanPoolMoves.lua
+route\PlanPoolGroup.lua
+route\PlanPoolHold.lua
+route\RunPlansData.lua
+route\RunPlans.lua
 route\Actions.lua
 route\ActionsDrop.lua
 route\train\Train.lua
@@ -176,6 +193,7 @@ live\Core.lua
 prof\Nodes.lua
 prof\NodesRide.lua
 live\Objective.lua
+live\DropRate.lua
 prof\SkillUp.lua
 live\HuntGone.lua
 alerts\Radar.lua
@@ -226,6 +244,7 @@ prof\Chain.lua
 prof\Mats.lua
 prof\MatsRow.lua
 prof\ProfPick.lua
+prof\RecipePlan.lua
 route\Setup.lua
 route\setup\Items.lua
 route\setup\Promote.lua
@@ -267,6 +286,8 @@ bags\account\Need.lua
 bags\account\Mail.lua
 bags\account\Craft.lua
 gear\Rank.lua
+gear\OffSpec.lua
+gear\Kits.lua
 gear\SituationalData.lua
 gear\Situational.lua
 gear\GearReview.lua
@@ -294,6 +315,9 @@ ui\Bags.lua
 ui\Buttons.lua
 ui\QuestItemBig.lua
 ui\Wrong.lua
+ui\DungeonCard.lua
+ui\WayCard.lua
+ui\Strip.lua
 maps\RoadData.lua
 maps\roads\Graph.lua
 maps\roads\Path.lua
@@ -303,6 +327,7 @@ maps\map\Layout.lua
 maps\map\Draw.lua
 maps\map\Minimap.lua
 bags\Marks.lua
+bags\SetLetters.lua
 Settings.lua
 settings\Minimap.lua
 settings\Commands.lua
@@ -316,6 +341,18 @@ ui\DataPage.lua
 Options.lua
 ui\AttunePlansData.lua
 ui\PlansPage.lua
+ui\RaidPlansData.lua
+ui\RaidPlans.lua
+ui\ClassPlansData.lua
+ui\ClassPlans.lua
+ui\PlansActive.lua
+ui\PlansLeveling.lua
+ui\PlansLeft.lua
+ui\GoalPlansData.lua
+ui\GoalPlans.lua
+ui\GoalPlansProf.lua
+ui\GoalPlansRep.lua
+ui\GoalPlansTravel.lua
 ui\AboutPage.lua
 route\nav\Nodes.lua
 route\nav\NodesWeapon.lua
@@ -328,16 +365,20 @@ route\SearchStage.lua
 route\Loops.lua
 route\Moves.lua
 gear\K.lua
+gear\BossData.lua
+gear\MobSchools.lua
 gear\Table.lua
 gear\World.lua
 gear\Load.lua
 gear\Effects.lua
+gear\EffectsSheet.lua
 gear\Ability.lua
 gear\EffectData.lua
 gear\Sheet.lua
 gear\Energy.lua
 gear\Rotation.lua
 gear\Cast.lua
+gear\HealMana.lua
 gear\CastGoal.lua
 gear\CastPvP.lua
 gear\Model.lua
@@ -354,9 +395,11 @@ gear\Pair.lua
 gear\SetData.lua
 gear\Sets.lua
 gear\SetMix.lua
+gear\PlanIt.lua
 gear\scan\ScanIdsData.lua
 gear\scan\Items.lua
 gear\scan\Auction.lua
+gear\PlanItGame.lua
 VersionCheck.lua
 data\Stream.lua
 data\StreamTest.lua

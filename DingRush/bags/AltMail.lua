@@ -178,18 +178,20 @@ local function recipeName(name)
   return name
 end
 
--- the alts an item came from (the ledger: it was mailed to this character by them): never sent back
+-- the alts an item came from (the ledger: it was mailed to this character by them): never sent back.
+-- #1258: -> {[the sender's address, an alt's `to`] = true}, {[name] = true} for entries saved without a name tag (every such name)
 local function senders(id)
-  local out = {}
+  local out, names = {}, {}
   local B = DR.Bank
-  if not (B and B.Ledger and B.Me) then return out end
+  if not (B and B.Ledger and B.IsMe) then return out, names end
   local okL, L = pcall(B.Ledger, B)
-  if not okL or type(L) ~= "table" then return out end
-  local me = B.Me()
+  if not okL or type(L) ~= "table" then return out, names end
   for _, e in ipairs(L) do
-    if e.id == id and e.to == me and e.from and e.kind ~= "buy" then out[e.from] = true end -- (#248: an errand came from nobody)
+    if e.id == id and e.from and e.kind ~= "buy" and B.IsMe(e.to, e.toTag) then -- (#248: an errand came from nobody)
+      if e.fromTag then out[B.Addr(e.from, e.fromTag)] = true else names[e.from] = true end
+    end
   end
-  return out
+  return out, names
 end
 AM.Senders = senders
 
@@ -201,13 +203,13 @@ function AM.RouteFor(f)
   local alts = AM.Alts()
   if #alts == 0 then return nil end
   local mine = AM.MyProfs()
-  local from = senders(f.id)
+  local from, fromName = senders(f.id)
   local r = routes() or {}
   local function eligible()
     local out = {}
     for _, a in ipairs(alts) do
       local k, cfg = AM.Kinds(a)
-      if not (from[a.name] or from[a.to]) then out[#out + 1] = { alt = a, kinds = k, cfg = cfg or {} } end
+      if not (from[a.to] or fromName[a.name]) then out[#out + 1] = { alt = a, kinds = k, cfg = cfg or {} } end
     end
     return out
   end

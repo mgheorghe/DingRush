@@ -40,6 +40,12 @@ function V.Preview(text)
   local PC = DR.PlanCode
   text = tostring(text or ""):gsub("%s+", "")
   if text == "" then return nil, "Paste a plan code (DRP1:...) in the box." end
+  local set = PC.DecodeSet(text)
+  if set and set[1] then -- #1241: several plans in one code
+    local names = {}
+    for i, p in ipairs(set) do names[i] = tostring(p.name or "a plan") end
+    return {}, format("%d plans: %s. Run ticks them all.", #set, table.concat(names, ", "))
+  end
   local v, _, msg = PC.Decode(text)
   if not v then return nil, "Not a plan: " .. tostring(msg) end
   return v, format("%s: %d steps, %s. First: %s", tostring(v.name or "a plan"), #v.steps,

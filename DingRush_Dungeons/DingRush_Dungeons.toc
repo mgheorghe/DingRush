@@ -36,6 +36,7 @@ PlanDraw.lua
 PlanGround.lua
 WalkData.lua
 MapRoute.lua
+PaintView.lua
 PlanView.lua
 MapUi.lua
 MapRun.lua

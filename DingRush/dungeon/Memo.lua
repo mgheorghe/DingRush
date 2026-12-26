@@ -1,4 +1,4 @@
--- Dungeon, the tiles' memo (#177, #1024): D.Memo, the loot's advice made over frames (#845) and the events that end them.
+-- Dungeon, the tiles' memo: D.Memo, the loot's advice made over frames and the events that end them.
 local _, DR = ...
 local D = DR.Dungeon
 local floor = math.floor

@@ -67,7 +67,7 @@ end
 local function tagOf(key) return tostring(key or ""):match("^[^-]*%-(.*)$") or "" end
 
 -- DingRushDB.stock[CharKey]: one snapshot per character, each part timed (<part>T; the bags' is t): name, world, faction,
--- ruleset, level, class, money, slots, spare, bags, bank, mail, recipes, equipped, equippedStr, bagRolls, wornBags, bankGear (bank and mail only
+-- ruleset, level, class, money, slots, spare, bags, bank, mail, recipes, equipped, equippedStr, bagRolls, wornBags, kits (gear/Kits.lua), bankGear (bank and mail only
 -- while that window is open). Counts only for a character of the same faction, world and ruleset.
 local function stock()
   if type(DingRushDB) ~= "table" then return nil end
@@ -349,8 +349,10 @@ function A.Helpers()
   if not f then return out end
   local B = DR.Bank
   local okA, altTo = pcall(function() return B and B.Alt and B:Alt() end)
-  local alt = okA and altTo and B.Norm and B.Norm(altTo) or nil
+  local alt, altTag
+  if okA and altTo and B.Split then alt, altTag = B.Split(altTo) end
   local mytag = tagOf(me)
+  altTag = altTag or (mytag ~= "" and mytag or nil) -- (#1258: a name alone is under this character's tag)
   for key, e in pairs(st) do
     if key ~= me and type(e) == "table" and e.faction == f and (e.ruleset or "normal") == r
       and (not (w and e.world) or e.world == w) and (e.name or key) then
@@ -372,7 +374,7 @@ function A.Helpers()
         free = type(e.slots) == "table" and num(e.slots.free) or nil, total = type(e.slots) == "table" and num(e.slots.total) or nil,
         slotsAge = ageOf(e.slotsT), spareBags = spareBags, spareSlots = spareSlots, bagsAge = ageOf(e.t),
         bankAge = ageOf(e.bankT), mailAge = ageOf(e.mailT), recipes = rec, recipesAge = ageOf(e.recipesT),
-        isBankAlt = alt ~= nil and name == alt }
+        isBankAlt = alt ~= nil and name == alt and (altTag == nil or tag == "" or tag == altTag) }
     end
   end
   tsort(out, function(a, b)

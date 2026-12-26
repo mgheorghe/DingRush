@@ -596,8 +596,9 @@ do
       -- #134: a spot inside a reviewed cave (CaveData.quests) is walked to by its entrance, and left the same way
       local sp = c.spot
       c.caveKey = nil
-      if sp and not c.explore and DR.Caves and DR.Caves.QuestCave and DR.Caves.QuestCave(c.q) then
-        local tagged = { map = sp.map, x = sp.x, y = sp.y, caveKey = DR.Caves.QuestCave(c.q) }
+      local ck = sp and not c.explore and DR.Caves and DR.Caves.QuestCave and DR.Caves.QuestCave(c.q, sp.map, sp.x, sp.y)
+      if ck then
+        local tagged = { map = sp.map, x = sp.x, y = sp.y, caveKey = ck }
         if DR.Caves.PointCave(tagged) then sp, c.caveKey = tagged, tagged.caveKey end
       end
       if sp then sec = sec + yTravel(from, sp) end

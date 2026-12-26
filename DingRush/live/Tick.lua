@@ -423,6 +423,8 @@ DR:On("PLAYER_LOGIN", function()
   if not ok then DR:Error("live tooltip hooks", err) end
   ok, err = pcall(Live.HookItemTooltips, Live)
   if not ok then DR:Error("live item tooltip hook", err) end
+  ok, err = pcall(Live.HookUnitTooltips, Live)
+  if not ok then DR:Error("live unit tooltip hook", err) end
   -- #182: half a second after the nav ticker (Navigator.lua makes it at PLAYER_LOGIN too): never in the same frame
   C_Timer.After(0.5, function() C_Timer.NewTicker(1, DR.Safe("live tick", function() Live:Tick() end)) end)
 end)

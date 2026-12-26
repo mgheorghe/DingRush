@@ -8,7 +8,7 @@
 ## X-DingRush-Kind: hubs
 ## X-DingRush-API: 2
 ## X-DingRush-Licence: CC0 (LICENSE-DATA)
-## X-DingRush-Inputs: tools/hubs.py: lines by tools/line_model.py, priced by DingRush/Model.lua, over data/questdb.horde.sqlite, data/questdb.sqlite and the cMaNGOS quest flags; IDs and computed numbers only
+## X-DingRush-Inputs: tools/hubs.py: lines by tools/line_model.py, priced by DingRush/route/Model.lua, over data/questdb.horde.sqlite, data/questdb.sqlite and the cMaNGOS quest flags; IDs and computed numbers only
 
 Hubs_A_01_09.lua
 Hubs_A_10_19.lua

@@ -1,4 +1,4 @@
--- Craft, part 7/8 (#153): the merchant's recipes (#54), what trainers and vendors offer (#101).
+-- Craft, part 7/8: the merchant's recipes, what trainers and vendors offer.
 local _, DR = ...
 local Craft = DR.Craft
 local floor, ceil, min, max, huge = math.floor, math.ceil, math.min, math.max, math.huge

@@ -11,9 +11,11 @@ M.SCHOOLS = { "physical", "holy", "fire", "nature", "frost", "shadow", "arcane" 
 
 local function blank()
   local g = { ap = 0, ap_feral = 0, rap = 0, sp = 0, healing = 0, crit = 0, hit = 0, spell_crit = 0, spell_hit = 0,
-    defense = 0, dodge = 0, parry = 0, block = 0, armor = 0, mp5 = 0, block_value = 0, weapon_skill = 0 }
+    defense = 0, dodge = 0, parry = 0, block = 0, armor = 0, mp5 = 0, block_value = 0, weapon_skill = 0,
+    expertise = 0, spell_pen = 0 }
   for _, s in ipairs(G.FIVE) do g[s] = 0 end
-  for _, s in ipairs(M.SCHOOLS) do g[s .. "_sp"] = 0 end
+  for _, s in ipairs(M.SCHOOLS) do g[s .. "_sp"] = 0; g[s .. "_res"] = 0 end
+  g.all_res = 0
   return g
 end
 
@@ -40,7 +42,51 @@ local function add_item(g, it)
       if spell then g[spell] = g[spell] + n end
     end
     g[k] = (g[k] or 0) + n
+    -- #1263: "+150 health"; an item's plain health comes with its effects
+    if enchant and (k == "health" or k == "mana") then g["ench_" .. k] = (g["ench_" .. k] or 0) + n end
   end
+end
+
+-- #1198: a PvP speed worth (kind speed) prices one of the item's lines; CastPvP's run term leaves its speed out.
+local function speedPriced(item)
+  local fx = DR.GearPvPData and DR.GearPvPData.effects or {}
+  for _, key in ipairs({ "use", "equip", "effects" }) do
+    for _, rec in ipairs(type(item[key]) == "table" and item[key] or {}) do
+      if (fx[rec.spell or rec.pvp or 0] or {}).kind == "speed" then return true end
+    end
+  end
+  return false
+end
+
+-- #1317: the racials that work like an item's effect (haste, damage against a type, an on-use, a proc) as one thing worn with no
+-- stats: their rows and ability edits, priced as an item's. `standing`: only what always holds (M.PageSheet).
+local raceItems = setmetatable({}, { __mode = "k" })
+local function raceItem(race, class, standing)
+  local at = raceItems[race]
+  if not at then
+    at = { all = { slot = "racial", bare = true, src = race.src, rows = {}, ab = {}, abc = class } }
+    at.standing = { slot = "racial", bare = true, src = race.src, rows = {} }
+    for _, e in ipairs(race.racials or {}) do
+      for _, row in ipairs(e.rows or {}) do
+        at.all.rows[#at.all.rows + 1] = row
+        if row.on == "equip" and (row.w or 1) >= 1 then at.standing.rows[#at.standing.rows + 1] = row end
+      end
+      for _, edit in ipairs(e.ab or {}) do at.all.ab[#at.all.ab + 1] = edit end
+    end
+    raceItems[race] = at
+  end
+  return standing and at.standing or at.all
+end
+
+-- The items with the race's (raceItem) last; the same list for a race that has none.
+function G.with_race(items, char)
+  local _, race = G.race_row(M.Ensure(char.class), char.race)
+  local own = race and raceItem(race, char.class, char.standing)
+  if not own or not (own.rows[1] or (own.ab and own.ab[1])) then return items end
+  local out = {}
+  for i, it in ipairs(items) do out[i] = it end
+  out[#out + 1] = own
+  return out
 end
 
 local function collect(char, sources, ctx, purpose)
@@ -49,6 +95,7 @@ local function collect(char, sources, ctx, purpose)
   local shield, procs, own, mineOf = nil, {}, {}, {}
   local items = char.items or {}
   if DR.GearSets then items = DR.GearSets.With(items, char.owned, G.kn(ctx).TARGET_PLAYER, char.noBonus) end
+  items = G.with_race(items, char)
   for _, it in ipairs(items) do
     sources[it.src or "assumed"] = true
     add_item(g, it)
@@ -59,7 +106,11 @@ local function collect(char, sources, ctx, purpose)
     if rows then
       local mine = {}
       for _, row in ipairs(rows) do
-        if M.Effects.Counts(row, char.class, purpose) then mine[#mine + 1] = row end
+        local k = G.kn(ctx)
+        -- a row of no share here (a land's run speed indoors #1203, a creature type the fight lacks #1204) counts the item's mark
+        local nowhere = M.Effects.Share(row, k, purpose, tonumber(char.level)) == 0
+        local mount = k.TARGET_PLAYER and row.st and row.st.mount_speed -- #1198: no combat stat against players
+        if M.Effects.Counts(row, char.class, purpose) and not nowhere and not mount then mine[#mine + 1] = row end
       end
       own[#own + 1] = { mine, it }
       mineOf[it] = mine
@@ -90,27 +141,62 @@ local function collect(char, sources, ctx, purpose)
   end
   local E, mods = M.Effects, M.Effects.Mods()
   local opt = { purpose = purpose, class = char.class, level = tonumber(char.level), speed = weapons.main and tonumber(weapons.main.speed) or 2, -- procs (#775)
-    often = own[1] and G.often(char, ctx, purpose) }
+    often = own[1] and G.often(char, ctx, purpose), shot = weapons.ranged and tonumber(weapons.ranged.speed) }
   own.often = opt.often
   local k, kept = G.kn(ctx), ctx and ctx.fx -- a catalog's ctx keeps the worn items' effects over its list (#1045)
   if k.UTILITY then kept = nil end -- (a PvP run counts them as it reads them)
+  -- whether the rotation makes the hits a row needs (#1197): a hunter whose pet holds never swings
+  local fires = opt.often and function(row, item)
+    return not (row.g and row.on == "hit") or E.RowRate(row, item, item.weapon or { speed = opt.speed }, k, opt.often, 1, 0, opt.shot) > 0
+  end
+  opt.fires = fires
   for _, it in ipairs(items) do -- Use and Equip effects (#693), and the set bonuses
-    local got = kept and kept[it]
-    if not got or got.speed ~= opt.speed or got.often ~= opt.often or got.purpose ~= purpose then
+    local skip = char.unpressed and char.unpressed[it] -- a Use with a cost the player does not press (Model.lua)
+    local got = not skip and kept and kept[it]
+    if skip then
+      local o = { unpressed = true }
+      for n, v in pairs(opt) do o[n] = v end
+      got = E.Of(it, k, o)
+    elseif not got or got.speed ~= opt.speed or got.shot ~= opt.shot or got.often ~= opt.often or got.purpose ~= purpose then
       got = E.Of(it, k, opt)
-      if kept then got.speed, got.often, got.purpose = opt.speed, opt.often, purpose; kept[it] = got end
+      if kept then got.speed, got.shot, got.often, got.purpose = opt.speed, opt.shot, opt.often, purpose; kept[it] = got end
     end
+    local fast = k.UTILITY and speedPriced(it)
     for _, eff in ipairs(got) do
+      if fast and eff.stats then eff.stats.run_speed = nil end
       local st = it.stats or {}
       for both, spell in pairs(M.ONE_STAT) do -- a catalog row's crit already holds its spell's (#965)
         if eff.row and (tonumber(st[both]) or 0) ~= 0 then eff.stats[spell] = nil end
       end
       E.Apply(g, mods, eff)
     end
-    mods.marks = mods.marks + E.Marks(it, got, mineOf[it], char.class, k.TARGET_PLAYER, purpose) -- #1086
+    local mine, mark = mineOf[it], got
+    if mine and fires then -- a row the rotation never sets off counts a mark, as one that does not count (#1197)
+      local set, off = {}, false
+      for _, row in ipairs(mine) do if fires(row, it) then set[#set + 1] = row else off = true end end
+      if off then -- the item's own stats (own rows) are no bonus
+        mine = {}
+        for _, row in ipairs(set) do if not row.own then mine[#mine + 1] = row end end
+      end
+      mark = off and { n = (got.n or 0) - (got.owned or 0) } or got
+    end
+    mods.marks = mods.marks + E.Marks(it, mark, mine, char.class, k.TARGET_PLAYER, purpose, char, ctx, fires) -- #1086
+    for _, row in ipairs(skip and mineOf[it] or {}) do -- the Use left unpressed counts the mark, if it counts here
+      if row.on == "use" then mods.marks = mods.marks + 1; break end
+    end
   end
   return g, weapons, shield, procs, mods, own
 end
+
+-- #1200: the resistances by school, an "All Resistances" line in each (GearMath.resisted); holy is never resisted
+local function resistances(g)
+  local out = {}
+  for _, s in ipairs(M.SCHOOLS) do
+    if s ~= "physical" and s ~= "holy" then out[s] = (tonumber(g[s .. "_res"]) or 0) + (tonumber(g.all_res) or 0) end
+  end
+  return out
+end
+M._.resistances = resistances
 
 local function points_at(level)
   return max(0, min(51, floor(level) - 10 + 1))
@@ -244,14 +330,15 @@ local function applies(entry, class)
 end
 
 local function racial(row, class)
-  local m = { stat_mult = {}, health_mult = 1, dodge_pct = 0, skill = {}, pet_damage_mult = 1 }
+  local m = { stat_mult = {}, health_mult = 1, mana_mult = 1, dodge_pct = 0, crit_pct = 0, hit_pct = 0, skill = {}, pet_damage_mult = 1 }
   for _, e in ipairs((row and row.racials) or {}) do
     if e.gear and applies(e, class) then
       local k, v = e.kind, tonumber(e.value) or 0
       if k == "stat_pct" and e.stat then
         m.stat_mult[e.stat] = (m.stat_mult[e.stat] or 1) * (1 + v / 100)
       elseif k == "health_pct" then m.health_mult = m.health_mult * (1 + v / 100)
-      elseif k == "dodge_pct" then m.dodge_pct = m.dodge_pct + v
+      elseif k == "mana_pct" then m.mana_mult = m.mana_mult * (1 + v / 100)
+      elseif k == "dodge_pct" or k == "crit_pct" or k == "hit_pct" then m[k] = m[k] + v
       elseif k == "skill" and e.skill then m.skill[e.skill] = (m.skill[e.skill] or 0) + v
       elseif k == "pet_damage_pct" then m.pet_damage_mult = m.pet_damage_mult * (1 + v / 100)
       end
@@ -355,31 +442,34 @@ local function sheet(char, ctx)
     + (tonumber(apRow.agi) or 0) * stats.agi + (tonumber(apRow.const) or 0) + (gear.ap or 0)
     + ((formName == "cat" or formName == "bear") and (gear.ap_feral or 0) or 0) + (rating.ap or 0) + (conv.ap or 0)
   if mult.ap then ap = ap * mult.ap end
+  ap = ap * (1 + emods.ap_pct / 100)
   local rapRow = row.ranged_ap or apRow
   local rap = (tonumber(rapRow.level) or 0) * level + (tonumber(rapRow.str) or 0) * stats.str
     + (tonumber(rapRow.agi) or 0) * stats.agi + (tonumber(rapRow.const) or 0) + (gear.ap or 0) + (gear.rap or 0)
     + (rating.rap or 0) + (conv.rap or 0)
   if mult.rap then rap = rap * mult.rap end
+  rap = rap * (1 + emods.rap_pct / 100)
   sources.classic = true
   local perCrit, critSrc = per(row, "agi_per_crit", level)
   local perDodge, dodgeSrc = per(row, "agi_per_dodge", level)
   if critSrc then sources[critSrc] = true end
   if dodgeSrc then sources[dodgeSrc] = true end
   local baseCrit = tonumber(row.base_crit) or 0 -- the class's base, melee crit and dodge alike
-  local meleeCrit = baseCrit + (gear.crit or 0) + (rating.crit or 0) + (perCrit and stats.agi / perCrit or 0)
+  local meleeCrit = baseCrit + (gear.crit or 0) + (rating.crit or 0) + (perCrit and stats.agi / perCrit or 0) + mods.crit_pct
   local dodge = baseCrit + (perDodge and stats.agi / perDodge or 0) + (gear.dodge or 0) + (rating.dodge or 0) + (mods.dodge_pct or 0)
   local perSc, scSrc = per(row, "int_per_spell_crit", level)
   if scSrc then sources[scSrc] = true end
-  local spellCrit = (tonumber(row.spell_crit_base) or 0) + (gear.spell_crit or 0) + (rating.spell_crit or 0) + (perSc and stats.int / perSc or 0)
+  local spellCrit = (tonumber(row.spell_crit_base) or 0) + (gear.spell_crit or 0) + (rating.spell_crit or 0) + (perSc and stats.int / perSc or 0) + mods.crit_pct
   local pools = doc.pools or {}
   local hpCol, manaCol = pools.hp or {}, pools.mana or {}
   -- the first 20 stamina give 1 health each (https://warcraft.wiki.gg/wiki/Attributes_(pre-6.0), #563)
   local health = ((hpCol[idx] or 0) + min(stats.sta, 20) + max(stats.sta - 20, 0) * G.kn(ctx).HEALTH_PER_STA) * mods.health_mult
-    + emods.health
+    + emods.health + (gear.ench_health or 0)
   -- the first 20 intellect give 1 mana each (https://warcraft.wiki.gg/wiki/Base_mana, #441)
-  local mana = (manaCol[idx] or 0) + min(stats.int, 20) + max(stats.int - 20, 0) * G.kn(ctx).MANA_PER_INT
+  local mana = (manaCol[idx] or 0) + min(stats.int, 20) + max(stats.int - 20, 0) * G.kn(ctx).MANA_PER_INT + (gear.ench_mana or 0)
   if mult.health then health = health * mult.health end
-  if mult.mana then mana = mana * mult.mana end
+  local manaMult = mods.mana_mult * (mult.mana or 1) -- Expansive Mind is of the whole pool (#1315)
+  mana = mana * manaMult
   local armorMult = armorMultOf(form, level)
   -- `or {}` is always true in the reference, so a missing form still records classic.
   sources[form.src or "classic"] = true
@@ -394,16 +484,19 @@ local function sheet(char, ctx)
     local n = tonumber(gear[sc .. "_sp"]) or 0
     if n ~= 0 then spSchool[sc] = n end
   end
+  local sp = (gear.sp or 0) + (conv.sp or 0)
+  local more = sp * emods.sp_pct / 100 -- spell power is damage and healing
   local sh = {
-    level = level, stats = stats, ap = ap, rap = rap, sp = (gear.sp or 0) + (conv.sp or 0), sp_school = spSchool,
-    healing = (gear.healing or 0) + (conv.healing or 0),
-    melee_crit = meleeCrit, spell_crit = spellCrit, hit = (gear.hit or 0) + (rating.hit or 0),
-    spell_hit = (gear.spell_hit or 0) + (rating.spell_hit or 0),
+    level = level, stats = stats, ap = ap, rap = rap, sp = sp + more, sp_school = spSchool,
+    healing = (gear.healing or 0) + (conv.healing or 0) + more,
+    melee_crit = meleeCrit, spell_crit = spellCrit, hit = (gear.hit or 0) + (rating.hit or 0) + mods.hit_pct,
+    spell_hit = (gear.spell_hit or 0) + (rating.spell_hit or 0) + mods.hit_pct,
     dodge = dodge, parry_base = (tonumber(row.parry) or 0) + (gear.parry or 0) + (rating.parry or 0),
     block_base = (canBlock and ((tonumber(row.block) or 0) + (gear.block or 0) + (rating.block or 0)) or 0),
     can_parry = canParry, can_block = canBlock, defense = defense,
     health = health, mana = mana, mana_bare = (manaCol[idx] or 0) + 20, armor = armor, block_value = shield and max(0, (gear.block_value or 0) + stats.str / 20 - 1) * (mult.block_value or 1) or 0,
     mp5 = gear.mp5 or 0, spi = stats.spi, int = stats.int, spirit_regen = row.spirit_regen,
+    class = char.class, mana_mult = manaMult, int_mult = (mods.stat_mult.int or 1) * (mult.int or 1), spi_mult = (mods.stat_mult.spi or 1) * (mult.spi or 1), -- #1309
     threat_mult = (tonumber(form.threat_mult) or 1) * (mult.threat or 1) * (1 + emods.threat_pct / 100),
     own_rows = own, pet_mult = (mods.pet_damage_mult or 1) * (1 + emods.pet_pct / 100),
     skill = M.Effects.Skills(mods.skill, emods, weapons.twohand), weapons = paws(form, level) or weapons, shield = shield, procs = procs,
@@ -416,6 +509,8 @@ local function sheet(char, ctx)
     stopped = M.Effects.Stopped(emods), stopped_boss = M.Effects.Stopped(emods, M.stun_immune(G.kn(ctx))), shield_ps = emods.shield_ps, struck = emods.struck, run_speed = emods.run_speed,
     mount_speed = emods.mount_speed, target_armor = emods.armor_down,
     goal_pct = emods.goal_pct, marks = emods.marks, -- #1086
+    res = resistances(gear), -- #1200
+    expertise = (gear.expertise or 0) + (rating.expertise or 0), spell_pen = gear.spell_pen, -- #1276
   }
   overlay(sh, char.live)
   talent_finish(sh, tal, sh.weapons)

@@ -1,5 +1,6 @@
 -- Dungeon walking route (#849): shortest paths on the walk graph (DR.DungeonWalk, WalkData.lua) from your position
--- (#847) or the entrance to the next boss, then boss to boss in the run's order, drawn as marching dots (#1003).
+-- (#847) or the entrance to the next boss, then boss to boss in the run's order. One leg is drawn, as marching dots
+-- (#1003, #1256): the one you walk now; a later one only while its boss is hovered.
 local DR = DingRush
 local D = DR.Dungeon
 
@@ -7,10 +8,10 @@ local sqrt, huge, floor, max, min, ipairs, pairs, type, tonumber, pcall = math.s
   ipairs, pairs, type, tonumber, pcall
 local atan2 = math.atan2 or math.atan
 
--- Legs per kind (#1003): r, g, b, alpha, dot px, gap px (x the zoom factor); "down" legs are not drawn. The next leg's
+-- Legs per kind (#1003): r, g, b, alpha, dot px, gap px (x the zoom factor); "down" legs are not drawn. The lead leg's
 -- every CHEVRON-th dot is a chevron; dots on another plan level x OTHER_A; MARCH px/s toward the goal (0: still).
 D.ROUTE = { next = { 1, 0.85, 0.1, 1, 5, 9 }, later = { 0.8, 0.8, 0.82, 0.6, 3, 15 }, CHEVRON = 4, ARROW_SIZE = 11,
-  OTHER_A = 0.35, MARCH = 6, MAX = 500, MAX_DOTS = 400, MAX_ARROWS = 60, SHOW = 3,
+  OTHER_A = 0.35, MARCH = 6, MAX = 500, MAX_DOTS = 400, MAX_ARROWS = 60,
   DOT_TEX = "Interface\\AddOns\\DingRush\\media\\MapDot", ARROW_TEX = "Interface\\AddOns\\DingRush\\media\\MapArrow" }
 local RS = D.ROUTE
 local MAX_SOURCES = 64 -- shortest-path trees kept per map (bosses, entrances and your last starts)
@@ -132,7 +133,8 @@ function D.WalkApprox(map, npc)
 end
 
 -- st.route = {map, legs = {{nodes, yd, kind = "next" | "later" | "down", boss}}, nextYd}: the run's legs in boss order;
--- the next boss's leg starts at your position (D.MapPos), else at the previous boss or the entrance. nil without a graph.
+-- the lead leg (the next boss's, else the first to a boss still up) starts at your position (D.MapPos), the others at
+-- the previous boss or the entrance. nil without a graph.
 function D.RoutePlan(st)
   st.route = nil
   local map = st and st.e and tonumber(st.e.instance)
@@ -146,17 +148,23 @@ function D.RoutePlan(st)
     if n then seq[#seq + 1] = b; to[#seq] = n end
   end
   if #seq == 0 then return nil end
-  local ok, px, py = pcall(D.MapPos or function() end)
+  local ok, px, py, _, _, pz = pcall(D.MapPos or function() end)
   local here = ok and px and D.WalkNearest(map, px, py) or nil
+  if here and type(pz) == "number" and D.Pos and D.Pos.WalkNode then here = D.Pos.WalkNode(map, px, py, pz) or here end -- #1259: not a storey off
   local first, en, best = to[1], nil, huge
   for _, e in ipairs(g.en or {}) do
     local t = tree(s, e)
     if (t.dist[first] or huge) < best then en, best = e, t.dist[first] end
   end
+  local lead
+  for k, b in ipairs(seq) do
+    if b.next then lead = k; break end
+    if not (lead or b.down) then lead = k end
+  end
   local legs, nextYd, from = {}, nil, en or first
   for k, b in ipairs(seq) do
     local kind = b.down and "down" or (b.next and "next" or "later")
-    local a = (kind == "next" and here) or from
+    local a = (k == lead and here) or from
     local path, yd = D.WalkPath(map, a, to[k])
     if path then
       legs[#legs + 1] = { nodes = path, yd = yd, kind = kind, boss = b }
@@ -166,6 +174,16 @@ function D.RoutePlan(st)
   end
   st.route = { map = map, legs = legs, nextYd = nextYd }
   return st.route
+end
+
+-- The one leg the map draws (#1256): the next boss's, else the first to a boss still up; nil when none.
+function D.RouteLead(r)
+  local first
+  for _, leg in ipairs(r and r.legs or {}) do
+    if leg.kind == "next" then return leg end
+    if not first and leg.kind ~= "down" then first = leg end
+  end
+  return first
 end
 
 -- Liang-Barsky: the part t0..t1 of segment (x1, y1)-(x2, y2) inside 0..w x 0..h, nil when none.
@@ -256,7 +274,7 @@ local function chevron(c, S, x, y, angle, size, st, al)
   r[1], r[2], r[3], r[4], r[5] = x, y, angle, S.kind, size
 end
 
--- One leg as dots every gap px (screen) from the march phase, the next leg's every CHEVRON-th a chevron; dots off your
+-- One leg as dots every gap px (screen) from the march phase, the lead leg's every CHEVRON-th a chevron; dots off your
 -- plan level (or band without a plan) dimmed; S.lines records the clipped path pieces.
 local function legDraw(c, S, leg, g, toPx, w, h, z)
   local st = RS[leg.kind]
@@ -264,16 +282,24 @@ local function legDraw(c, S, leg, g, toPx, w, h, z)
   S.kind = leg.kind
   local n, p, pos, gz = g.n, leg.nodes, 0, g.z
   local gap, size = st[6] * z, st[5] * z
-  local at, cnt, chev = S.phase % gap, 0, leg.kind == "next" and RS.CHEVRON or nil
-  for q = 1, #p - 1 do
+  local at, cnt, chev = S.phase % gap, 0, leg == S.lead and RS.CHEVRON or nil
+  local q0, q1 = 1, #p
+  if S.floor then -- #1259: only the stretch on the floor shown, and half the step off it (the stairs)
+    q0, q1 = D.PaintRun(S.paint, g, p, S.floor)
+    if not q0 then return end
+  end
+  for q = q0, min(q1, #p - 1) do
     local a, b = p[q], p[q + 1]
     local x1, y1 = toPx(n[2 * a - 1], n[2 * a], gz and gz[a])
     local x2, y2 = toPx(n[2 * b - 1], n[2 * b], gz and gz[b])
     if not (x1 and x2) then return end
+    if q == q1 then x2, y2 = (x1 + x2) / 2, (y1 + y2) / 2 end
     local dx, dy = x2 - x1, y2 - y1
     local len = sqrt(dx * dx + dy * dy)
     local la, lb, band = levelOf(S.plan, g, a), levelOf(S.plan, g, b), 0
-    if S.plan then
+    if S.floor then
+      band = 0
+    elseif S.plan then
       band = (la == S.active or lb == S.active) and 0 or 1
     elseif gz and D.ArtBand then
       band = D.ArtBand(((gz[a] or 0) + (gz[b] or 0)) / 2, S.lz)
@@ -316,18 +342,21 @@ end
 
 -- Route r into c by toPx(x, y, z) in w x h px at zoom z; records c.routeLines {x1, y1, x2, y2, kind, dot size, alpha,
 -- band, npc}, c.routeDots {x, y, kind, size, alpha, other} and c.routeArrows {x, y, angle, kind, size}; lz, plan, active
--- place the dimmed dots; hover the npc whose leg shows past SHOW (#902). Returns the path pieces drawn.
-function D.RouteDraw(c, r, toPx, w, h, z, lz, hover, plan, active)
+-- place the dimmed dots, paint and floorNo (#1259) leave only that floor's stretch; only D.RouteLead's leg and the hovered npc's (#902) are drawn. Returns the path pieces drawn.
+function D.RouteDraw(c, r, toPx, w, h, z, lz, hover, plan, active, paint, floorNo)
   local S = stateOf(c)
   S.k, S.nd, S.na, S.lz, S.plan, S.active = 0, 0, 0, lz, plan, active
+  S.paint, S.floor = paint, paint and floorNo or nil
   S.r, S.toPx, S.w, S.h, S.z, S.hover, S.drawn = r, toPx, w, h, z, hover, S.phase
   local g = r and DR.DungeonWalk and DR.DungeonWalk[r.map]
+  S.lead = g and D.RouteLead(r) or nil
   if g and toPx then
-    for pass = 1, 2 do -- the next leg last, on top
+    local lead = S.lead
+    for pass = 1, 2 do -- the lead leg last, on top
       for _, leg in ipairs(r.legs) do
         local b = leg.boss
-        local shown = not (b and b.order and b.order > RS.SHOW) or (hover ~= nil and b.npc == hover)
-        if shown and (leg.kind == "next") == (pass == 2) then legDraw(c, S, leg, g, toPx, w, h, z or 1) end
+        local shown = leg == lead or (hover ~= nil and b ~= nil and b.npc == hover)
+        if shown and (leg == lead) == (pass == 2) then legDraw(c, S, leg, g, toPx, w, h, z or 1) end
       end
     end
   end
@@ -350,7 +379,7 @@ local function marcher(c)
     if not (S and S.r and RS.MARCH > 0) then return end
     S.phase = S.phase + (dt or 0) * RS.MARCH
     if S.phase - S.drawn >= 1 then
-      D.RouteDraw(c, S.r, S.toPx, S.w, S.h, S.z, S.lz, S.hover, S.plan, S.active)
+      D.RouteDraw(c, S.r, S.toPx, S.w, S.h, S.z, S.lz, S.hover, S.plan, S.active, S.paint, S.floor)
     end
   end)
 end
@@ -360,5 +389,5 @@ function D.RouteLayout(c, v)
   local hv = rawget(c, "hover")
   marcher(c)
   return D.RouteDraw(c, v and rawget(c, "route"), D.MapToPx, v and v.w or 0, v and v.h or 0, D.ArtScale and D.ArtScale(v) or 1,
-    v and v.lz, hv and hv.npc, v and v.plan, v and v.active)
+    v and v.lz, hv and hv.npc, v and v.plan, v and v.active, v and v.paint, v and v.floor)
 end

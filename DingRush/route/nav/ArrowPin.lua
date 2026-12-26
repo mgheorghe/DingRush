@@ -22,8 +22,8 @@ function Nav:InsideArea(s)
 end
 
 -- Arrow modes (settings.arrow): "tomtom", "journeys" (the game's user waypoint; a road- and flight-aware path with Naowh,
--- naowhGuide), "both", "auto" = journeys with NaowhForever_Utilities, else tomtom, else the bare waypoint (#1035).
--- #48: this close, TomTom's crazy arrow instead of the pin; back past NEAR_TOMTOM_OUT.
+-- naowhGuide), "both", "dingrush" (the waypoint plus DingRush's own arrow, #1210) and "auto" (Nav.AutoArrow).
+-- #48: this close, TomTom's crazy arrow (without TomTom DingRush's own) instead of the pin; back past NEAR_TOMTOM_OUT.
 local NEAR_TOMTOM_YD, NEAR_TOMTOM_OUT = 150, 180
 
 local function journeysLoaded()
@@ -37,15 +37,24 @@ local function tomtomLoaded()
   local tt = _G.TomTom
   return type(tt) == "table" and type(tt.AddWaypoint) == "function"
 end
+Nav.TomTomLoaded = tomtomLoaded
 
--- #1035: "tomtom" only with TomTom; without it the game's own waypoint ("journeys" mode) is the arrow.
+-- auto: journeys with NaowhForever_Utilities when TomTom or Naowh's Waypoint Pin draws an arrow, else tomtom, else
+-- journeys for the pin alone, else "dingrush" (#1210: nothing else draws one); returns the mode and why.
+function Nav.AutoArrow()
+  local tom, pin, pinWhy = tomtomLoaded(), Nav.NaowhPinDrawing()
+  if journeysLoaded() and (tom or pin) then
+    return "journeys", "Naowh Journeys is loaded and " .. (pin and pinWhy or "TomTom is loaded")
+  end
+  if tom then return "tomtom", "TomTom is loaded" end
+  if pin then return "journeys", pinWhy end
+  return "dingrush", "TomTom is not installed and " .. pinWhy
+end
+
+-- #1035: "tomtom" only with TomTom; without it the auto choice.
 function Nav.ArrowMode()
   local m = settings().arrow or "auto"
-  if m == "auto" then
-    if journeysLoaded() then return "journeys" end
-    return tomtomLoaded() and "tomtom" or "journeys"
-  end
-  if m == "tomtom" and not tomtomLoaded() then return "journeys" end
+  if m == "auto" or (m == "tomtom" and not tomtomLoaded()) then return (Nav.AutoArrow()) end
   return m
 end
 
@@ -117,6 +126,10 @@ function Nav:PinDetails(target, step)
     d.objectives = "Inside " .. tostring(target.dungeonEntrance) .. ": go in by the entrance"
     return d
   end
+  if target.wayLink then -- #1220: a link of the way: its hint, no quest for Journeys to route to
+    d.objectives = target.wayLink.hint
+    return d
+  end
   if target.live or not step then return d end
   local t, q = step.type, step.q
   local npc = step.npc and liveCall("NpcName", step.npc)
@@ -124,8 +137,9 @@ function Nav:PinDetails(target, step)
   if t == "ACCEPT" and npc then d.objectives = "From " .. npc
   elseif t == "TURNIN" and npc then d.objectives = "Turn in to " .. npc
   elseif npc then d.objectives = npc end
-  if step.note and step.note ~= "" then
-    d.objectives = d.objectives and (d.objectives .. "\n" .. tostring(step.note)) or tostring(step.note)
+  local note = step.hint or step.note -- #1224: a plan step's text is its hint
+  if note and note ~= "" then
+    d.objectives = d.objectives and (d.objectives .. "\n" .. tostring(note)) or tostring(note)
   end
   return d
 end
@@ -287,7 +301,7 @@ end
 
 local function fighting() return flag(UnitAffectingCombat) or (InCombatLockdown and InCombatLockdown()) or false end
 
--- #162 (#129, #48): in a fight NOW and the arrow keep what they show. A death, the step moving on or the held target
+-- #162: in a fight NOW and the arrow keep what they show. A death, the step moving on or the held target
 -- no longer wanted (Nav:HoldLive) lets them change.
 function Nav:FightHold(target)
   local L = DR.Live
@@ -332,6 +346,7 @@ function Nav:UpdateArrow(force)
     if target and type(a) == "table" and a ~= target then
       a.head, a.act, a.wkey, a.q, a.kind = target.head, target.act, target.wkey, target.q, target.kind
       a.oq, a.oi = target.oq, target.oi
+      a.wayLink, a.wayAt, a.wayN, a.wayTo, a.goal = target.wayLink, target.wayAt, target.wayN, target.wayTo, target.goal
       a.live = target.live -- #136: the step's own place and title, now Live's (an escort's giver)
     end
     if mode ~= "tomtom" then
@@ -341,7 +356,8 @@ function Nav:UpdateArrow(force)
     return
   end
   if near ~= (self.arrowNear or false) and target and mode ~= "tomtom" and DR.RecDecision then
-    DR:RecDecision("arrow", nil, target.q, near and format("TomTom up close (%d yd)", floor(d + 0.5))
+    local close = tomtomLoaded() and "TomTom" or "DingRush arrow"
+    DR:RecDecision("arrow", nil, target.q, near and format("%s up close (%d yd)", close, floor(d + 0.5))
       or format("Journeys pin (%s yd)", d and tostring(floor(d + 0.5)) or "?"))
   end
   self.arrowKey, self.arrow, self.arrowMode, self.arrowNear = key, target, mode, near
@@ -352,6 +368,10 @@ function Nav:UpdateArrow(force)
     if not okA then DR:Error("nav arrow record", errA) end
   end
   local tomTarget = self:PointPin(target, mode, d, near)
+  -- #1210: DingRush's own arrow in its mode, and for every TomTom handoff when TomTom is missing
+  local own = (mode == "dingrush" and target) or (not tomtomLoaded() and tomTarget) or nil
+  local okO, errO = pcall(self.SetOwnArrow, self, own)
+  if not okO then DR:Error("nav own arrow", errO) end
   self:SetTomTom(tomTarget)
   if mode ~= "tomtom" then
     local okS, errS = pcall(self.StrayJourney, self, mode)
@@ -362,8 +382,8 @@ end
 -- The pin's half of Nav:UpdateArrow (#48): place, keep or clear the game's waypoint for target; returns TomTom's
 -- target (nil: nothing). An error here costs the pin, never TomTom's turn (#28).
 function Nav:PointPin(target, mode, d, near)
-  local tom = _G.TomTom
-  local tomOK = type(tom) == "table" and type(tom.AddWaypoint) == "function"
+  -- #1210: without TomTom DingRush's own arrow takes the handoffs, unless Naowh's Waypoint Pin draws one
+  local handoff = tomtomLoaded() or mode == "dingrush" or not Nav.NaowhPinDrawing()
   local tomTarget, pinTarget = nil, nil
   if mode == "tomtom" then
     tomTarget = target
@@ -371,9 +391,9 @@ function Nav:PointPin(target, mode, d, near)
     pinTarget = target
     if mode == "both" then tomTarget = target end
     if target and target.live and target.kind == "hunt" then
-      -- The hunt arrow moves every few kills: TomTom for it, unless it's far away.
-      if tomOK and (not d or d <= K.HUNT_PIN_YARDS) then pinTarget, tomTarget = nil, target end -- #1035: no TomTom: the pin
-    elseif target and near and tomOK then
+      -- The hunt arrow moves every few kills: TomTom (or DingRush's own) for it, unless it's far away.
+      if handoff and (not d or d <= K.HUNT_PIN_YARDS) then pinTarget, tomTarget = nil, target end
+    elseif target and near and handoff then
       pinTarget, tomTarget = nil, target -- close by: the crazy arrow, as for the hunt (#48)
     end
   end
@@ -395,19 +415,16 @@ function Nav:PointPin(target, mode, d, near)
 end
 DR.commands.arrow = function(rest)
   local m = (rest or ""):lower()
-  local valid = { auto = true, journeys = true, tomtom = true, both = true }
+  local valid = { auto = true, journeys = true, tomtom = true, both = true, dingrush = true }
   if valid[m] then
     DingRushDB.settings.arrow = m
     if DR.RecUI then DR:RecUI("arrow", m) end
     Nav:UpdateArrow(true)
   elseif m ~= "" then
-    say("usage: /dr arrow auto | journeys | tomtom | both")
+    say("usage: /dr arrow auto | journeys | tomtom | both | dingrush")
     return
   end
-  local now = Nav.ArrowMode()
-  local why = now == "tomtom" and "TomTom is loaded" or journeysLoaded() and "Naowh Journeys is loaded"
-    or tomtomLoaded() and "your choice" or "TomTom is not installed: the game's own waypoint"
-  say(format("arrow: %s (now %s: %s)", settings().arrow or "auto", now, why))
+  say(Nav.ArrowWhy())
 end
 
 -- Tips: NOTE steps pass at once and show here for TIP_SECONDS; otherwise route.tips

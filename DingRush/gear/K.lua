@@ -43,6 +43,15 @@ DR.GearMath.K = {
   ENERGY_PER_S = 10,
   ENERGY_POOL = 100,
   CAST_REGEN_LOSS = 0.8,
+  HEAL_REGEN_LOSS_RAID = 0.95,
+  HEAL_REGEN_LOSS_DUNGEON = 0.85,
+  HEAL_RAID_BUFFS = 1,
+  HEAL_PARTY_SHARE = 0.4,
+  HEAL_POTIONS_RAID = 1,
+  HEAL_POTIONS_DUNGEON = 0,
+  POTION_COOLDOWN_S = 120,
+  HEAL_SWING_SHARE = 0.1,
+  HEAL_WISDOM_PROC = 0.4,
   THREAT_SHARE = 0.3,
   HEAL_BURST_SHARE = 0.5,
   HEAL_HEALTH_POWER = 0.08,
@@ -92,6 +101,9 @@ DR.GearMath.K = {
   OUTDOOR_DPS = 1.2,
   DUNGEON50_DPS = 1.1,
   DUNGEON_MIX_FROM = 50,
+  GROUP_PARRY_SHARE = 0,
+  MOB_RESIST_SHARE = 0.05,
+  VULNERABLE_RATE = 0.5,
 }
 
 -- #947: the PvP purposes' own constants, never in K: a type's table would lose to them.
@@ -110,12 +122,16 @@ DR.GearMath.K_PVP = {
   PVP_FC_KILL_SHARE = 0.2,
   PVP_HEAL_OTHERS = 1,
   PVP_SELF_HEAL = 0.5,
+  PVP_RUN_S = 34, -- #1198: seconds on foot of a fight and its gap; keeps 8% run speed at its PvP worth
+  PVP_FC_RUN_S = 90, -- a flag carrier runs the flag home on foot
+  PVP_TARGET_RES = 14, -- #1276: Mark of the Wild gives 27 at 60 (client), on half of the players (assumed)
 }
 -- What each PvP type changes in K_PVP (docs/gear/pvp.md): a battleground nothing.
 DR.GearMath.PVP_TYPES = {
   bg = {},
-  duel = { PVP_BURST_S = 15, PVP_FOCUS_S = 16, PVP_HEAL_OTHERS = 0 },
-  world = { PVP_KILL_SHARE = 0.4, PVP_BURST_S = 20, PVP_FIGHT_S = 60, PVP_FOCUS_S = 12, PVP_LEATHER = 3, PVP_HEAL_OTHERS = 0 },
+  duel = { PVP_BURST_S = 15, PVP_FOCUS_S = 16, PVP_HEAL_OTHERS = 0, PVP_RUN_S = 35, PVP_TARGET_RES = 5 },
+  world = { PVP_KILL_SHARE = 0.4, PVP_BURST_S = 20, PVP_FIGHT_S = 60, PVP_FOCUS_S = 12, PVP_LEATHER = 3, PVP_HEAL_OTHERS = 0,
+    PVP_RUN_S = 60, PVP_TARGET_RES = 5 },
 }
 -- A player by armor class: {level, health, armor}, read straight between the levels.
 DR.GearMath.PVP_TARGET = {
@@ -163,6 +179,36 @@ function DR.GearMath.BossUp(cd, dur, b)
   return ready * n + b.t / cd, ready * up + b.t * math.min(1, dur / cd)
 end
 
+-- #1203: seconds one player of `who` moves in a kill, the mean of the bosses of a kind whose move is known (BossData.lua)
+local moveMean = {}
+function DR.GearMath.move_s(kind, who)
+  local key = kind .. who
+  if moveMean[key] then return moveMean[key] end
+  local sum, n = 0, 0
+  for _, b in ipairs(DR.GearBossData or {}) do
+    if b.kind == kind and b.move_s then
+      sum, n = sum + ((b.move_who[who] or b.move_who.all) and b.move_s or 0), n + 1
+    end
+  end
+  moveMean[key] = n > 0 and sum / n or 0
+  return moveMean[key]
+end
+
+-- #1203: the goal's share run speed gives back in boss fights: of the seconds moving, those it saves become fighting.
+-- Trash (TRASH_SHARE) has no moves in the data. A group role moves as the mean of melee and ranged (no range in the model).
+local MOVE_WHO = { tank = { "tank" }, heal = { "ranged" }, group = { "melee", "ranged" } }
+function DR.GearMath.moving(sh, k, purpose)
+  local r, who = sh.run_speed or 0, MOVE_WHO[purpose]
+  if r <= 0 or not who or k.TARGET_PLAYER then return 1 end
+  local fight = DR.GearMath.fight_s(sh, k)
+  local kind = fight == k.RAID_FIGHT_S and k.USE_RAID >= 0.5 and "raid" or "dungeon" -- as fight_s picks it
+  local m = 0
+  for _, w in ipairs(who) do m = m + DR.GearMath.move_s(kind, w) / #who end
+  if m <= 0 then return 1 + (k.EFFECT_MARK or 0) end -- the data says no moving: the mark (#1086)
+  m = math.min(m, fight / 2)
+  return 1 + (1 - (k.TRASH_SHARE or 0)) * (m - m / (1 + r)) / (fight - m)
+end
+
 -- Running dry of mana cuts only what costs it: swings, pets, taunts and item procs go on (#558).
 DR.GearMath.FREE_KINDS = { white = true, pet = true, threat_only = true }
 function DR.GearMath.kept(total, free, up, k)
@@ -181,6 +227,33 @@ function DR.GearMath.fight_s(sh, k)
   return k.FIGHT_LENGTH_S
 end
 
+-- #1202: the bosses' mean school shares, per kind (gear/BossData.lua); a boss with unknown schools is left out
+local bossMix = {}
+function DR.GearMath.BossSchools(kind)
+  if bossMix[kind] then return bossMix[kind] end
+  local sum, n = {}, 0
+  for _, b in pairs(DR.GearBossData or {}) do
+    if b.kind == kind and b.schools then
+      n = n + 1
+      for s, v in pairs(b.schools) do sum[s] = (sum[s] or 0) + v end
+    end
+  end
+  for s, v in pairs(sum) do sum[s] = v / math.max(n, 1) end
+  bossMix[kind] = sum
+  return sum
+end
+
+-- #1202: the share of the judged boss fight's damage that lands through sh.res: the open raids' known bosses with USE_RAID
+-- at 60, else the level 55-60 dungeons' (from level 50 they stand in); under 50 no boss is known: 1, the mark prices it.
+-- spells: the spells' damage alone (a healer: the boss's melee is on the tank, a named estimate)
+function DR.GearMath.school_taken(sh, level, k, spells)
+  if not sh.res or (sh.level or 0) < 50 then return 1 end
+  local mix = DR.GearMath.BossSchools((sh.level >= k.DUNGEON60_FROM and k.USE_RAID >= 0.5) and "raid" or "dungeon")
+  local all = spells and 1 - (mix.physical or 0) or 1
+  if all <= 0 then return 1 end
+  return 1 - DR.GearMath.resisted(sh, level, mix) / all
+end
+
 -- Health a second the items' absorbs and heals save: a proc at its rate, a when-struck one by the mob's swings that land (#898).
 function DR.GearMath.absorbed(sh, mob, k)
   local sum = sh.shield_ps or 0
@@ -189,14 +262,58 @@ function DR.GearMath.absorbed(sh, mob, k)
     if row.fight then -- #1163: the first physical hit of a fight, taken off before armor (cMaNGOS MeleeDamageBonusTaken)
       local secs = k.TARGET_PLAYER and k.PVP_FIGHT_S or DR.GearMath.fight_s(sh, k)
       sum = sum + row.abs * (1 - DR.GearMath._.armor_reduction(sh.armor, mob.level, k)) / secs * e.uptime
+    elseif row.blow then -- #1205: so much less a physical blow, before armor: the struck rate's blows that land
+      sum = sum + row.blow * e.blows * DR.GearMath.landed(sh, mob.level, k)
+        * (1 - DR.GearMath._.armor_reduction(sh.armor, mob.level, k)) * e.uptime
     else
       local weapon = e.item and e.item.weapon or (sh.weapons or {}).main
-      local r = DR.GearMath.Effects.RowRate(row, e.item or {}, weapon, k, e.often, 1, mob.count / mob.swing * DR.GearMath.landed(sh, mob.level, k))
+      local r = DR.GearMath.Effects.RowRate(row, e.item or {}, weapon, k, e.often, 1, mob.count / mob.swing * DR.GearMath.landed(sh, mob.level, k),
+        sh.weapons and sh.weapons.ranged and tonumber(sh.weapons.ranged.speed))
       local dur = row.dur or 0
       sum = sum + row.abs * (dur > 0 and math.min(r, 1 / dur) or r) * e.uptime
     end
   end
   return sum
+end
+
+-- #1200: the share of a mob's damage the resistances (sh.res, by school) take off: each school's share of the mob's damage
+-- (shares; nil: questing mobs by level, gear/MobSchools.lua) x its mean resisted part, 0.75 x R / (5 x mob level), at most 75%.
+local MAGIC = { "fire", "nature", "frost", "shadow", "arcane" } -- holy is never resisted
+function DR.GearMath.resisted(sh, level, shares)
+  local res = sh.res
+  if not res then return 0 end
+  if not shares then
+    for _, band in ipairs(DR.GearMobSchools or {}) do
+      shares = band
+      if level <= band.to then break end
+    end
+  end
+  local sum = 0
+  for _, s in ipairs(MAGIC) do
+    local r, w = res[s] or 0, shares and shares[s] or 0
+    if r > 0 and w > 0 then sum = sum + w * math.min(0.75, 0.75 * r / (5 * math.max(level, 1))) end
+  end
+  return sum
+end
+
+-- #1276: a point of expertise is 1% off the target's dodge and 1% off its parry, melee alone (client: "Reduces chance to be
+-- Dodged or Parried by 1.0%"). #1283: a damage dealer in a group stands behind the mob, with or without expertise: no parry, no
+-- block (GROUP_PARRY_SHARE of the swings from the front). {percent, share from the front}, or nil when neither changes the table.
+function DR.GearMath.Expertise(sh, purpose, k)
+  local n = math.max(0, sh.expertise or 0)
+  local front = purpose == "group" and not k.TARGET_PLAYER and k.GROUP_PARRY_SHARE or 1
+  if n <= 0 and front == 1 then return nil end
+  return { n, front }
+end
+
+-- #1276: what spell piercing makes of a spell's damage: 0.75 / (5 x level) a point of resistance it takes off, and VULNERABLE_RATE
+-- of that under 0 on a creature (client: PaperDollFrame_SetSpellPenetration). A player's resistance stops at 0.
+function DR.GearMath.pierced(sh, school, k)
+  local pen = sh.spell_pen or 0
+  if pen <= 0 or school == "holy" then return 1 end
+  local level = math.max(sh.level, 1)
+  if k.TARGET_PLAYER then return 1 + 0.75 * math.min(pen, k.PVP_TARGET_RES * level / 60) / (5 * level) end
+  return 1 + math.min(0.75, 0.75 * pen / (5 * level)) * (k.MOB_RESIST_SHARE + (1 - k.MOB_RESIST_SHARE) * k.VULNERABLE_RATE)
 end
 
 -- #904: the chance one heal window kills the tank. The boss's swings in it each roll the table (tab, percents);

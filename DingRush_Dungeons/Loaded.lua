@@ -69,10 +69,10 @@ R("DungeonPlan", D.PLAN, {
   ABOVE_LINE_A = "alpha|the ghost outline of the levels above (never filled)|owner taste",
   ABOVE_LINE_W = "px|the ghost outline width|owner taste",
   LINK_R = "0-1|a stairs or ramp mark of your level, red (amber accent)|owner taste", LINK_G = "0-1|... green|owner taste",
-  LINK_B = "0-1|... blue|owner taste", LINK_A = "alpha|a stairs or ramp mark of your level|owner taste",
-  LINK_OTHER_A = "alpha|a stairs or ramp mark between two other levels, grey (0: none)|owner taste",
+  LINK_B = "0-1|... blue|owner taste", LINK_A = "alpha|a stairs or ramp mark of your level (0: none)|owner decision (#1256)",
+  LINK_OTHER_A = "alpha|a stairs or ramp mark between two other levels, grey (0: none)|owner decision (#1256)",
   LINK_W = "px|the mark's stroke width|owner taste", LINK_SIZE = "px|the mark's chevron width|owner taste",
-  DOOR_A = "alpha|a doorway dot on your level|owner taste", DOOR_SIZE = "px|the doorway dot's size|owner taste",
+  DOOR_A = "alpha|a doorway dot on your level (0: none)|owner decision (#1256)", DOOR_SIZE = "px|the doorway dot's size|owner taste",
   LABEL_A = "alpha|a room name on your level|owner taste",
   LABEL_OTHER_A = "alpha|a room name on another level (0: none)|owner taste",
   LIFT = "x|height exaggeration of the tilted view when the view sets none (#996)|",
@@ -117,7 +117,7 @@ R("DungeonRoute", D.ROUTE, {
   OTHER_A = "x|a route dot on another plan level than yours: its alpha times this|owner taste",
   MARCH = "px/s|the dots march toward the goal this fast (0: still)|owner taste",
   MAX = "pieces|path pieces recorded at most|", MAX_DOTS = "dots|route dots drawn at most|",
-  MAX_ARROWS = "chevrons|route chevrons drawn at most|", SHOW = "legs|the legs to this many next bosses are drawn (#902)|",
+  MAX_ARROWS = "chevrons|route chevrons drawn at most|",
 })
 
 -- PosFight.lua: fights as landmarks for the position estimate (#1091)
@@ -193,10 +193,19 @@ R("DungeonMini", D.Mini.K, {
 
 -- MapArt.lua: the you-marker (#1003)
 R("DungeonMarks", D.ART_MARK, {
-  YOU_TIGHT = "yd|an estimate within this is a dot in a ring; wider a soft disc|owner decision (#1003)",
+  YOU_TIGHT = "yd|an estimate wider than this gets a soft disc behind your dot|owner decision (#1003)",
   YOU_DOT = "px|the you-dot's size|owner taste", YOU_RING = "px|the ring round the you-dot|owner taste",
   YOU_DISC = "px|a wide estimate's soft disc at most|owner decision (#1003)",
   YOU_DISC_A = "alpha|the soft disc|owner taste",
+})
+
+-- PaintView.lua: the game's painted map of a dungeon's floor (#1259)
+R("DungeonPaint", D.PAINT, {
+  TINT = "0-1|the painting's colour times this (dark: the route and the marks stay loudest)|owner taste",
+  SUB = "sublevel|the painting's BACKGROUND draw sublevel|-", SEAM = "px|tiles overlap by this, so no seam shows|-",
+  GAP = "yd|the route's stretch on a floor does not end where it leaves it for less than this|ESTIMATE",
+  PAD = "yd|room left round a floor picked by hand|owner taste",
+  PX = "px|window pixels per picture pixel at most while the map follows you (past it the picture is a blur)|owner taste",
 })
 
 -- PlanGround.lua: the terrain picture under an outdoor dungeon's plan (#1068)

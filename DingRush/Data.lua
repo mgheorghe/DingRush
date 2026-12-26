@@ -1,4 +1,4 @@
--- DingRush's data plugins (#130, #109, #122): Questie is the source when loaded, else DingRush's own
+-- DingRush's data plugins: Questie is the source when loaded, else DingRush's own
 -- LoadOnDemand addons (tools/plugin.py); Data:Want(level) loads the bracket, Data:Register takes its tables.
 -- Plugin kinds, toc keys and world-data layout: docs/DATA-SOURCES.md, Data plugins.
 local ADDON, DR = ...
@@ -105,8 +105,7 @@ function Data:Register(m, t)
     self.brackets[b.name or (tostring(m.side) .. tostring(m.lo))] = b
     self.gen = self.gen + 1
   end
-  -- (#13: a warm file of before #13 still calls this with kind "warm": it registers nothing now; re-run
-  -- tools/warm.py --emit, whose files hand their routes to DingRush_Seeds)
+  -- (a warm file of an old build calls this with kind "warm": it registers nothing; re-run tools/warm.py --emit)
 end
 
 ---------------------------------------------------------------------------
@@ -427,7 +426,7 @@ function Data.MergeDungeons(t, dd)
   end
   -- #115: gear sets ({[setID] = {name, pieces = {item}}}) and each wing's own creatures ({[key] = {npc}}: the first one
   -- seen inside names the wing); #217: dungeon quests' reward choices ({[quest] = {item}})
-  for _, k in ipairs({ "sets", "wings", "rewards", "dquests", "dqboss" }) do
+  for _, k in ipairs({ "sets", "wings", "rewards", "dquests", "dqboss", "qwing" }) do
     if type(t[k]) == "table" then
       if type(dd[k]) ~= "table" then dd[k] = {} end
       for id, v in pairs(t[k]) do
@@ -482,8 +481,7 @@ end
 -- What the plugin gave for kind k (nil without it).
 function Data.World(k) return Data.world[k] end
 
--- Load every installed DingRush_Data with world data (kind "data"; "zones" is that folder before #9), Questie or
--- not. Returns how many are loaded.
+-- Load every installed DingRush_Data with world data (kind "data"), Questie or not. Returns how many are loaded.
 function Data:LoadWorld()
   local n = 0
   for _, e in ipairs(self:List()) do
@@ -620,8 +618,7 @@ function Data:LoadRoutes()
           if type(DingRushDB) == "table" then DingRushDB.hadRoutes = true end
           local okC, err = pcall(self.MergeChars, self)
           if not okC then DR:Error("data chars", err) end
-          -- #188: loaded without its Chars.lua: a .toc file added since the game started (a /reload doesn't read new
-          -- .toc files) or a routes folder from before #188. Said once a session.
+          -- loaded without its Chars.lua: a .toc file added since the game started (a /reload doesn't read new .toc files). Said once a session.
           if okC and _G.DingRushChars == nil and not self.saidChars then
             self.saidChars = true
             say("DingRush_Routes came without your characters' dungeon data (Chars.lua): exit and restart the game "
@@ -637,8 +634,7 @@ function Data:LoadRoutes()
   -- #188: no routes addon for this character (a release copy without the personal folder, a friend's): the table
   -- exists for the live router and the warm start
   if _G.DingRushRoutes == nil then _G.DingRushRoutes = {} end
-  -- the routes addon is gone, or the planner planned this character: say so once per session
-  -- (since #188 its data comes from DingRush_Routes too). A friend's character is neither.
+  -- the routes addon is gone, or the planner planned this character: say so once per session. A friend's character is neither.
   local dd = _G.DingRushDungeons
   local planned = type(dd) == "table" and DR.ForChar(dd.chars) ~= nil
   if not found and ((type(DingRushDB) == "table" and DingRushDB.hadRoutes) or planned) and not self.saidRoutes then
@@ -651,7 +647,7 @@ end
 
 ---------------------------------------------------------------------------
 -- Warm starts (#122)
--- A seed plugin since #13 (DingRush_Seeds; pipeline in Plugins.lua). Without it the router plans from where you stand.
+-- A seed plugin (DingRush_Seeds; pipeline in Plugins.lua). Without it the router plans from where you stand.
 
 ---------------------------------------------------------------------------
 -- Login: pick the source, say it once

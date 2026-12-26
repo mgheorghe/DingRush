@@ -6,8 +6,7 @@ DR.GearMath.Register("ROGUE", {
   abilities = {
     Eviscerate = {
       {
-        classic = true,
-        combo = 5,
+        combo = 6,
         effects = {
           {
             kind = "damage",
@@ -15,6 +14,7 @@ DR.GearMath.Register("ROGUE", {
             min = 1,
             school = "physical",
             sp_coef = 1,
+            src = "game",
           },
         },
         energy = 35,
@@ -23,7 +23,7 @@ DR.GearMath.Register("ROGUE", {
         rank = 1,
       },
       {
-        combo = 11,
+        combo = 12,
         effects = {
           {
             kind = "damage",
@@ -40,7 +40,7 @@ DR.GearMath.Register("ROGUE", {
         rank = 2,
       },
       {
-        combo = 19,
+        combo = 21,
         effects = {
           {
             kind = "damage",
@@ -57,7 +57,7 @@ DR.GearMath.Register("ROGUE", {
         rank = 3,
       },
       {
-        combo = 31,
+        combo = 34,
         effects = {
           {
             kind = "damage",
@@ -74,7 +74,7 @@ DR.GearMath.Register("ROGUE", {
         rank = 4,
       },
       {
-        combo = 45,
+        combo = 50,
         effects = {
           {
             kind = "damage",
@@ -91,7 +91,7 @@ DR.GearMath.Register("ROGUE", {
         rank = 5,
       },
       {
-        combo = 71,
+        combo = 79,
         effects = {
           {
             kind = "damage",
@@ -108,7 +108,7 @@ DR.GearMath.Register("ROGUE", {
         rank = 6,
       },
       {
-        combo = 110,
+        combo = 122,
         effects = {
           {
             kind = "damage",
@@ -125,7 +125,7 @@ DR.GearMath.Register("ROGUE", {
         rank = 7,
       },
       {
-        combo = 151,
+        combo = 168,
         effects = {
           {
             kind = "damage",
@@ -588,22 +588,31 @@ DR.GearMath.Register("ROGUE", {
         {
           classes = "all",
           gear = true,
-          kind = "skill",
-          name = "Gun Specialization",
-          skill = "gun",
-          src = "classic",
-          value = 5,
+          kind = "hit_pct",
+          name = "Artisan's Precision",
+          src = "client",
+          value = 1,
         },
         {
           classes = "all",
           gear = true,
-          kind = "resist",
-          name = "Frost Resistance",
-          schools = {
-            "frost",
+          kind = "damage_vs",
+          name = "Big Game Hunter",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.25,
+              wm = 0.0469,
+              wp = 0,
+              wr = 0.025,
+            },
           },
-          src = "classic",
-          value = 10,
+          src = "client",
+          type = "beast",
+          value = 5,
         },
       },
       src = "classic",
@@ -611,31 +620,50 @@ DR.GearMath.Register("ROGUE", {
     Gnome = {
       base = {
         agi = {26,27,28,30,31,32,34,35,36,38,39,40,42,43,45,46,47,49,51,52,54,55,57,58,60,62,63,65,67,69,70,72,74,76,78,80,81,83,85,87,89,91,93,96,98,100,102,104,106,109,111,113,116,118,120,123,125,128,130,133},
-        int = {23,24,24,25,25,25,25,25,25,26,26,26,26,26,27,27,27,27,27,28,28,28,28,29,29,29,29,29,30,30,30,30,32,32,32,33,33,33,33,34,34,34,34,35,35,35,36,36,36,37,37,37,38,38,38,39,39,39,40,40},
+        int = {22,23,23,24,24,24,24,24,24,25,25,25,25,25,26,26,26,26,26,27,27,27,27,28,28,28,28,28,29,29,29,29,30,30,30,31,31,31,31,32,32,32,32,33,33,33,34,34,34,35,35,35,36,36,36,37,37,37,38,38},
         spi = {20,20,21,21,21,22,22,22,23,23,24,24,24,25,25,26,26,26,27,27,28,28,29,29,30,30,30,31,31,32,32,33,33,34,34,35,36,36,37,37,38,38,39,39,40,41,41,42,43,43,44,44,45,46,46,47,48,49,49,50},
         sta = {20,21,21,22,23,23,24,24,25,26,27,27,28,29,29,30,31,32,32,33,34,35,36,36,37,38,39,40,41,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,61,62,63,64,65,66,68,69,70,71,73,74},
         str = {16,17,17,18,19,19,20,21,22,22,23,24,25,25,26,27,28,29,30,30,31,32,33,34,35,36,37,38,38,39,40,41,42,43,44,46,47,48,49,50,51,52,53,54,56,57,58,59,60,62,63,64,65,67,68,69,71,72,74,75},
       },
       racials = {
         {
-          classes = "all",
-          gear = true,
-          kind = "stat_pct",
-          name = "Expansive Mind",
-          src = "classic",
-          stat = "int",
-          value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "resist",
-          name = "Arcane Resistance",
-          schools = {
-            "arcane",
+          ab = {
+            {
+              a = "Sinister Strike",
+              f = "energy_mult",
+              m = "mult",
+              up = 0.066667,
+              v = -0.1,
+            },
+            {
+              a = "Eviscerate",
+              f = "energy_mult",
+              m = "mult",
+              up = 0.066667,
+              v = -0.1,
+            },
+            {
+              a = "Sinister Strike",
+              f = "damage",
+              m = "mult",
+              up = 0.066667,
+              v = 0.1,
+            },
+            {
+              a = "Eviscerate",
+              f = "damage",
+              m = "mult",
+              up = 0.066667,
+              v = 0.1,
+            },
           },
-          src = "classic",
-          value = 10,
+          classes = {
+            "ROGUE",
+          },
+          gear = true,
+          kind = "active",
+          name = "Eureka!",
+          src = "client",
         },
       },
       src = "classic",
@@ -644,7 +672,7 @@ DR.GearMath.Register("ROGUE", {
       base = {
         agi = {23,24,25,27,28,29,31,32,33,35,36,37,39,40,42,43,44,46,48,49,51,52,54,55,57,59,60,62,64,66,67,69,71,73,75,77,78,80,82,84,86,88,90,93,95,97,99,101,103,106,108,110,113,115,117,120,122,125,127,130},
         int = {20,20,20,21,21,21,21,21,21,22,22,22,22,22,23,23,23,23,23,24,24,24,24,25,25,25,25,25,26,26,26,26,27,27,27,28,28,28,28,29,29,29,29,30,30,30,31,31,31,32,32,32,33,33,33,34,34,34,35,35},
-        spi = {20,21,22,22,22,23,23,23,24,24,25,25,25,26,26,27,27,27,28,28,29,29,30,30,31,31,31,32,32,33,33,34,34,35,35,36,37,37,38,38,39,39,40,40,42,43,43,44,45,45,46,46,47,48,48,49,50,51,51,52},
+        spi = {22,22,23,23,23,24,24,24,25,25,26,26,26,27,27,28,28,28,29,29,30,30,31,31,33,33,33,34,34,35,35,36,36,37,37,38,39,39,40,40,41,41,42,42,44,45,45,46,47,47,48,48,49,50,50,51,52,53,53,55},
         sta = {21,22,22,23,24,24,25,25,26,27,28,28,29,30,30,31,32,33,33,34,35,36,37,37,38,39,40,41,42,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,62,63,64,65,66,67,69,70,71,72,74,75},
         str = {21,22,22,23,24,24,25,26,27,27,28,29,30,30,31,32,33,34,35,35,36,37,38,39,40,41,42,43,43,44,45,46,47,48,49,51,52,53,54,55,56,57,58,59,61,62,63,64,65,67,68,69,70,72,73,74,76,77,79,80},
       },
@@ -652,29 +680,19 @@ DR.GearMath.Register("ROGUE", {
         {
           classes = "all",
           gear = true,
-          kind = "skill",
-          name = "Sword Specialization",
-          skill = "sword",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Mace Specialization",
-          skill = "mace",
-          src = "classic",
-          value = 5,
+          kind = "crit_pct",
+          name = "Ruthless",
+          src = "client",
+          value = 1,
         },
         {
           classes = "all",
           gear = true,
           kind = "stat_pct",
           name = "The Human Spirit",
-          src = "classic",
+          src = "client",
           stat = "spi",
-          value = 5,
+          value = 10,
         },
       },
       src = "classic",
@@ -693,19 +711,26 @@ DR.GearMath.Register("ROGUE", {
           gear = true,
           kind = "dodge_pct",
           name = "Quickness",
-          src = "classic",
+          src = "client",
           value = 1,
         },
         {
           classes = "all",
           gear = true,
-          kind = "resist",
-          name = "Nature Resistance",
-          schools = {
-            "nature",
+          kind = "active",
+          name = "Elune's Light",
+          rows = {
+            {
+              cd = 180,
+              dur = 15,
+              on = "use",
+              st = {
+                crit = 10,
+                spell_crit = 10,
+              },
+            },
           },
-          src = "classic",
-          value = 10,
+          src = "client",
         },
       },
       src = "classic",
@@ -724,16 +749,33 @@ DR.GearMath.Register("ROGUE", {
           gear = true,
           kind = "active",
           name = "Blood Fury",
-          src = "classic",
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Axe Specialization",
-          skill = "axe",
-          src = "classic",
-          value = 5,
+          rows = {
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                ap_pct = 10,
+              },
+            },
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                rap_pct = 10,
+              },
+            },
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                sp_pct = 10,
+              },
+            },
+          },
+          src = "client",
         },
       },
       src = "classic",
@@ -746,7 +788,53 @@ DR.GearMath.Register("ROGUE", {
         sta = {22,23,23,24,25,25,26,26,27,28,29,29,30,31,31,32,33,34,34,35,36,37,38,38,39,40,41,42,43,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,63,64,65,66,67,68,70,71,72,73,75,76},
         str = {21,22,22,23,24,24,25,26,27,27,28,29,30,30,31,32,33,34,35,35,36,37,38,39,40,41,42,43,43,44,45,46,47,48,49,51,52,53,54,55,56,57,58,59,61,62,63,64,65,67,68,69,70,72,73,74,76,77,79,80},
       },
-      racials = {},
+      racials = {
+        {
+          classes = "all",
+          gear = true,
+          kind = "damage_vs",
+          name = "Elemental Insight",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.05,
+              wm = 0.0723,
+              wp = 0,
+              wr = 0.005,
+            },
+          },
+          src = "client",
+          type = "elemental",
+          value = 5,
+        },
+        {
+          classes = "all",
+          gear = true,
+          kind = "haste_pct",
+          name = "Wind Blessed",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                haste = 2,
+                ranged_haste = 2,
+              },
+            },
+            {
+              on = "equip",
+              st = {
+                heal_pct = 2,
+                spell_done_pct = 2,
+              },
+            },
+          },
+          src = "client",
+          value = 2,
+        },
+      },
       src = "assumed",
     },
     SkyborneHorde = {
@@ -757,7 +845,53 @@ DR.GearMath.Register("ROGUE", {
         sta = {22,23,23,24,25,25,26,26,27,28,29,29,30,31,31,32,33,34,34,35,36,37,38,38,39,40,41,42,43,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,63,64,65,66,67,68,70,71,72,73,75,76},
         str = {21,22,22,23,24,24,25,26,27,27,28,29,30,30,31,32,33,34,35,35,36,37,38,39,40,41,42,43,43,44,45,46,47,48,49,51,52,53,54,55,56,57,58,59,61,62,63,64,65,67,68,69,70,72,73,74,76,77,79,80},
       },
-      racials = {},
+      racials = {
+        {
+          classes = "all",
+          gear = true,
+          kind = "damage_vs",
+          name = "Elemental Insight",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.05,
+              wm = 0.0723,
+              wp = 0,
+              wr = 0.005,
+            },
+          },
+          src = "client",
+          type = "elemental",
+          value = 5,
+        },
+        {
+          classes = "all",
+          gear = true,
+          kind = "haste_pct",
+          name = "Wind Blessed",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                haste = 2,
+                ranged_haste = 2,
+              },
+            },
+            {
+              on = "equip",
+              st = {
+                heal_pct = 2,
+                spell_done_pct = 2,
+              },
+            },
+          },
+          src = "client",
+          value = 2,
+        },
+      },
       src = "assumed",
     },
     Troll = {
@@ -772,46 +906,26 @@ DR.GearMath.Register("ROGUE", {
         {
           classes = "all",
           gear = true,
+          kind = "active",
+          name = "Berserking",
+          src = "client",
+        },
+        {
+          classes = "all",
+          gear = true,
           kind = "combat_regen_pct",
           name = "Regeneration",
-          src = "classic",
-          value = 10,
+          src = "client",
+          value = 20,
         },
         {
           classes = "all",
           gear = true,
           kind = "damage_vs",
           name = "Beast Slaying",
-          src = "classic",
+          src = "client",
           type = "beast",
           value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Bow Specialization",
-          skill = "bow",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Throwing Specialization",
-          skill = "thrown",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = {
-            "ROGUE",
-          },
-          gear = true,
-          kind = "active",
-          name = "Berserking",
-          src = "classic",
         },
       },
       src = "classic",
@@ -826,15 +940,29 @@ DR.GearMath.Register("ROGUE", {
       },
       racials = {
         {
-          classes = "all",
-          gear = true,
-          kind = "resist",
-          name = "Shadow Resistance",
-          schools = {
-            "shadow",
+          classes = {
+            "PALADIN",
+            "ROGUE",
+            "WARRIOR",
           },
-          src = "classic",
-          value = 10,
+          gear = true,
+          kind = "proc",
+          name = "Touch of the Grave",
+          rows = {
+            {
+              back = 1.25,
+              c = 20,
+              g = 1,
+              gs = 1,
+              hp = 4,
+              icd = 15,
+              n = "Touch of the Grave",
+              on = "any",
+              s = "shadow",
+            },
+          },
+          src = "client",
+          value = 4,
         },
       },
       src = "classic",
@@ -1071,9 +1199,26 @@ DR.GearMath.Register("ROGUE", {
           per_rank = 1,
           stat = "hit",
         },
+        {
+          kind = "rating",
+          per_rank = 1,
+          stat = "spell_hit",
+        },
       },
       gear = "model",
       name = "Precision",
+      src = "calculator",
+    },
+    {
+      effect = {
+        {
+          kind = "rating",
+          per_rank = 1,
+          stat = "expertise",
+        },
+      },
+      gear = "model",
+      name = "Weapon Expertise",
       src = "calculator",
     },
     {

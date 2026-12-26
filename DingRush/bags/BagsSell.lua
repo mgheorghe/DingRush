@@ -152,17 +152,23 @@ end
 
 -- #753: "in your Tank set: update the set" for a bag piece in a Blizzard equipment set, else nil
 function Live.EquipSetNote(bag, slot)
-  local SI = C_Container and C_Container.GetContainerItemEquipmentSetInfo
-  if not SI then return nil end
-  local ok, inSet, setName = pcall(SI, bag, slot)
-  if not (ok and inSet) then return nil end
-  if type(setName) == "string" and setName ~= "" then return format("in your %s set: update the set", setName) end
+  local list = DR.SetLetters and DR.SetLetters.List(bag, slot)
+  if not list then return nil end
+  if list ~= "" then return format("in your %s set: update the set", list) end
   return "in an equipment set: update the set"
+end
+
+-- #1290: the piece is in an equipment set, and not only in sets of a second spec you keep no gear for: the sale list
+-- shows it unticked. A set whose name tells no spec counts as kept.
+function Live.EquipSetKept(bag, slot)
+  local list = DR.SetLetters and DR.SetLetters.List(bag, slot)
+  local GR = DR.GearReview
+  return list ~= nil and not (GR and GR.DroppedSets and GR.DroppedSets(list))
 end
 
 -- nil, or {kind = "vendor" | "ah" | "keep" | "disenchant", why, text, full} for a weapon or armor piece in bag, slot the gear advisor (ge = gearEval entry)
 -- doesn't keep: no upgrade (a tie too, #753), not for the other spec, not mailed, wrong class or skill, or a stat-less novelty.
--- An equipment set keeps nothing (#753). Unbound items worth more on the AH say "AH it", soulbound ones Enchanting pays more for "disenchant it" (#765).
+-- An equipment set keeps nothing (the sale list leaves its tick off, #1290). Unbound items worth more on the AH say "AH it", soulbound ones Enchanting pays more for "disenchant it".
 function Live:GearSellAdvice(bag, slot, info, ge)
   local id = info.itemID
   local classID, sub, equipLoc = itemInstant(id)
@@ -171,12 +177,14 @@ function Live:GearSellAdvice(bag, slot, info, ge)
   if self:QuestKeep(id) then return nil end -- #936: nor gear a quest wants, wearable or not
   local _, q = itemFull(info.hyperlink or id)
   q = info.quality or q
-  if type(q) ~= "number" or q < 1 or q > 3 then return nil end -- greys: the junk sale; epics and up: your call
+  if type(q) ~= "number" or q < 1 then return nil end -- greys: the junk sale
   if not ge or ge.unsure or ge.upgrade then return nil end
   -- #115: a piece of a set you are collecting is no sale and no AH (Bank:Decide asks here too)
   local GRs = DR.GearReview
   local sk = GRs and GRs.SetKeep and GRs.SetKeep(ge)
   if sk then return sk end
+  -- #1312: epics and up are never sold by a mark (your call); another spec's keep still shows
+  if q > 3 and (ge.novelty or ge.unusable or not ge.off) then return nil end
   local why, full
   if ge.novelty then
     why = "no stats: a novelty item"
@@ -251,7 +259,7 @@ function Live:DisenchantNet(id, q, vendor)
 end
 
 -- The reward to pick when the route names none (no step.reward): the choices scored by link, no tooltips (#132). linkAt(i) -> link.
--- Order: an empty slot, an upgrade over the weaker slot (by score), the best vendor price. -> {index, name, why, verdict = "empty" | "upgrade" | "value", sure} or nil.
+-- Order: an empty slot, an upgrade over the weaker slot, the best vendor price. -> {index, name, why, verdict = "empty" | "upgrade" | "value", sure} or nil.
 -- sure (all item data loaded, an empty slot or an upgrade): the caller may take it by itself; else it only names it.
 function Live:RewardPick(n, linkAt)
   local spec = self:GearSpec()

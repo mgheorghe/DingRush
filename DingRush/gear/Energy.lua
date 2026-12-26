@@ -46,10 +46,10 @@ function GE.Poison(doc, ab, level)
   return e and avg(e) * ((tonumber(e.chance) or 0) + (ab.chance_add or 0)) / 100 or 0
 end
 
--- The rank's energy with what an item takes off it (`energy_add`, #961).
+-- The rank's energy with what an item or a racial takes off it (`energy_add`, #961; `energy_mult`, #1317).
 local function energy(r, ab)
   local n = tonumber(r and r.energy) or 0
-  return n > 0 and max(n + (ab.energy_add or 0), 0) or 0
+  return n > 0 and max(n * (ab.energy_mult or 1) + (ab.energy_add or 0), 0) or 0
 end
 
 -- A combo row's damage at `pts` points: its hit, else its bleed's ticks (Rip, `longer` seconds more of them, #961).

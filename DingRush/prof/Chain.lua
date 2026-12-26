@@ -76,12 +76,15 @@ do
   end
   local function myWorld() local B = DR.Bank; return B and B.World and B.World() or nil end
   local function myName() local B = DR.Bank; return B and B.Me and B.Me() or nil end
+  -- the bank alt's name and name tag (#1258; no tag in the address: this character's own)
   local function bankAlt()
     local B = DR.Bank
     if not (B and B.Alt) then return nil end
     local ok, to = pcall(B.Alt, B)
     to = ok and to or nil
-    return to and B.Norm and B.Norm(to) or to
+    if not (to and B.Split) then return to end
+    local n, t = B.Split(to)
+    return n, t or (B.Tag and B.Tag()) or nil
   end
 
   ---------------------------------------------------------------- the snapshots (DingRushDB.stock[CharKey])
@@ -147,7 +150,7 @@ do
     if t then Chain.ver = Chain.ver + 1 end
         -- new #109: the bank or mail as last seen moved: the profession rows count them (Craft:Advise's memo key)
     if t and (what == "bank" or what == "mail") then
-      -- stacks, units, an id sum and an id x count sum: moving units between ids no longer cancels out (#197)
+      -- stacks, units, an id sum and an id x count sum: moving units between ids still changes it (#197)
       local ns, units, a, b = 0, 0, 0, 0
       for id0, n0 in pairs(t) do
         local id, n = num(id0) or 0, num(n0) or 0
@@ -197,9 +200,11 @@ do
       c.db = type(DingRushDB) == "table" and type(DingRushDB.stock) == "table" and DingRushDB.stock or {}
       c.key = DR.CharKey and DR.CharKey()
       c.mine = c.key and c.db[c.key]
-      c.me, c.alt = myName(), bankAlt()
+      c.me = myName()
+      c.alt, c.altTag = bankAlt()
       c.w, c.f = myWorld(), myFac()
       local B = DR.Bank
+      c.tag = B and B.Tag and B.Tag() or nil
       local okL, Lg = pcall(function() return B and B.Ledger and B:Ledger() end)
       c.ledger = okL and type(Lg) == "table" and Lg or {}
       c.ready = true
@@ -209,34 +214,40 @@ do
       if type(mine.bank) == "table" then h.bank = max(h.bank, num(mine.bank[item]) or 0) end
       if type(mine.mail) == "table" then h.mail = num(mine.mail[item]) or 0 end
     end
-    local me, alt = c.me, c.alt
+    local me, alt, altTag, myTag = c.me, c.alt, c.altTag, c.tag
     local w, f = c.w, c.f
-    local byName = {}
+    -- #1258: a character is its name and its name tag: one row per character, shown by its mail address
+    local all, byKey, byName = {}, {}, {}
+    local function isAlt(name, tag) return alt ~= nil and name == alt and (altTag == nil or tag == nil or tag == altTag) end
+    local function row(name, tag, n, t)
+      local a = { name = (tag == nil or tag == myTag) and name or (name .. "-" .. tag), n = n, t = t, bankAlt = isAlt(name, tag) }
+      all[#all + 1] = a
+      if tag then byKey[name .. "-" .. tag] = a end
+      if not (byName[name] and byName[name].bankAlt) then byName[name] = a end
+      return a
+    end
     for k, e in pairs(db) do
       if k ~= key and type(e) == "table" and (not (w and e.world) or e.world == w) and (not (f and e.faction) or e.faction == f) then
         local n = (type(e.bags) == "table" and num(e.bags[item]) or 0) + (type(e.bank) == "table" and num(e.bank[item]) or 0)
-        local a = { name = e.name or tostring(k):gsub("%-.*$", ""), n = n, t = num(e.t) or num(e.bankT) }
-        a.bankAlt = alt ~= nil and a.name == alt
-        byName[a.name] = a
+        local tag = tostring(k):match("^[^-]*%-(.+)$")
+        row(e.name or (tostring(k):gsub("%-.*$", "")), tag, n, num(e.t) or num(e.bankT))
       end
     end
     -- the ledger: what went to the bank alt after it was last seen, and what it mailed back since you read your mail
     for _, e in ipairs(c.ledger) do
-      if type(e) == "table" and num(e.id) == item and e.from == me then
+      if type(e) == "table" and num(e.id) == item and e.from == me and (e.fromTag == nil or myTag == nil or e.fromTag == myTag) then
         local n = num(e.n) or 1
         if e.state == "back" then
           if (num(e.backT) or 0) > (type(mine) == "table" and num(mine.mailT) or 0) then h.mail = h.mail + n end
         elseif e.state ~= "listed" and e.kind ~= "ah" and e.kind ~= "buy" and e.to then -- (#248: an errand is no stock)
-          local a = byName[e.to]
-          if not a then
-            a = { name = e.to, n = 0, bankAlt = alt ~= nil and e.to == alt }
-            byName[e.to] = a
-          end
+          local a
+          if e.toTag then a = byKey[e.to .. "-" .. e.toTag] else a = byName[e.to] end
+          a = a or row(e.to, e.toTag, 0)
           if (num(e.t) or 0) > (a.t or 0) then a.n = a.n + n end
         end
       end
     end
-    for _, a in pairs(byName) do if a.n > 0 then h.alts[#h.alts + 1] = a end end
+    for _, a in ipairs(all) do if a.n > 0 then h.alts[#h.alts + 1] = a end end
     tsort(h.alts, function(a, b)
       if a.n ~= b.n then return a.n > b.n end
       if a.bankAlt ~= b.bankAlt then return a.bankAlt end

@@ -80,8 +80,8 @@ function Sets.With(items, owned, pvp, skip)
     local no = skip and skip[sid]
     for i, b in ipairs(n > 1 and byId[sid].bonuses or {}) do
       if n >= b.count and not (no and no[i]) then -- a bonus with no price is a mark (#1086, Effects.Marks)
-        add((b.rows or b.ab) and { slot = "set", src = "classic", stats = {}, rows = b.rows or {}, ab = b.ab, abc = b.abc }
-          or { slot = "set", src = "classic", stats = {}, mark = true })
+        add((b.rows or b.ab) and { slot = "set", src = "classic", stats = {}, rows = b.rows or {}, ab = b.ab, abc = b.abc,
+          bonus = { sid, i } } or { slot = "set", src = "classic", stats = {}, mark = true })
       end
     end
   end
@@ -110,7 +110,10 @@ function Sets.PvpItem(ids, skip)
         local worth = b.pvp or (more[sid] or {})[b.spell]
         if worth then out.effects[#out.effects + 1] = DR.GearMath.Effects.Bonus(b.text, worth) end
         if not (worth or b.rows or b.ab or (b.stats and next(b.stats))) then out.marks = (out.marks or 0) + 1 end -- #1086
-        if b.rows and not (worth or b.ab) then out.alone = out.alone or {}; out.alone[#out.alone + 1] = b.rows end -- #1185
+        if not worth and (b.rows or b.ab or (b.stats and next(b.stats))) then -- #1185: Effects.Marks weighs it alone
+          out.alone, out.aloneOf = out.alone or {}, out.aloneOf or {}
+          out.alone[#out.alone + 1], out.aloneOf[#out.alone + 1] = b.rows or {}, { sid, i, stats = not b.rows, ab = b.ab and b.abc }
+        end
       end
     end
   end
@@ -152,6 +155,18 @@ function Sets.Kinds(spell)
   return {}
 end
 
+-- A bonus's stats: its own, else those of its rows that always hold for everyone ("Increases Defense by 7.", #1262).
+local function statsOf(b)
+  if b.stats then return b.stats end
+  local st = {}
+  for _, r in ipairs(b.rows or {}) do
+    if r.on == "equip" and not (r.cls or r.who or r.pve) and (r.w or 1) >= 1 then
+      for k, n in pairs(r.st or {}) do st[k] = (st[k] or 0) + n end
+    end
+  end
+  return st
+end
+
 -- The bonuses lost ("breaks") and gained ("completes") going from the item ids `before` to `after`, by set id.
 -- pvp: with the PvP sets, and each change's share of the PvP goal by type (`pvp`) when it has one
 function Sets.Change(before, after, pvp)
@@ -168,7 +183,7 @@ function Sets.Change(before, after, pvp)
       local had, has = (was[sid] or 0) >= b.count, (now[sid] or 0) >= b.count
       if had ~= has then
         out[#out + 1] = { kind = has and "completes" or "breaks", set = sid, name = s.name, count = b.count,
-          text = b.text or "", stats = b.stats or {}, pvp = pvp and (b.pvp or (more[sid] or {})[b.spell]) or nil }
+          text = b.text or "", stats = statsOf(b), pvp = pvp and (b.pvp or (more[sid] or {})[b.spell]) or nil }
       end
     end
   end

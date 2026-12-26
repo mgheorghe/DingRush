@@ -77,7 +77,7 @@ local RANK_AT = { [75] = 50, [150] = 125, [225] = 200, [300] = 275 }
 -- Fishing spell IDs (Classic ranks; Mainline's for safety).
 local FISH_SPELL = { [7620] = true, [7731] = true, [7732] = true, [18248] = true, [131474] = true, [131476] = true,
   [131490] = true }
--- #151 / #152: every fishing pole in the game (QuestieDB Forever 1.60.1 ItemDB, weapon class 2 / subclass 20, tools/bakeddb.py); any other such item is a pole too.
+-- #151: every fishing pole in the game (QuestieDB Forever 1.60.1 ItemDB, weapon class 2 / subclass 20, tools/bakeddb.py); any other such item is a pole too.
 -- itemID -> {name, bonus (Fishing +N; nil: read from the tooltip), req (character level), price (copper, vendor poles; a merchant read wins), vendor, src}.
 local POLE_INFO = {
   [6256] = { name = "Fishing Pole", bonus = 0, req = 0, price = 23, vendor = true,
@@ -270,8 +270,9 @@ function Fish.Dot(col)
   return format("|TInterface\\COMMON\\Indicator-Gray:12:12:0:0:32:32:0:32:0:32:%d:%d:%d|t ", c[1], c[2], c[3])
 end
 
--- #80: the skill to fish to here (zone zh, bonus bh) before the next spot on the route (zone zn, bonus bn, detour sec there) is cheaper: minimises the time to
--- reach `to` when you fish here to k and the rest there (CatchesPerPoint / (catch share x zone speed) casts a point, spc a cast). Ties: fish here. No next spot: to.
+-- #80: the skill to fish to here (zone zh, bonus bh) before the next spot on the route (zone zn, bonus bn, detour sec there) is cheaper:
+-- minimises the time to reach `to` when you fish here to k and the rest there (CatchesPerPoint / (catch share x zone speed) casts a point,
+-- spc a cast). Ties: fish here. No next spot: to.
 function Fish.StopAt(rank, to, zh, bh, zn, bn, detour, spc)
   if not zn or rank >= to then return to end
   spc = spc or K.SEC_PER_CAST
@@ -447,9 +448,9 @@ function Fish.ScanBank()
   return found
 end
 
--- #151: does the character own a fishing pole? The one check every path asks (ProfPick's tool errand, the fishing tip, #152's upgrade): the main hand, the bags, the bank
--- (the cache above and the client's bank count), every pole in the game (POLE_INFO, any class 2 / subclass 20 item), and a character with Fishing above 1 (or casts on record) has one.
--- Returns owned, itemID, bonus, where ("equipped", "bags", "bank", "skill", "casts"); the best pole by bonus (kept in DingRushLog.live.pole); no itemID when only skill or casts say so.
+-- #151: does the character own a fishing pole? Checks the main hand, the bags, the bank (the cache above and the client's bank count),
+-- every pole in the game (POLE_INFO) and Fishing above 1 or casts on record. Returns owned, itemID, bonus, where ("equipped", "bags",
+-- "bank", "skill", "casts"); the best pole by bonus (kept in DingRushLog.live.pole); no itemID when only skill or casts say so.
 function Fish.OwnedPole()
   local best, bb, where
   local function try(id, w)
@@ -481,9 +482,9 @@ function Fish.OwnedPole()
   return false
 end
 
--- #152: a better vendor pole than the one held, when it pays: the casts it saves over the planned fishing (now to the milestone or the route's Fishing goal, the higher; with the lure in use)
--- x seconds a cast, against its price at Plan.CopperSec (#262; a merchant read's price first). The errand carries worth = saved - gold seconds; the town tick drops a vendor farther than that.
--- Only vendor poles you can use and pay for. {id, name, bonus, held, heldBonus, to, saveSec, goldSec, worth, price} or nil.
+-- #152: a better vendor pole than the one held, when it pays: the casts it saves over the planned fishing (to the milestone or the route's
+-- Fishing goal, the higher) x seconds a cast, against its price at Plan.CopperSec. The errand carries worth = saved - gold seconds;
+-- the town tick drops a vendor farther than that. Only vendor poles you can use and pay for. {id, name, bonus, held, heldBonus, to, saveSec, goldSec, worth, price} or nil.
 do
   local function goldSec(copper, level) return DR.Plan.CopperSec(copper, level, "offers") end -- off: copper x mu
   Fish.GoldSec = goldSec

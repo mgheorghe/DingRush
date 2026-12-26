@@ -128,7 +128,7 @@ do
         -- no turn-in on this continent, no XP, fighting well above your level or an object guarded by a mob you can't pass
         -- (#131): not for this plan
         if c.t and c.xp > 0 then
-          -- the guards (#131), honestly slow (new #45), a timer that runs out on the way (#328)
+                    -- the guards (#131), honestly slow, a timer that runs out on the way (#328)
           local ok, why, gwhy, fail = nearGate(c, level)
           if ok then
             c.why = why or (c.retakeWait and format("taken again after it failed: its NPC is back in ~%d min",
@@ -351,7 +351,7 @@ do
       if not logged then
       L.phase, L.frac = "Adding your quest log", 0.9
       logged, L.held, L.logRank, L.sideCrafts, L.lowWhy, L.dungeonOf = {}, nil, {}, {}, nil, nil
-      L.later, L.profWhy, L.hereKept = nil, nil, nil -- new #115: DR.DoAt; new #131: the profession holds' whys; #396
+      L.later, L.profWhy, L.hereKept = nil, nil, nil -- -- DR.DoAt; the profession holds' whys (#131); #396
       local picked = type(DingRushLog) == "table" and type(DingRushLog.livePicked) == "table"
         and DingRushLog.livePicked or {}
       for _, q in ipairs(logQuests()) do

@@ -17,6 +17,7 @@ N.API = {
   ITEM_MOD_PARRY_RATING_SHORT = "parry", ITEM_MOD_BLOCK_RATING_SHORT = "block",
   ITEM_MOD_BLOCK_VALUE_SHORT = "block_value", RESISTANCE0_NAME = "armor",
   ITEM_MOD_DAMAGE_PER_SECOND_SHORT = "weapon_dps", ITEM_MOD_MANA_REGENERATION_SHORT = "mp5",
+  ITEM_MOD_EXPERTISE_RATING_SHORT = "expertise", ITEM_MOD_SPELL_PENETRATION_SHORT = "spell_pen",
   RESISTANCE1_NAME = "holy_res", RESISTANCE2_NAME = "fire_res", RESISTANCE3_NAME = "nature_res",
   RESISTANCE4_NAME = "frost_res", RESISTANCE5_NAME = "shadow_res", RESISTANCE6_NAME = "arcane_res",
 }
@@ -33,6 +34,7 @@ N.KEY = {
   parry = "ITEM_MOD_PARRY_RATING_SHORT", block = "ITEM_MOD_BLOCK_RATING_SHORT",
   block_value = "ITEM_MOD_BLOCK_VALUE_SHORT", armor = "RESISTANCE0_NAME",
   weapon_dps = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT", mp5 = "ITEM_MOD_MANA_REGENERATION_SHORT",
+  expertise = "ITEM_MOD_EXPERTISE_RATING_SHORT", spell_pen = "ITEM_MOD_SPELL_PENETRATION_SHORT",
   physical_sp = "DR_PHYSICAL_SP", holy_sp = "DR_HOLY_SP", fire_sp = "DR_FIRE_SP", nature_sp = "DR_NATURE_SP",
   frost_sp = "DR_FROST_SP", shadow_sp = "DR_SHADOW_SP", arcane_sp = "DR_ARCANE_SP", holy_res = "RESISTANCE1_NAME",
   fire_res = "RESISTANCE2_NAME", nature_res = "RESISTANCE3_NAME", frost_res = "RESISTANCE4_NAME",
@@ -49,14 +51,15 @@ N.STAT_OF = {
   spell_hit = "spell_hit", ["spell hit"] = "spell_hit", defense = "defense", dodge = "dodge", parry = "parry",
   block = "block", block_value = "block_value", ["block value"] = "block_value", armor = "armor",
   weapon_dps = "weapon_dps", ["weapon dps"] = "weapon_dps", mp5 = "mp5", ["mana per 5 sec"] = "mp5",
-  ["mana per 5"] = "mp5", health = "health", mana = "mana",
+  ["mana per 5"] = "mp5", health = "health", mana = "mana", expertise = "expertise", spell_pen = "spell_pen",
+  ["spell piercing"] = "spell_pen",
 }
 
 -- Rating points per 1% at 60
 N.RATING = {
   ITEM_MOD_CRIT_RATING_SHORT = 14, ITEM_MOD_HIT_RATING_SHORT = 10, ITEM_MOD_CRIT_SPELL_RATING_SHORT = 14,
   ITEM_MOD_HIT_SPELL_RATING_SHORT = 8, ITEM_MOD_DODGE_RATING_SHORT = 12, ITEM_MOD_PARRY_RATING_SHORT = 15,
-  ITEM_MOD_BLOCK_RATING_SHORT = 5,
+  ITEM_MOD_BLOCK_RATING_SHORT = 5, ITEM_MOD_EXPERTISE_RATING_SHORT = 10,
 }
 
 -- GearQuest's stat names that are not the model's
@@ -70,7 +73,7 @@ N.WORD = {
   rap = "ranged attack power", ap_feral = "attack power in forms", sp = "spell power", healing = "healing",
   crit = "crit", hit = "hit", spell_crit = "spell crit", spell_hit = "spell hit", defense = "Defense",
   dodge = "dodge", parry = "parry", block = "block", block_value = "block value", armor = "armor",
-  weapon_dps = "weapon DPS", mp5 = "mana per 5 sec",
+  weapon_dps = "weapon DPS", mp5 = "mana per 5 sec", expertise = "expertise", spell_pen = "spell piercing",
 }
 
 -- A stat alone, where that is not its word
@@ -78,7 +81,8 @@ N.LABEL = {
   ap = "Attack power", rap = "Ranged attack power", ap_feral = "Attack power in forms", sp = "Spell power",
   healing = "Healing", crit = "Critical strike", hit = "Hit", spell_crit = "Spell critical strike",
   spell_hit = "Spell hit", dodge = "Dodge", parry = "Parry", block = "Block", block_value = "Block value",
-  armor = "Armor", weapon_dps = "Weapon DPS", mp5 = "Mana per 5",
+  armor = "Armor", weapon_dps = "Weapon DPS", mp5 = "Mana per 5", expertise = "Expertise",
+  spell_pen = "Spell piercing",
 }
 
 -- InventoryType -> the inventory slots it fits
@@ -158,11 +162,20 @@ N.INV_SALE = {
 -- The parts of a role's goal, as GearMath.Explain names them
 N.TERMS = {
   threat = "Threat a second", pack_alive = "Seconds alive against the pack",
-  boss_safe = "Seconds safe against the boss", hps = "Healing a second",
-  hps_paid = "Healing a second the mana pays for", health = "Health", dps_paid = "Damage a second the mana pays for",
+  boss_safe = "Seconds safe against the boss", hps = "HPS", hps_paid = "Longevity", health = "Health",
+  mp5_cast = "MP5 while casting", mp5_idle = "MP5 after 5 s idle", dps_paid = "Damage a second the mana pays for",
   cycle = "Seconds a kill takes, all in", ttk = "Seconds to kill", walk = "Seconds walking", rest = "Seconds resting",
   death = "Deaths, in seconds", mount = "Mount, in seconds", burst = "Burst damage", kill = "Share of a kill",
-  alive_focus = "Seconds alive when focused", utility = "Item uses", effects = "Item effects",
+  alive_focus = "Seconds alive when focused", utility = "Item uses", run = "Run speed", effects = "Item effects",
+  moving = "Fighting time run speed gives back",
+}
+
+-- When a conditional stat counts (a row's `when` in EffectData.lua): the words after its value
+N.CONDITIONS = {
+  day = "by day", night = "at night", forest = "in Forest and Grassland", snowy = "in Snowy areas",
+  desert = "in Desert areas", swamp = "in Swamp areas", mountain = "in Mountainous areas", water = "in or on Water",
+  haunted = "in Haunted areas", wasteland = "in Wasteland areas", cavern = "in caverns and underground",
+  city = "in Strongholds and Cities",
 }
 
 -- The talent trees in the client's order

@@ -111,6 +111,7 @@ local function worths(char, sid, rows, top, base, ctx)
       local worth = (top - M.Goal(off, ctx)) / base * 100
       out[i] = (worth > -mark and worth < mark) and mark or worth
       marks[i] = out[i] >= 0 and out[i] <= mark * top / base * 1.001
+      if marks[i] then out[i] = mark end -- one mark of the goal it sits in (top), not read against base
     end
   end
   return out, marks

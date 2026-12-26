@@ -301,8 +301,10 @@ function Mini:Draw(now)
   self.sLeg, self.sH, self.sQ, self.sR, self.sA, self.sS, self.sF = leg, half, square, radius, a, s, facing
   self.sOx, self.sOy = ox, oy
   self.np = ahead(leg, s, self.P, self.Z, self.np)
+  self.np, self.floor, self.cut = D.PaintCut(self.map, leg, self.P, self.Z, self.np) -- #1259: to the stairs
   local list = self.list
   local n, rx, ry, ex, ey = dotsInto(list, self.P, self.Z, self.np, radius, half, facing, square)
+  if self.cut then rx, ry = nil, nil end -- it ends at the stairs: no boss ring there
   local RS = D.ROUTE
   local dots, arrows, nd, na = self.dotTex, self.arrowTex, 0, 0
   local turn = DR.Map and DR.Map.Turn

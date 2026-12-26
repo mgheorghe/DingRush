@@ -5,6 +5,7 @@ local _, DR = ...
 local D = DR.Dungeon
 local format, tonumber, tostring, type, ipairs, pcall = string.format, tonumber, tostring, type, ipairs, pcall
 local tsort = table.sort
+local pairs = pairs
 local myLevel, questDone, questInLog = D._.myLevel, D._.questDone, D._.questInLog
 
 local K = { ROWS = 8, DEPTH = 12, WIDTH = 56 }
@@ -70,10 +71,12 @@ local function graph(dq)
     nodes[q] = { q = q, f = f }
     order[#order + 1] = q
     for _, x in ipairs(f and prereqs(f) or EMPTY) do
-      if add(x, depth + 1) then edges[#edges + 1] = { x, q } end
+      if add(x, depth + 1) then edges[#edges + 1] = { x, q, pre = true } end
     end
     local nx = tonumber(qget(q, "nextQuestInChain"))
-    if nx and nx > 0 and nx ~= q and add(nx, depth + 1) then edges[#edges + 1] = { q, nx } end -- (0: none)
+    local isPre = false -- (#1316: its prerequisite named as its next quest too: the prerequisite counts)
+    for _, x in ipairs(f and prereqs(f) or EMPTY) do isPre = isPre or x == nx end
+    if nx and nx > 0 and nx ~= q and not isPre and add(nx, depth + 1) then edges[#edges + 1] = { q, nx } end -- (0: none)
     return q
   end
   for _, q in ipairs(dq) do add(q, 0) end
@@ -99,13 +102,22 @@ local function chainsOf(nodes, order, edges)
   end
   local out = {}
   for _, r in ipairs(gorder) do
-    local ready, seq = {}, {}
-    for _, q in ipairs(groups[r]) do if indeg[q] == 0 then ready[#ready + 1] = q end end
-    while #ready > 0 do
+    local ready, seq, left = {}, {}, {}
+    for _, q in ipairs(groups[r]) do left[q] = true; if indeg[q] == 0 then ready[#ready + 1] = q end end
+    while #seq < #groups[r] do
+      if #ready == 0 then -- #1316: quests in a ring: one with no prerequisite left goes first, then the lowest; none is lost
+        local waits, best = {}, nil
+        for _, e in ipairs(edges) do if e.pre and left[e[1]] then waits[e[2]] = true end end
+        for _, q in ipairs(groups[r]) do
+          local w, b = waits[q], best and waits[best]
+          if left[q] and (not best or (b and not w) or (not w == not b and less(q, best))) then best = q end
+        end
+        ready[1] = best
+      end
       tsort(ready, less)
       local q = table.remove(ready, 1)
-      seq[#seq + 1] = q
-      for _, x in ipairs(outs[q]) do indeg[x] = indeg[x] - 1; if indeg[x] == 0 then ready[#ready + 1] = x end end
+      seq[#seq + 1], left[q] = q, nil
+      for _, x in ipairs(outs[q]) do indeg[x] = indeg[x] - 1; if indeg[x] == 0 and left[x] then ready[#ready + 1] = x end end
     end
     out[#out + 1] = seq
   end
@@ -252,9 +264,9 @@ end
 -- the rows: {{text, short, tip, q, strike}}, at most K.ROWS. A done chain is one struck line. Past the budget: the open
 -- chains' done steps go (their hover keeps them) and the done chains share one line; then an open chain is its first
 -- open step with "+N after"; then the last row says how many more. Every row's hover lists its whole chain.
-local function build(m, level)
+local function build(m, level, chains, wing)
   local rows, doneChains = {}, {}
-  for _, c in ipairs(m.chains) do
+  for _, c in ipairs(chains) do
     local tip = chainTip(c)
     if c.state == "done" then
       local last = c.steps[#c.steps]
@@ -270,6 +282,8 @@ local function build(m, level)
         local s = c.steps[i]
         local text, short = D.QuestStepText(s, i > k)
         if i == stop and stop < n then text = text .. format("  |cff808080+%d after|r", n - stop) end
+        local w = wing and wing(s.q)
+        if w then text = text .. "  |cffc090ff" .. w .. "|r"; short = { short[1] .. " (" .. w .. ")" } end
         rows[#rows + 1] = { text = text, short = short, tip = tip, q = s.q, strike = s.state == "done" }
       end
     end
@@ -283,26 +297,122 @@ local function build(m, level)
   end
   return rows
 end
-function D.QuestTileRows(m)
-  if type(m) ~= "table" then return {} end
-  if #m.chains == 0 then return { { text = "|cff808080No quests in " .. tostring(m.name) .. "|r" } } end
+-- the chain rows in at most `max` rows; wing(q) names another wing a row is marked with
+local function fit(m, chains, max, wing)
   local rows
   for level = 0, 2 do
-    rows = build(m, level)
-    if #rows <= K.ROWS then return rows end
+    rows = build(m, level, chains, wing)
+    if #rows <= max then return rows end
   end
   local tip = { { title = "Not shown" } }
-  for i = K.ROWS, #rows do tip[#tip + 1] = rows[i].text end
-  local more = #rows - K.ROWS + 1
-  for i = #rows, K.ROWS, -1 do rows[i] = nil end
-  rows[K.ROWS] = { text = format("|cff808080+%d more - hover|r", more), tip = tip }
+  for i = max, #rows do tip[#tip + 1] = rows[i].text end
+  local more = #rows - max + 1
+  for i = #rows, max, -1 do rows[i] = nil end
+  rows[max] = { text = format("|cff808080+%d more - hover|r", more), tip = tip }
   return rows
 end
 
+-- #1226, #1233: the quests of dungeon `key` the active plans need: what the pool's runs there ask for the plans, in
+-- need order (your log's alone are not the plans'). The one source of the tile's plan rows.
+local needPool, needMemo = nil, {}
+function D.PlanNeeds(key)
+  local Pool = DR.PlanPool
+  local P = key and Pool and Pool.Get and Pool.Get()
+  if not P then return EMPTY end
+  if P ~= needPool then needPool, needMemo = P, {} end
+  if needMemo[key] then return needMemo[key] end
+  local out, seen = {}, {}
+  local function add(q)
+    q = tonumber(q)
+    if q and not seen[q] then seen[q] = true; out[#out + 1] = q end
+  end
+  for _, x in ipairs(P.tasks) do
+    if x.type == "DUNGEON" and x.key == key then
+      for _, n in ipairs(x.needs or EMPTY) do
+        for _, w in ipairs(n.who or EMPTY) do if not w.log then add(w.q) end end
+      end
+      for _, q in ipairs(x.wants or EMPTY) do add(q) end
+    end
+  end
+  needMemo[key] = out
+  return out
+end
+
+-- the short name of the other wing quest q belongs to (data qwing, tools/dungeon.py), nil for this wing or unknown
+function D.OtherWing(key, q)
+  local dd = D.Data()
+  local k = dd and type(dd.qwing) == "table" and dd.qwing[q]
+  if not k or k == key then return nil end
+  local here, there = D.Entry(key), D.Entry(k)
+  if not (here and there and here.instance == there.instance) then return nil end
+  local name = tostring(there.name or k)
+  return name:match(" %- (.+)$") or (name:gsub(" Blackrock", ""))
+end
+
+-- #1226: "Your plans need" (the needed quests not yet done), then "Also here": the other chains, this wing's first.
+-- nil when nothing needed is open.
+local function planRows(m, need)
+  local at = {}
+  local function index(model)
+    for _, c in ipairs(model.chains) do
+      for _, s in ipairs(c.steps) do at[s.q] = at[s.q] or { s = s, c = c } end
+    end
+  end
+  index(m)
+  local missing = {}
+  for _, q in ipairs(need) do if not at[q] then missing[#missing + 1] = q end end
+  if #missing > 0 then index(D.ChainModel(m.key, m.name, missing, {}, { dungeon = true })) end
+  local rows, used, count = {}, {}, 0
+  for _, q in ipairs(need) do
+    local x = at[q]
+    if x and x.s.state ~= "done" then
+      used[x.c], count = true, count + 1
+      local text, short = D.QuestStepText(x.s)
+      rows[#rows + 1] = { text = text, short = short, tip = chainTip(x.c), q = q }
+    end
+  end
+  if count == 0 then return nil end
+  table.insert(rows, 1, { text = "|cffffd100Your plans need|r" })
+  if #rows > K.ROWS then
+    local tip = { { title = "Not shown" } }
+    for i = K.ROWS, #rows do tip[#tip + 1] = rows[i].text end
+    for i = #rows, K.ROWS, -1 do rows[i] = nil end
+    rows[K.ROWS] = { text = format("|cff808080+%d more - hover|r", #tip - 1), tip = tip }
+  end
+  local mine, other = {}, {}
+  local function wing(q) return D.OtherWing(m.key, q) end
+  for _, c in ipairs(m.chains) do
+    if not used[c] then
+      local there = true
+      for _, s in ipairs(c.steps) do if not wing(s.q) then there = false break end end
+      local t = there and other or mine
+      t[#t + 1] = c
+    end
+  end
+  for _, c in ipairs(other) do mine[#mine + 1] = c end
+  local room = K.ROWS - #rows - 1
+  if #mine > 0 and room > 0 then
+    rows[#rows + 1] = { text = "|cff808080Also here \194\183 optional|r" }
+    for _, r in ipairs(fit(m, mine, room, wing)) do rows[#rows + 1] = r end
+  end
+  return rows, count
+end
+
+function D.QuestTileRows(m, need)
+  if type(m) ~= "table" then return {} end
+  if need and #need > 0 then
+    local rows, count = planRows(m, need)
+    if rows then return rows, count end
+  end
+  if #m.chains == 0 then return { { text = "|cff808080No quests in " .. tostring(m.name) .. "|r" } } end
+  return fit(m, m.chains, K.ROWS)
+end
+
 -- the caption: "Uldaman quests 4 / 11 done · 2 in log · 1 ready"
-function D.QuestTileCaption(m)
-  if #m.chains == 0 then return m.name .. " quests" end
-  local t = format("%s quests %d / %d done", m.name, m.done, m.total)
+function D.QuestTileCaption(m, needed) -- needed (#1226): the caption leads with the plan
+  if #m.chains == 0 and not needed then return m.name .. " quests" end
+  local t = needed and format("%d needed by your plan \194\183 %d / %d done", needed, m.done, m.total)
+    or format("%s quests %d / %d done", m.name, m.done, m.total)
   if m.inlog > 0 then t = t .. format(" \194\183 %d in log", m.inlog) end
   if m.ready > 0 then t = t .. format(" \194\183 %d ready", m.ready) end
   return t
@@ -339,11 +449,17 @@ function D.QuestTileApply(rows, Nav, n)
     if k ~= "next" or rows.nextStep then rows[k], rows.ord[k], rows.short[k], rows.tips[k] = "", nil, nil, nil end
   end
   for _, k in ipairs({ "dungeon", "then" }) do rows[k], rows.ord[k], rows.short[k], rows.tips[k] = "", nil, nil, nil end
-  local list
+  local list, needed, need
   if m.class then list = D.QuestTileRows(m)
-  else -- #845: the rows of the same model (a D.Memo hit) are the ones built for it
-    if D.tileRowsOf ~= m then D.tileRowsOf, D.tileRows = m, D.QuestTileRows(m) end
-    list = D.tileRows
+  else -- #845: the rows of the same model (a D.Memo hit) and the same plan needs are the ones built for them
+    local okN, v = pcall(D.PlanNeeds, m.key)
+    if not okN then DR:Error("dungeon tile plan needs", v) end
+    need = okN and v or EMPTY
+    if D.tileRowsOf ~= m or D.tileNeed ~= need then
+      D.tileRowsOf, D.tileNeed, D.tileCapOf = m, need, nil
+      D.tileRows, D.tileNeeded = D.QuestTileRows(m, need)
+    end
+    list, needed = D.tileRows, D.tileNeeded
   end
   local hint = {}
   for _, r in ipairs(m.class and list or EMPTY) do -- #767: say what a click does, once per chain's hover
@@ -361,7 +477,7 @@ function D.QuestTileApply(rows, Nav, n)
   end
   rows.dqGoto = m.class and true or nil -- #767: a click is /dr goto quest <id>
   local kept = not m.class and D.tileCapOf == m -- #1024: the caption and its hover of the same model, as built for it
-  rows.nextCaption = kept and D.tileCap or D.QuestTileCaption(m)
+  rows.nextCaption = kept and D.tileCap or D.QuestTileCaption(m, needed)
   local all = kept and D.tileAll
   if not all then
     all = { { title = rows.nextCaption } }

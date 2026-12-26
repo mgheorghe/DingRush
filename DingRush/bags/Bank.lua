@@ -45,7 +45,7 @@ do
   end
   Bank.ItemName = nameOf
 
-  -- What a letter says: {long, mid, short}, e.g. "Mail Copper Bar x6, Silver Bar +3 more to Testalt"; items = {{id, link, count}} grouped by item, largest stack first.
+  -- What a letter says: {long, mid, short}, e.g. "Mail Copper Bar x6, Silver Bar +3 more to Testalt"; items = {{id, link, count}}, largest stack first.
   function Bank.MailPhrase(items, to)
     local order, by = {}, {}
     for _, it in ipairs(type(items) == "table" and items or {}) do
@@ -116,6 +116,59 @@ do
   -- "<world>-<faction>": the bank alt and the ledger are per world and faction (mail stays inside them).
   function Bank.Key()
     return format("%s-%s", Bank.World(), tostring(myFaction() or "?"))
+  end
+
+  -- #1257: a character is its name and its name tag (Forever's second name): four may share the first. nil: tag not known.
+  function Bank.Tag() local t = myTag() return t ~= "" and t or nil end
+  -- "name-Tag" -> Name, Tag (nil without one)
+  function Bank.Split(addr)
+    local s = trim(addr)
+    return Bank.Norm(s), s:match("%-(.+)$")
+  end
+  -- Is (name, tag) this character? An entry saved without a tag matches by its name.
+  function Bank.IsMe(name, tag)
+    local mine = Bank.Tag()
+    return name == Bank.Me() and (tag == nil or mine == nil or tag == mine)
+  end
+  -- The name as this character reads and mails it: alone under its own tag, else "Name-Tag" (Bank:Alts' rule).
+  function Bank.Addr(name, tag)
+    if tag == nil or tag == "" or tag == Bank.Tag() then return name end
+    return tostring(name) .. "-" .. tag
+  end
+  -- #1258: "Name-Tag" whoever reads it (what the setting stores); the name alone without a tag.
+  function Bank.Full(name, tag)
+    if not name or tag == nil or tag == "" then return name end
+    return tostring(name) .. "-" .. tag
+  end
+  -- Does an entry's side (name, tag) mean the character (n, t)? A side saved without a tag matches by its name.
+  function Bank.Is(name, tag, n, t) return name == n and (tag == nil or t == nil or t == "" or tag == t) end
+  -- This character's address as a character under `tag` mails it.
+  function Bank.MyAddrFor(tag)
+    local mine = Bank.Tag()
+    if tag == nil or mine == nil or tag == mine then return Bank.Me() end
+    return Bank.Me() .. "-" .. mine
+  end
+  -- The name tags of the roster's characters called `name` in this world and faction, sorted.
+  function Bank.TagsOf(name)
+    local out = {}
+    local ch = type(DingRushDB) == "table" and DingRushDB.chars
+    local w, f = guidWorld(), myFaction()
+    for key, r in pairs(type(ch) == "table" and ch or {}) do
+      if type(r) == "table" and Bank.Norm(r.name or tostring(key):match("^(.-)%-") or key) == name
+        and not (r.world and w and r.world ~= w) and not (r.faction and f and r.faction ~= f) then
+        local t = r.tag or tostring(key):match("^[^-]*%-(.*)$") or ""
+        if t ~= "" then out[#out + 1] = t end
+      end
+    end
+    table.sort(out)
+    return out
+  end
+  -- An entry's sender -> name, tag (its own, else the roster's only character of that name), the tags when several share it.
+  function Bank.Asker(e)
+    if e.fromTag then return e.from, e.fromTag end
+    local tags = Bank.TagsOf(e.from)
+    if #tags == 1 then return e.from, tags[1] end
+    return e.from, nil, #tags > 1 and tags or nil
   end
 
   local db
@@ -220,7 +273,7 @@ do
   -- "Testalt: your level-11 warlock, in Stormwind"
   function Bank.AltLine(e)
     if type(e) ~= "table" then return "" end
-    return format("%s: %s", tostring(e.name or "?"), altDesc(e))
+    return format("%s: %s", tostring(e.to or e.name or "?"), altDesc(e))
   end
 
   -- an entry still out: not mailed back, posted, used up (listed) or, a buy errand (#248), done
@@ -240,23 +293,27 @@ do
       local me, myKey, w, f, tag = Bank.Me(), DR.CharKey and DR.CharKey() or "", guidWorld(), myFaction(), myTag()
       local lvl = myLevel()
       local need = DR.Setup and DR.Setup.K and DR.Setup.K.BANK_LEVEL or 8
-      local held = {}
+      local heldT, heldN = {}, {} -- open entries by "Name-Tag", and by name for those saved without a tag (#1258)
       for _, e in ipairs(self:Ledger()) do
-        if openEntry(e) and e.to and e.kind ~= "buy" then held[e.to] = (held[e.to] or 0) + 1 end -- (#248: an errand holds nothing)
+        if openEntry(e) and e.to and e.kind ~= "buy" then -- (#248: an errand holds nothing)
+          local t, k = e.toTag and heldT or heldN, Bank.Full(e.to, e.toTag)
+          t[k] = (t[k] or 0) + 1
+        end
       end
       for key, r in pairs(ch) do
         if type(r) == "table" and key ~= myKey then
           local name = Bank.Norm(r.name or tostring(key):match("^(.-)%-") or key)
-          local ok = name ~= nil and name ~= me
+          local rtag = r.tag or tostring(key):match("^[^-]*%-(.*)$") or ""
+          -- this character under an older key is not an alt; a namesake under another name tag is (#1258)
+          local ok = name ~= nil and not (name == me and (rtag == "" or tag == "" or rtag == tag))
           if ok and r.world and w and r.world ~= w then ok = false end
           if ok and r.faction and f and r.faction ~= f then ok = false end
           if ok then
-            local rtag = r.tag or tostring(key):match("^[^-]*%-(.*)$") or ""
             local unsure = not (r.world and r.faction)
             local level = tonumber(r.level)
             local e = { key = key, name = name, tag = rtag, to = (rtag == "" or rtag == tag) and name or (name .. "-" .. rtag),
               class = r.class, level = level, city = r.city, rest = r.rest, seen = tonumber(r.seen or r.t) or 0,
-              unsure = unsure or nil, held = held[name] or 0,
+              unsure = unsure or nil, held = (heldT[name .. "-" .. rtag] or 0) + (heldN[name] or 0),
               auto = (lvl >= need and level and level < lvl) and true or false }
             local why = {}
             if e.held > 0 then why[#why + 1] = "holds your items" end
@@ -278,7 +335,8 @@ do
         local xt, yt = x.tag == tag, y.tag == tag
         if xt ~= yt then return xt end
         if x.seen ~= y.seen then return x.seen > y.seen end
-        return x.name < y.name
+        if x.name ~= y.name then return x.name < y.name end
+        return tostring(x.key) < tostring(y.key)
       end)
     end
     self.altsC = { t = now, list = list }
@@ -290,8 +348,11 @@ do
   function Bank:Alt()
     local s = self:Setting()
     if s then
-      for _, e in ipairs(self:Alts()) do if e.name == s then return e.to, "setting", e end end
-      return s, "setting"
+      -- #1258: the setting is "Name-Tag", or a name alone (set before the tags, or typed so): then this character first
+      local sn, st = Bank.Split(s)
+      if st == nil and sn == Bank.Me() then return sn, "setting" end
+      for _, e in ipairs(self:Alts()) do if e.name == sn and (st == nil or e.tag == st) then return e.to, "setting", e end end
+      return Bank.Addr(sn, st), "setting"
     end
     local r = Live.route
     local m = type(r) == "table" and r.mail
@@ -310,12 +371,19 @@ do
   end
   Bank.Changed = changed
 
-  -- Set (a name) or clear (nil, "", "none", "clear") the bank alt of this realm and faction. Returns the name.
+  -- Set (a name or "Name-Tag", #1258) or clear (nil, "", "none", "clear") the bank alt of this realm and faction. Returns what is stored.
   function Bank:SetAlt(name)
     local b = db()
     if not b then return nil end
     local w = trim(name):lower()
-    local n = (w ~= "" and w ~= "none" and w ~= "clear" and w ~= "off") and Bank.Norm(name) or nil
+    local n, t
+    if w ~= "" and w ~= "none" and w ~= "clear" and w ~= "off" then n, t = Bank.Split(name) end
+    if n and t then -- a typed name tag as the account spells it
+      local mine = Bank.Tag()
+      if n == Bank.Me() and mine and mine:lower() == t:lower() then t = mine end
+      for _, rt in ipairs(Bank.TagsOf(n)) do if rt:lower() == t:lower() then t = rt end end
+    end
+    n = Bank.Full(n, t)
     b.alts[Bank.Key()] = n
     b.picked[Bank.Key()] = nil
     changed()
@@ -323,15 +391,14 @@ do
     return n
   end
 
-  -- Is the character you play the bank alt (by name)? With no setting, an open ledger entry to me also makes me the
-  -- bank alt (a main mailed me from the roster pick).
+  -- Is the character you play the bank alt (by name and name tag)? With no setting, an open ledger entry to me also makes
+  -- me the bank alt (a main mailed me from the roster pick).
   function Bank:IsBankAlt()
     local a = self:Setting()
-    if a ~= nil then return a == Bank.Me() end
-    local me = Bank.Me()
+    if a ~= nil then return Bank.IsMe(Bank.Split(a)) end
     for _, e in ipairs(self:Ledger()) do
       -- a routed letter doesn't make the receiver the bank alt (#115), nor does a buy errand (#248)
-      if e.to == me and openEntry(e) and e.kind ~= "route" and e.kind ~= "buy" then return true end
+      if Bank.IsMe(e.to, e.toTag) and openEntry(e) and e.kind ~= "route" and e.kind ~= "buy" then return true end
     end
     return false
   end

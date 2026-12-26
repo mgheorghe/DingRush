@@ -117,6 +117,7 @@ DR.GearMath.Register("HUNTER", {
     ["Arcane Shot"] = {
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -134,6 +135,7 @@ DR.GearMath.Register("HUNTER", {
       },
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -151,6 +153,7 @@ DR.GearMath.Register("HUNTER", {
       },
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -168,6 +171,7 @@ DR.GearMath.Register("HUNTER", {
       },
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -185,6 +189,7 @@ DR.GearMath.Register("HUNTER", {
       },
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -202,6 +207,7 @@ DR.GearMath.Register("HUNTER", {
       },
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -219,6 +225,7 @@ DR.GearMath.Register("HUNTER", {
       },
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -236,6 +243,7 @@ DR.GearMath.Register("HUNTER", {
       },
       {
         client_cost = 0,
+        client_cost_pct = 11,
         cooldown_s = 6,
         effects = {
           {
@@ -255,6 +263,7 @@ DR.GearMath.Register("HUNTER", {
     ["Multi-Shot"] = {
       {
         classic = true,
+        client_cost_pct = 13.9,
         cooldown_s = 10,
         effects = {
           {
@@ -455,19 +464,16 @@ DR.GearMath.Register("HUNTER", {
     },
     ["Serpent Sting"] = {
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
             every_s = 3,
             kind = "periodic_damage",
-            max = 4,
-            min = 4,
+            max = 3,
+            min = 3,
             school = "nature",
-            sp_coef = 0.08,
+            src = "game",
             ticks = 5,
-            total_max = 20,
-            total_min = 20,
           },
         },
         id = 1978,
@@ -476,19 +482,16 @@ DR.GearMath.Register("HUNTER", {
         rank = 1,
       },
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
             every_s = 3,
             kind = "periodic_damage",
-            max = 8,
-            min = 8,
+            max = 7,
+            min = 7,
             school = "nature",
-            sp_coef = 0.125,
+            src = "game",
             ticks = 5,
-            total_max = 40,
-            total_min = 40,
           },
         },
         id = 13549,
@@ -497,19 +500,16 @@ DR.GearMath.Register("HUNTER", {
         rank = 2,
       },
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
             every_s = 3,
             kind = "periodic_damage",
-            max = 16,
-            min = 16,
+            max = 14,
+            min = 14,
             school = "nature",
-            sp_coef = 0.185,
+            src = "game",
             ticks = 5,
-            total_max = 80,
-            total_min = 80,
           },
         },
         id = 13550,
@@ -518,19 +518,16 @@ DR.GearMath.Register("HUNTER", {
         rank = 3,
       },
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
             every_s = 3,
             kind = "periodic_damage",
-            max = 28,
-            min = 28,
+            max = 26,
+            min = 26,
             school = "nature",
-            sp_coef = 0.2,
+            src = "game",
             ticks = 5,
-            total_max = 140,
-            total_min = 140,
           },
         },
         id = 13551,
@@ -539,19 +536,16 @@ DR.GearMath.Register("HUNTER", {
         rank = 4,
       },
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
             every_s = 3,
             kind = "periodic_damage",
-            max = 42,
-            min = 42,
+            max = 40,
+            min = 40,
             school = "nature",
-            sp_coef = 0.2,
+            src = "game",
             ticks = 5,
-            total_max = 210,
-            total_min = 210,
           },
         },
         id = 13552,
@@ -560,7 +554,6 @@ DR.GearMath.Register("HUNTER", {
         rank = 5,
       },
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
@@ -569,10 +562,8 @@ DR.GearMath.Register("HUNTER", {
             max = 58,
             min = 58,
             school = "nature",
-            sp_coef = 0.2,
+            src = "game",
             ticks = 5,
-            total_max = 290,
-            total_min = 290,
           },
         },
         id = 13553,
@@ -581,19 +572,16 @@ DR.GearMath.Register("HUNTER", {
         rank = 6,
       },
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
             every_s = 3,
             kind = "periodic_damage",
-            max = 77,
-            min = 77,
+            max = 75,
+            min = 75,
             school = "nature",
-            sp_coef = 0.2,
+            src = "game",
             ticks = 5,
-            total_max = 385,
-            total_min = 385,
           },
         },
         id = 13554,
@@ -602,19 +590,16 @@ DR.GearMath.Register("HUNTER", {
         rank = 7,
       },
       {
-        classic = true,
         effects = {
           {
             duration_s = 15,
             every_s = 3,
             kind = "periodic_damage",
-            max = 98,
-            min = 98,
+            max = 100,
+            min = 100,
             school = "nature",
-            sp_coef = 0.2,
+            src = "game",
             ticks = 5,
-            total_max = 490,
-            total_min = 490,
           },
         },
         id = 13555,
@@ -830,7 +815,7 @@ DR.GearMath.Register("HUNTER", {
   points_per_row = 5,
   pools = {
     hp = {26,33,40,57,64,71,78,85,92,109,116,123,130,138,147,157,168,180,193,207,222,238,255,273,292,312,333,355,378,402,417,443,470,498,527,547,578,610,643,667,702,738,775,803,842,872,913,955,988,1032,1067,1113,1150,1198,1237,1287,1328,1370,1423,1467},
-    mana = {63,70,91,98,121,130,155,166,193,206,235,250,266,298,316,350,370,391,428,451,475,515,541,568,611,640,670,715,745,775,805,850,880,910,940,970,1015,1045,1075,1105,1135,1180,1210,1240,1270,1300,1330,1360,1390,1420,1450,1480,1510,1540,1570,1600,1630,1660,1690,1720},
+    mana = {65,70,91,98,121,130,155,166,193,206,235,250,266,298,316,350,370,391,428,451,475,515,541,568,611,640,670,715,745,775,805,850,880,910,940,970,1015,1045,1075,1105,1135,1180,1210,1240,1270,1300,1330,1360,1390,1420,1450,1480,1510,1540,1570,1600,1630,1660,1690,1720},
   },
   races = {
     Dwarf = {
@@ -845,22 +830,31 @@ DR.GearMath.Register("HUNTER", {
         {
           classes = "all",
           gear = true,
-          kind = "skill",
-          name = "Gun Specialization",
-          skill = "gun",
-          src = "classic",
-          value = 5,
+          kind = "hit_pct",
+          name = "Artisan's Precision",
+          src = "client",
+          value = 1,
         },
         {
           classes = "all",
           gear = true,
-          kind = "resist",
-          name = "Frost Resistance",
-          schools = {
-            "frost",
+          kind = "damage_vs",
+          name = "Big Game Hunter",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.25,
+              wm = 0.0469,
+              wp = 0,
+              wr = 0.025,
+            },
           },
-          src = "classic",
-          value = 10,
+          src = "client",
+          type = "beast",
+          value = 5,
         },
       },
       src = "classic",
@@ -869,7 +863,7 @@ DR.GearMath.Register("HUNTER", {
       base = {
         agi = {23,24,25,27,28,29,30,31,33,34,35,37,38,39,41,42,43,45,46,48,49,51,52,54,55,57,59,60,62,64,65,67,69,70,72,74,76,78,80,81,83,85,87,89,91,93,95,98,100,102,104,106,108,111,113,115,118,120,123,125},
         int = {20,21,21,22,22,23,23,24,24,25,25,26,27,27,28,28,29,30,30,31,32,32,33,34,34,35,36,36,37,38,39,39,40,41,42,43,43,44,45,46,47,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65},
-        spi = {22,23,23,24,24,25,25,26,27,27,28,29,29,30,30,31,32,33,33,34,35,35,36,37,38,38,39,41,42,42,43,44,45,46,47,48,48,49,50,51,52,53,54,55,56,57,58,59,60,62,63,64,65,66,67,68,70,71,72,73},
+        spi = {23,24,24,25,25,26,26,27,28,28,29,30,30,31,31,33,34,35,35,36,37,37,38,39,40,40,41,42,44,44,45,46,47,48,49,50,50,51,52,53,55,56,57,58,59,60,61,62,63,64,66,67,68,69,70,71,73,74,75,77},
         sta = {21,22,23,23,24,25,26,27,28,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,50,51,52,53,54,56,57,58,59,61,62,63,64,66,67,69,70,71,73,74,76,77,79,80,82,83,85,87,88,90},
         str = {20,20,21,21,22,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,29,30,30,31,31,32,32,33,33,34,34,35,36,36,37,38,38,39,39,40,41,41,42,43,43,44,45,46,46,47,48,49,49,50,51,52,53,53,54,55},
       },
@@ -877,29 +871,19 @@ DR.GearMath.Register("HUNTER", {
         {
           classes = "all",
           gear = true,
-          kind = "skill",
-          name = "Sword Specialization",
-          skill = "sword",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Mace Specialization",
-          skill = "mace",
-          src = "classic",
-          value = 5,
+          kind = "crit_pct",
+          name = "Ruthless",
+          src = "client",
+          value = 1,
         },
         {
           classes = "all",
           gear = true,
           kind = "stat_pct",
           name = "The Human Spirit",
-          src = "classic",
+          src = "client",
           stat = "spi",
-          value = 5,
+          value = 10,
         },
       },
       src = "derived",
@@ -918,19 +902,26 @@ DR.GearMath.Register("HUNTER", {
           gear = true,
           kind = "dodge_pct",
           name = "Quickness",
-          src = "classic",
+          src = "client",
           value = 1,
         },
         {
           classes = "all",
           gear = true,
-          kind = "resist",
-          name = "Nature Resistance",
-          schools = {
-            "nature",
+          kind = "active",
+          name = "Elune's Light",
+          rows = {
+            {
+              cd = 180,
+              dur = 15,
+              on = "use",
+              st = {
+                crit = 10,
+                spell_crit = 10,
+              },
+            },
           },
-          src = "classic",
-          value = 10,
+          src = "client",
         },
       },
       src = "classic",
@@ -949,16 +940,33 @@ DR.GearMath.Register("HUNTER", {
           gear = true,
           kind = "active",
           name = "Blood Fury",
-          src = "classic",
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Axe Specialization",
-          skill = "axe",
-          src = "classic",
-          value = 5,
+          rows = {
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                ap_pct = 10,
+              },
+            },
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                rap_pct = 10,
+              },
+            },
+            {
+              cd = 120,
+              dur = 15,
+              on = "use",
+              st = {
+                sp_pct = 10,
+              },
+            },
+          },
+          src = "client",
         },
         {
           classes = {
@@ -967,7 +975,7 @@ DR.GearMath.Register("HUNTER", {
           gear = true,
           kind = "pet_damage_pct",
           name = "Command",
-          src = "classic",
+          src = "client",
           value = 5,
         },
       },
@@ -981,7 +989,53 @@ DR.GearMath.Register("HUNTER", {
         sta = {22,23,24,24,25,26,27,28,29,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,51,52,53,54,55,57,58,59,60,62,63,64,65,67,68,70,71,72,74,75,77,78,80,81,83,84,86,88,89,91},
         str = {20,20,21,21,22,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,29,30,30,31,31,32,32,33,33,34,34,35,36,36,37,38,38,39,39,40,41,41,42,43,43,44,45,46,46,47,48,49,49,50,51,52,53,53,54,55},
       },
-      racials = {},
+      racials = {
+        {
+          classes = "all",
+          gear = true,
+          kind = "damage_vs",
+          name = "Elemental Insight",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.05,
+              wm = 0.0723,
+              wp = 0,
+              wr = 0.005,
+            },
+          },
+          src = "client",
+          type = "elemental",
+          value = 5,
+        },
+        {
+          classes = "all",
+          gear = true,
+          kind = "haste_pct",
+          name = "Wind Blessed",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                haste = 2,
+                ranged_haste = 2,
+              },
+            },
+            {
+              on = "equip",
+              st = {
+                heal_pct = 2,
+                spell_done_pct = 2,
+              },
+            },
+          },
+          src = "client",
+          value = 2,
+        },
+      },
       src = "assumed",
     },
     SkyborneHorde = {
@@ -992,7 +1046,53 @@ DR.GearMath.Register("HUNTER", {
         sta = {22,23,24,24,25,26,27,28,29,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,51,52,53,54,55,57,58,59,60,62,63,64,65,67,68,70,71,72,74,75,77,78,80,81,83,84,86,88,89,91},
         str = {20,20,21,21,22,22,22,23,23,24,24,25,25,26,26,27,27,28,28,29,29,30,30,31,31,32,32,33,33,34,34,35,36,36,37,38,38,39,39,40,41,41,42,43,43,44,45,46,46,47,48,49,49,50,51,52,53,53,54,55},
       },
-      racials = {},
+      racials = {
+        {
+          classes = "all",
+          gear = true,
+          kind = "damage_vs",
+          name = "Elemental Insight",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                done_pct = 5,
+              },
+              w = 0.05,
+              wm = 0.0723,
+              wp = 0,
+              wr = 0.005,
+            },
+          },
+          src = "client",
+          type = "elemental",
+          value = 5,
+        },
+        {
+          classes = "all",
+          gear = true,
+          kind = "haste_pct",
+          name = "Wind Blessed",
+          rows = {
+            {
+              on = "equip",
+              st = {
+                haste = 2,
+                ranged_haste = 2,
+              },
+            },
+            {
+              on = "equip",
+              st = {
+                heal_pct = 2,
+                spell_done_pct = 2,
+              },
+            },
+          },
+          src = "client",
+          value = 2,
+        },
+      },
       src = "assumed",
     },
     Tauren = {
@@ -1009,19 +1109,8 @@ DR.GearMath.Register("HUNTER", {
           gear = true,
           kind = "health_pct",
           name = "Endurance",
-          src = "classic",
+          src = "client",
           value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "resist",
-          name = "Nature Resistance",
-          schools = {
-            "nature",
-          },
-          src = "classic",
-          value = 10,
         },
       },
       src = "classic",
@@ -1038,50 +1127,26 @@ DR.GearMath.Register("HUNTER", {
         {
           classes = "all",
           gear = true,
+          kind = "active",
+          name = "Berserking",
+          src = "client",
+        },
+        {
+          classes = "all",
+          gear = true,
           kind = "combat_regen_pct",
           name = "Regeneration",
-          src = "classic",
-          value = 10,
+          src = "client",
+          value = 20,
         },
         {
           classes = "all",
           gear = true,
           kind = "damage_vs",
           name = "Beast Slaying",
-          src = "classic",
+          src = "client",
           type = "beast",
           value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Bow Specialization",
-          skill = "bow",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = "all",
-          gear = true,
-          kind = "skill",
-          name = "Throwing Specialization",
-          skill = "thrown",
-          src = "classic",
-          value = 5,
-        },
-        {
-          classes = {
-            "HUNTER",
-            "MAGE",
-            "PRIEST",
-            "SHAMAN",
-            "WARLOCK",
-          },
-          gear = true,
-          kind = "active",
-          name = "Berserking",
-          src = "classic",
         },
       },
       src = "classic",
@@ -1147,7 +1212,7 @@ DR.GearMath.Register("HUNTER", {
         },
         {
           cooldown = 6,
-          cost_per_level = 3.5,
+          cost = "rank",
           flat_per_level = 3,
           hands = "ranged",
           kind = "spell",
@@ -1264,7 +1329,7 @@ DR.GearMath.Register("HUNTER", {
         },
         {
           cooldown = 6,
-          cost_per_level = 3.5,
+          cost = "rank",
           flat_per_level = 3,
           hands = "ranged",
           kind = "spell",
@@ -1381,7 +1446,7 @@ DR.GearMath.Register("HUNTER", {
         },
         {
           cooldown = 6,
-          cost_per_level = 3.5,
+          cost = "rank",
           flat_per_level = 3,
           hands = "ranged",
           kind = "spell",
@@ -1653,6 +1718,11 @@ DR.GearMath.Register("HUNTER", {
           per_rank = 1,
           stat = "hit",
         },
+        {
+          kind = "rating",
+          per_rank = 1,
+          stat = "spell_hit",
+        },
       },
       gear = "model",
       name = "Surefooted",
@@ -1674,7 +1744,9 @@ DR.GearMath.Register("HUNTER", {
 })
 -- #961: what the class's items do to its abilities, by item id (gear/Ability.lua)
 if DR.GearMath.Ability then DR.GearMath.Ability.Register("HUNTER", {
+  ["16403"] = { { a = "Arcane Shot", f = "cost", m = "add", v = -15 } },
   ["16463"] = { { a = "Multi-Shot", f = "damage", m = "mult", v = 0.04 } },
+  ["16530"] = { { a = "Arcane Shot", f = "cost", m = "add", v = -15 } },
   ["16571"] = { { a = "Multi-Shot", f = "damage", m = "mult", v = 0.04 } },
   ["22862"] = { { a = "Multi-Shot", f = "damage", m = "mult", v = 0.04 } },
   ["23279"] = { { a = "Multi-Shot", f = "damage", m = "mult", v = 0.04 } },

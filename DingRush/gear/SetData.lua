@@ -6,11 +6,11 @@ DR.GearSetData = {
       {
         count = 2,
         rows = {
-          { on = "equip", pve = 1, st = { done_pct = 0.3025, heal_pct = 0.3025 }, who = "tank" },
+          { on = "equip", pve = 1, st = { done_pct = 0.3414, heal_pct = 0.3414 }, who = "tank" },
           {
             on = "equip",
             pve = 1,
-            st = { done_pct = 0.1095, heal_pct = 0.1095 },
+            st = { done_pct = 0.1097, heal_pct = 0.1097 },
             who = "group leveling heal",
           },
         },
@@ -117,11 +117,11 @@ DR.GearSetData = {
       {
         count = 3,
         rows = {
-          { on = "equip", pve = 1, st = { done_pct = 0.0974, heal_pct = 0.0974 }, who = "tank" },
+          { on = "equip", pve = 1, st = { done_pct = 0.1218, heal_pct = 0.1218 }, who = "tank" },
           {
             on = "equip",
             pve = 1,
-            st = { done_pct = 0.062, heal_pct = 0.062 },
+            st = { done_pct = 0.0817, heal_pct = 0.0817 },
             who = "group leveling heal",
           },
         },
@@ -239,10 +239,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = {
-          { on = "equip", st = { threat_pct = 3 }, who = "tank" },
-          { on = "equip", st = { done_pct = 1.6 }, who = "group leveling" },
-        },
+        rows = { { on = "equip", st = { expertise = 2 }, who = "tank group leveling" } },
         spell = 1213289,
         text = "Reduces the chance for your attacks to be dodged or parried by 2%.",
       },
@@ -340,7 +337,7 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        rows = { { on = "equip", st = { ap = 15 }, w = 0.4, wm = 0.4468, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 15 }, w = 0.4, wm = 0.4638, wp = 1, wr = 0.04 } },
         spell = 1292025,
         text = "+15 Attack Power against Humanoids.",
       },
@@ -408,7 +405,7 @@ DR.GearSetData = {
       },
       {
         count = 3,
-        rows = { { on = "equip", st = { ap = 30 }, w = 0.15, wm = 0.3508, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 30 }, w = 0.15, wm = 0.286, wp = 0, wr = 0.015 } },
         spell = 18074,
         text = "+30 Attack Power against Undead.",
       },
@@ -718,7 +715,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = { { c = 5, g = 1, mana = 200, on = "hit" } },
+        rows = { { c = 5, g = 1, gs = 1, mana = 200, on = "hit" } },
         spell = 450577,
         text = "Your melee and ranged autoattacks have a 5% chance to energize you for 200 mana.",
       },
@@ -795,7 +792,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { c = 7, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.25 } },
+        rows = { { c = 7, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.1279 } },
         spell = 1302716,
         text = "When struck by a harmful spell, has a 7% chance of Silencing the caster for 3 sec. Can only occur once every 60 sec.",
       },
@@ -838,16 +835,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = {
-          {
-            cd = 60,
-            cls = "WARRIOR",
-            dur = 2,
-            on = "use",
-            st = { done_pct = 50, heal_pct = 50 },
-            who = "tank",
-          },
-        },
+        rows = { { cls = "WARRIOR", on = "equip", st = { done_pct = 0.5308, heal_pct = 0.5308 }, who = "tank" } },
         spell = 1302721,
         text = "When struck in combat, has a 10% chance to remove a Disarm effect from yourself. Can only occur once every 60 sec.",
       },
@@ -879,7 +867,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = { { cls = "MAGE", on = "equip", st = { spell_done_pct = 0.25 }, who = "group leveling" } },
+        rows = { { cls = "MAGE", on = "equip", st = { spell_pen = 10 }, who = "group leveling" } },
         spell = 26175,
         text = "Decreases the magical resistances of your spell targets by 10.",
       },
@@ -985,12 +973,11 @@ DR.GearSetData = {
         count = 3,
         rows = {
           {
+            c = 100,
             cls = "DRUID",
             dmg = 4,
-            g = 1,
             n = "Cenarion Raiment",
-            on = "hit",
-            p = 60,
+            on = "struck",
             s = "nature",
             who = "tank",
           },
@@ -1236,7 +1223,7 @@ DR.GearSetData = {
       {
         count = 8,
         rows = {
-          { dmg = 300, dur = 6, icd = 3, n = "Bloodfang", on = "hit", p = 2, s = "physical", sp = 1 },
+          { dmg = 300, dur = 6, icd = 3, n = "Bloodfang", on = "hit", p = 2, s = "physical" },
           { abs = 300, dur = 6, icd = 3, on = "hit", p = 2 },
         },
         spell = 23581,
@@ -1371,7 +1358,16 @@ DR.GearSetData = {
       {
         count = 5,
         rows = {
-          { cls = "WARRIOR", dmg = 60, g = 1, n = "Battlegear of Wrath", on = "hit", p = 4, s = "physical" },
+          {
+            cls = "WARRIOR",
+            dmg = 60,
+            g = 1,
+            gs = 1,
+            n = "Battlegear of Wrath",
+            on = "hit",
+            p = 4,
+            s = "physical",
+          },
         },
         spell = 21890,
         text = "20% chance after using an offensive ability requiring rage that your next offensive ability requires 5 less rage to use.",
@@ -1411,7 +1407,7 @@ DR.GearSetData = {
       },
       {
         count = 2,
-        rows = { { on = "equip", st = { sp = 53 }, w = 0.04, wm = 0.0452, wp = 0 } },
+        rows = { { on = "equip", st = { sp = 53 }, w = 0.04, wm = 0.0417, wp = 0, wr = 0.904 } },
         spell = 1308237,
         text = "Increases damage done to Dragonkin by magical spells and effects by up to 53.",
       },
@@ -1424,7 +1420,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
-        rows = { { on = "equip", st = { ap = 30 }, w = 0.4, wm = 0.4468, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 30 }, w = 0.4, wm = 0.4638, wp = 1, wr = 0.04 } },
         spell = 1298478,
         text = "+30 Attack Power against Humanoids.",
       },
@@ -1926,7 +1922,7 @@ DR.GearSetData = {
       },
     },
     id = 383,
-    items = {16541,16542,16543,16544,16545,16548,272506,272507,272508,272509,272510,272513},
+    items = {272506,272507,272508,272509,272510,272513},
     name = "Warlord's Battlegear",
   },
   {
@@ -1953,7 +1949,7 @@ DR.GearSetData = {
       },
     },
     id = 384,
-    items = {16477,16478,16479,16480,16483,16484,272786,272787,272788,272789,272792,272793},
+    items = {272786,272787,272788,272789,272792,272793},
     name = "Field Marshal's Battlegear",
   },
   {
@@ -1981,7 +1977,7 @@ DR.GearSetData = {
       },
     },
     id = 386,
-    items = {16573,16574,16577,16578,16579,16580,272538,272539,272542,272543,272544,272545},
+    items = {272538,272539,272542,272543,272544,272545},
     name = "Warlord's Earthshaker",
   },
   {
@@ -2009,7 +2005,7 @@ DR.GearSetData = {
       },
     },
     id = 387,
-    items = {16533,16534,16535,16536,16539,16540,272498,272499,272500,272501,272504,272505},
+    items = {272498,272499,272500,272501,272504,272505},
     name = "Warlord's Regalia",
   },
   {
@@ -2037,7 +2033,7 @@ DR.GearSetData = {
       },
     },
     id = 388,
-    items = {16437,16440,16441,16442,16443,16444,272746,272749,272750,272751,272752,272753},
+    items = {272746,272749,272750,272751,272752,272753},
     name = "Field Marshal's Regalia",
   },
   {
@@ -2064,7 +2060,7 @@ DR.GearSetData = {
       },
     },
     id = 389,
-    items = {17602,17603,17604,17605,17607,17608,272818,272819,272820,272821,272823,272824},
+    items = {272818,272819,272820,272821,272823,272824},
     name = "Field Marshal's Raiment",
   },
   {
@@ -2091,7 +2087,7 @@ DR.GearSetData = {
       },
     },
     id = 390,
-    items = {17618,17620,17622,17623,17624,17625,272570,272572,272574,272575,272576,272577},
+    items = {272570,272572,272574,272575,272576,272577},
     name = "Warlord's Raiment",
   },
   {
@@ -2118,7 +2114,7 @@ DR.GearSetData = {
       },
     },
     id = 391,
-    items = {17586,17588,17590,17591,17592,17593,272554,272556,272558,272559,272560,272561},
+    items = {272554,272556,272558,272559,272560,272561},
     name = "Warlord's Threads",
   },
   {
@@ -2145,7 +2141,7 @@ DR.GearSetData = {
       },
     },
     id = 392,
-    items = {17578,17579,17580,17581,17583,17584,272802,272803,272804,272805,272807,272808},
+    items = {272802,272803,272804,272805,272807,272808},
     name = "Field Marshal's Threads",
   },
   {
@@ -2173,7 +2169,7 @@ DR.GearSetData = {
       },
     },
     id = 393,
-    items = {16558,16560,16561,16562,16563,16564,272523,272525,272526,272527,272528,272529},
+    items = {272523,272525,272526,272527,272528,272529},
     name = "Warlord's Vestments",
   },
   {
@@ -2201,7 +2197,7 @@ DR.GearSetData = {
       },
     },
     id = 394,
-    items = {16446,16453,16454,16455,16456,16457,272755,272762,272763,272764,272765,272766},
+    items = {272755,272762,272763,272764,272765,272766},
     name = "Field Marshal's Vestments",
   },
   {
@@ -2229,7 +2225,7 @@ DR.GearSetData = {
       },
     },
     id = 395,
-    items = {16462,16463,16465,16466,16467,16468,272771,272772,272774,272775,272776,272777},
+    items = {272771,272772,272774,272775,272776,272777},
     name = "Field Marshal's Pursuit",
   },
   {
@@ -2257,7 +2253,7 @@ DR.GearSetData = {
       },
     },
     id = 396,
-    items = {16565,16566,16567,16568,16569,16571,272530,272531,272532,272533,272534,272536},
+    items = {272530,272531,272532,272533,272534,272536},
     name = "Warlord's Pursuit",
   },
   {
@@ -2284,7 +2280,7 @@ DR.GearSetData = {
       },
     },
     id = 397,
-    items = {16448,16449,16450,16451,16452,16459,272757,272758,272759,272760,272761,272768},
+    items = {272757,272758,272759,272760,272761,272768},
     name = "Field Marshal's Sanctuary",
   },
   {
@@ -2311,7 +2307,7 @@ DR.GearSetData = {
       },
     },
     id = 398,
-    items = {16549,16550,16551,16552,16554,16555,272514,272515,272516,272517,272519,272520},
+    items = {272514,272515,272516,272517,272519,272520},
     name = "Warlord's Sanctuary",
   },
   {
@@ -2373,7 +2369,7 @@ DR.GearSetData = {
       },
     },
     id = 402,
-    items = {16471,16472,16473,16474,16475,16476,273329,273330,273331,273332,273333,273334},
+    items = {273329,273330,273331,273332,273333,273334},
     name = "Field Marshal's Aegis",
   },
   {
@@ -3069,7 +3065,7 @@ DR.GearSetData = {
       },
     },
     id = 489,
-    items = {15050,15051,15052,16984},
+    items = {15050,15051,15052},
     name = "Black Dragon Mail",
   },
   {
@@ -3196,7 +3192,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = { { cls = "WARRIOR", on = "equip", st = { self_taken_pct = -2.5 }, who = "tank" } },
+        rows = { { cls = "WARRIOR", on = "equip", st = { self_taken_pct = -2.707 }, who = "tank" } },
         spell = 26110,
         text = "Increase the Slow effect and damage of Thunder Clap by 50%.",
       },
@@ -3595,7 +3591,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { c = 4, g = 1, mana = 200, on = "hit" } },
+        rows = { { c = 4, g = 1, gs = 1, mana = 200, on = "hit" } },
         spell = 27785,
         text = "Your normal ranged attacks have a 4% chance of restoring 200 mana.",
       },
@@ -3735,7 +3731,7 @@ DR.GearSetData = {
       { count = 2, rows = { { on = "equip", st = { armor = 200 } } }, spell = 14803, text = "+200 Armor." },
       {
         count = 3,
-        rows = { { on = "equip", pve = 1, st = { spell_done_pct = 0.125 }, who = "group leveling" } },
+        rows = { { on = "equip", st = { spell_pen = 5 }, who = "group leveling" } },
         spell = 26283,
         text = "Decreases the magical resistances of your spell targets by 5.",
       },
@@ -3755,7 +3751,7 @@ DR.GearSetData = {
       {
         count = 6,
         rows = {
-          { on = "equip", st = { self_taken_pct = -1.167 }, who = "tank" },
+          { on = "equip", st = { self_taken_pct = -1.256 }, who = "tank" },
           { on = "equip", st = { self_taken_pct = -0.3 }, who = "heal group leveling" },
         },
         spell = 1302374,
@@ -3823,7 +3819,7 @@ DR.GearSetData = {
       },
     },
     id = 522,
-    items = {22856,22864,22879,22880,23257,23258,272467,272473,272474,272475,272476,272608},
+    items = {272467,272473,272474,272475,272476,272608},
     name = "Champion's Vestments",
   },
   {
@@ -4091,7 +4087,7 @@ DR.GearSetData = {
       },
       {
         count = 6,
-        rows = { { g = 1, mana = 50, on = "hit", p = 1.08 } },
+        rows = { { g = 1, gs = 1, mana = 50, on = "hit", p = 1.08 } },
         spell = 28752,
         text = "Your ranged critical hits cause an Adrenaline Rush, granting you 50 mana.",
       },
@@ -4110,7 +4106,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.286, wp = 0, wr = 0.015 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -4123,7 +4119,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.286, wp = 0, wr = 0.015 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -4136,7 +4132,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.286, wp = 0, wr = 0.015 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -4149,7 +4145,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 3,
-        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.3508, wp = 0 } },
+        rows = { { on = "equip", st = { done_pct = 2 }, w = 0.15, wm = 0.286, wp = 0, wr = 0.015 } },
         spell = 29068,
         text = "Increases your damage against undead by 2%.",
       },
@@ -4237,7 +4233,7 @@ DR.GearSetData = {
       },
     },
     id = 539,
-    items = {22852,22863,22877,22878,23253,23254,272464,272606,272626,272627,272641,272642},
+    items = {272464,272606,272626,272627,272641,272642},
     name = "Champion's Refuge",
   },
   {
@@ -4433,7 +4429,7 @@ DR.GearSetData = {
       },
     },
     id = 546,
-    items = {23290,23291,23304,23305,23318,23319,272453,272455,272457,272458,272459,272680},
+    items = {272453,272455,272457,272458,272459,272680},
     name = "Champion's Regalia",
   },
   {
@@ -4515,7 +4511,7 @@ DR.GearSetData = {
       },
     },
     id = 549,
-    items = {23288,23289,23302,23303,23316,23317,272562,272563,272564,272565,272568,272569},
+    items = {272562,272563,272564,272565,272568,272569},
     name = "Champion's Raiment",
   },
   {
@@ -4570,7 +4566,7 @@ DR.GearSetData = {
       },
     },
     id = 551,
-    items = {23280,23281,23294,23295,23308,23309,273373,273374,273375,273377,273379,273380},
+    items = {273373,273374,273375,273377,273379,273380},
     name = "Lieutenant Commander's Refuge",
   },
   {
@@ -4660,7 +4656,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { c = 5, g = 1, mana = 200, on = "hit" } },
+        rows = { { c = 5, g = 1, gs = 1, mana = 200, on = "hit" } },
         spell = 450577,
         text = "Your melee and ranged autoattacks have a 5% chance to energize you for 200 mana.",
       },
@@ -4749,7 +4745,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = { { c = 7, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.25 } },
+        rows = { { c = 7, dur = 3, icd = 60, on = "struck", stun = 1, w = 0.1279 } },
         spell = 1302716,
         text = "When struck by a harmful spell, has a 7% chance of Silencing the caster for 3 sec. Can only occur once every 60 sec.",
       },
@@ -4961,16 +4957,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = {
-          {
-            cd = 60,
-            cls = "WARRIOR",
-            dur = 2,
-            on = "use",
-            st = { done_pct = 50, heal_pct = 50 },
-            who = "tank",
-          },
-        },
+        rows = { { cls = "WARRIOR", on = "equip", st = { done_pct = 0.5308, heal_pct = 0.5308 }, who = "tank" } },
         spell = 1302721,
         text = "When struck in combat, has a 10% chance to remove a Disarm effect from yourself. Can only occur once every 60 sec.",
       },
@@ -5051,7 +5038,7 @@ DR.GearSetData = {
     bonuses = {
       {
         count = 2,
-        rows = { { c = 10, dur = 15, g = 1, on = "hit", st = { ap = 40 } } },
+        rows = { { c = 10, dur = 15, g = 1, gs = 1, on = "hit", st = { ap = 40 } } },
         spell = 1294087,
         text = "Your attacks have a chance to increase your Attack Power by 40 and your healing spells have a chance to increase your Intellect by 20 for 15 sec.",
       },
@@ -5852,7 +5839,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wm = 0.4468, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wm = 0.4638, wp = 1, wr = 0.04 } },
         spell = 1301088,
         text = "Increases Attack Power against Humanoids by 36.",
       },
@@ -5930,7 +5917,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.25, wm = 0.0682, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.25, wm = 0.0469, wp = 0, wr = 0.025 } },
         spell = 1301078,
         text = "Increases Attack Power against Beasts by 36.",
       },
@@ -5974,7 +5961,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wm = 0.4468, wp = 1 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.4, wm = 0.4638, wp = 1, wr = 0.04 } },
         spell = 1301095,
         text = "Increases Attack Power against Humanoids by 36.",
       },
@@ -6015,10 +6002,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = {
-          { cls = "WARRIOR", on = "equip", st = { threat_pct = 2.2 }, who = "tank" },
-          { cls = "WARRIOR", on = "equip", st = { done_pct = 1 }, who = "group leveling" },
-        },
+        rows = { { cls = "WARRIOR", on = "equip", st = { expertise = 1.2 }, who = "tank group leveling" } },
         spell = 1301096,
         text = "Reduces the chance for your melee attacks to be Dodged or Parried by 1.2%.",
       },
@@ -6128,7 +6112,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.15, wm = 0.3508, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.15, wm = 0.286, wp = 0, wr = 0.015 } },
         spell = 1301084,
         text = "Increases Attack Power against Undead by 36.",
       },
@@ -6203,10 +6187,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = {
-          { cls = "PALADIN", on = "equip", st = { threat_pct = 1 }, who = "tank" },
-          { cls = "PALADIN", on = "equip", st = { done_pct = 1 }, who = "group leveling" },
-        },
+        rows = { { cls = "PALADIN", on = "equip", st = { expertise = 1.2 }, who = "tank group leveling" } },
         spell = 1301083,
         text = "Reduces the chance for your melee attacks to be Dodged or Parried by 1.2%.",
       },
@@ -6273,7 +6254,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wm = 0.0433, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wm = 0.0723, wp = 0, wr = 0.005 } },
         spell = 1301090,
         text = "Increases Attack Power against Elementals by 36.",
       },
@@ -6384,10 +6365,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = {
-          { cls = "DRUID", on = "equip", st = { threat_pct = 2.2 }, who = "tank" },
-          { cls = "DRUID", on = "equip", st = { done_pct = 1 }, who = "group leveling" },
-        },
+        rows = { { cls = "DRUID", on = "equip", st = { expertise = 1.2 }, who = "tank group leveling" } },
         spell = 1301076,
         text = "Reduces the chance for your melee attacks to be Dodged or Parried by 1.2%.",
       },
@@ -6460,7 +6438,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wm = 0.0458, wp = 0 } },
+        rows = { { on = "equip", st = { ap = 36 }, w = 0.05, wm = 0.0799, wp = 0, wr = 0.005 } },
         spell = 1301075,
         text = "Increases Attack Power against Demons by 36.",
       },

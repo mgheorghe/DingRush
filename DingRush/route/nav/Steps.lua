@@ -104,7 +104,7 @@ end
 
 -- #201: standing still in a rested area (a town or inn) this long ends a travel step; a mailbox closed this
 -- shortly before a mail step began counts for it
-Nav.TOWN_STILL_SEC, Nav.MAIL_CLOSE_GRACE = 300, 60 -- #224: 300 s (was 180), a legit wait at a flight master
+Nav.TOWN_STILL_SEC, Nav.MAIL_CLOSE_GRACE = 300, 60 -- 300 s: a legit wait at a flight master
 function Nav:StoodInTown()
   if flag(UnitOnTaxi) or not (IsResting and DR.Plain(IsResting())) then return false end
   local now, st = GetTime(), Nav.stepStartT or 0
@@ -116,6 +116,7 @@ end
 function Nav:Satisfied(s, isCurrent, i)
   if not s then return false end
   local t, q = s.type, s.q
+  if s.till and DR.PlanCode.GoalMet(s.till) then return true end -- (#1239: a plan step with its own end)
   if type(s.get) == "table" then -- #747: an item step is done once its item (or what is made from it) is in the bags
     for _, id in ipairs(s.get) do if itemCount(id) >= (tonumber(s.getN) or 1) then return true end end -- (#839: getN of it)
     return false
@@ -169,6 +170,7 @@ function Nav:Satisfied(s, isCurrent, i)
     end
     return false
   elseif t == "HEARTH" then
+    if isCurrent and DR.PlanPool.Moves.Late(s) then return true end -- #1231
     return f.hearthed or zoneIs(s.to) or (i ~= nil and nearNext(i))
   elseif t == "GETFP" then
     return f.gotFP or false
@@ -205,7 +207,8 @@ function Nav:Satisfied(s, isCurrent, i)
       end
       if all then return true end
     end
-    return f.leftInstance or false
+    local PG = DR.PlanGroup -- #1233: left with a plan's need still open, the run is not done
+    return f.leftInstance and not (PG and PG.NeedsDone(s) == false) or false
   elseif t == "DEATHWARP" then
     -- #123: done once you are alive at the graveyard it aimed for, or past it
     local tp = s.tp
@@ -370,8 +373,9 @@ function Nav:SkipSatisfied(catchUp, how)
           self:Fail(s.q, why)
         elseif not (s.q and n.failed and n.failed[s.q]) and not deadSaid[i] then
           deadSaid[i] = true
+          DR.PlanHold.Free("a step can't be done") -- #1232
           -- #92: a quest that left the log is the re-planner's to announce (Replan:Removed: "was abandoned", once),
-          -- not a second "skipping ... not in the quest log" here; a failed one is Replan:QuestFailed's (new #61)
+                    -- not a second "skipping ... not in the quest log" here; a failed one is Replan:QuestFailed's
           if not ((why == "not in the quest log" or why == "failed") and DR.Replan and DR.Replan.Removed) then
             local t, what = self:StepTitle(s)
             if s.q then what = Nav.ChatName(s.q, what) end -- #143: "[26] Name"
@@ -401,6 +405,7 @@ function Nav:Go(i, how)
   local fs = self.steps[from]
   if how == "skip" and fs then
     if not wasSkipped(from) then n.skipped[#n.skipped + 1] = from end
+    DR.PlanHold.Free("you skipped a step") -- #1232
     if fs.type == "ACCEPT" and fs.q then self:Fail(fs.q, "skipped") end
     -- new #59: a class trainer you skip stays skipped on the next plans (Train:SkipHolds)
     local T = DR.Train

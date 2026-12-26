@@ -198,6 +198,26 @@ local function offName()
   return off and off:gsub("_", " ") or nil, nil
 end
 
+-- #1290: list ("Heal, Off Heal") names only sets of the second spec while no gear is kept for it: its tree ("Holy"), the
+-- tooltip's word for it ("Heal") or its role, when the talents in use have another.
+local ROLE_SETS = { tank = { "tank" }, healer = { "heal", "healer", "healing" }, dps = { "dps", "damage" } }
+function GR.DroppedSets(list)
+  local off = gs() and not gs().SpecKept(2) and offName()
+  if not off then return false end
+  off = off:lower()
+  local words, role = { [off] = true }, roleOfTree(off)
+  for _, s in ipairs(DR.Names.SPECS[myClass() or ""] or {}) do if s[1] == off then words[s[2]:lower()] = true end end
+  if role ~= roleOfTree(treeOf(activeGroup())) then
+    for _, w in ipairs(ROLE_SETS[role or ""] or {}) do words[w] = true end
+  end
+  local any = false
+  for name in list:gmatch("[^,]+") do
+    if not words[name:match("^%s*(.-)%s*$"):lower()] then return false end
+    any = true
+  end
+  return any
+end
+
 local function stock(create)
   if type(DingRushDB) ~= "table" or not DR.CharKey then return nil end
   local ok, key = pcall(DR.CharKey)
@@ -307,22 +327,51 @@ local function memoryOf(str)
   return why, role, second
 end
 
+-- #1253: the other talent group's memory names this piece (a stale copy too: GR.Unfit is asked with it)
+function GR.OtherWore(link)
+  local e = stock()
+  local ck = copyKey(itemString(link))
+  for g, rec in pairs(ck and e and type(e.specWear) == "table" and e.specWear or {}) do
+    if tonumber(g) and tonumber(g) ~= activeGroup() and groupKept(tonumber(g)) and memoryFresh(rec) then
+      for _, s in ipairs(type(rec.items) == "table" and rec.items or {}) do if copyKey(s) == ck then return true end end
+    end
+  end
+  return false
+end
+-- The role has no use for this kind of piece
+function GR.Unfit(link, role) return not roleTakes(role, itemString(link)) end
+
 -- The worn set of one talent group, kept on the character (DingRushDB) so a /reload still has it.
 function GR.NoteWorn(group)
   group = tonumber(group) or activeGroup()
   if group < 1 or group > 2 then return end
-  local items = {}
+  local items, slots = {}, {}
   for slot = 1, 18 do
     local ok, link = pcall(DR.WornLink, slot)
     local str = ok and itemString(link)
-    if str then items[#items + 1] = str end
+    if str then items[#items + 1], slots[#slots + 1] = str, slot end
   end
   if #items == 0 then return end
   local e = stock(true)
   if not e then return end
   local tree = treeOf(group)
   e.specWear = type(e.specWear) == "table" and e.specWear or {}
-  e.specWear[group] = { t = time and time() or 0, tree = tree, role = roleOfTree(tree), items = items }
+  e.specWear[group] = { t = time and time() or 0, tree = tree, role = roleOfTree(tree), items = items, slots = slots }
+end
+
+-- #1301: what each kept talent group last wore, {{tree, role, items, slots}}; a stale copy of the other's is left out
+function GR.SpecWorn()
+  local e, out = stock(), {}
+  local wear = e and type(e.specWear) == "table" and e.specWear or {}
+  local stale = staleGroup(wear)
+  for g = 1, 2 do
+    local rec = wear[g]
+    if type(rec) == "table" and type(rec.items) == "table" and g ~= stale and rec.tree and groupKept(g) then
+      local tree = tostring(rec.tree):lower():gsub("_", " ")
+      out[#out + 1] = { tree = tree, role = rec.role, items = rec.items, slots = rec.slots or {} }
+    end
+  end
+  return out
 end
 
 -- Bag and bank pieces a kept group's memory names are that spec's gear, ahead of the score (#375's first verdict).

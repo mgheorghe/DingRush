@@ -45,9 +45,9 @@ S.DUNGEON_MODE_LABEL = { pay = "When they pay", once = "Every one once", off = "
 
 -- The account toggles: get / set with the same side effects as their slash commands
 S.ACCOUNT = {
-  { key = "arrow", area = "maps", label = "Arrow", kind = "cycle", values = { "auto", "journeys", "tomtom", "both" },
-    names = { auto = "Auto", journeys = "Journeys pin", tomtom = "TomTom arrow", both = "Both" },
-    tip = "Auto: the Journeys pin with Naowh Forever Utilities, else TomTom's arrow, else the game's own waypoint (no addon needed).",
+  { key = "arrow", area = "maps", label = "Arrow", kind = "cycle", values = { "auto", "journeys", "tomtom", "both", "dingrush" },
+    names = { auto = "Auto", journeys = "Journeys pin", tomtom = "TomTom arrow", both = "Both", dingrush = "DingRush arrow" },
+    tip = "Auto: the Journeys pin with Naowh Forever Utilities, else TomTom's arrow, else DingRush's own arrow when neither TomTom nor Naowh's Waypoint Pin draws one (drag it to move; /dr lock).",
     get = function() return st().arrow or "auto" end,
     set = function(v) if DR.commands.arrow then DR.commands.arrow(v) else st().arrow = v end end },
   { key = "autoQuest", area = "route", label = "Accept and hand in route quests", kind = "check",

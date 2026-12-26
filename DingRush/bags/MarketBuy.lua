@@ -33,8 +33,10 @@ local function mins(sec)
   return format("%.1f h", sec / 3600)
 end
 M.Mins = mins
-local function bare(n) return (tostring(n or "?"):gsub("%-.*$", "")) end
 local function me() local B = DR.Bank return B and B.Me and B.Me() or nil end
+-- #1257: an errand this character asked (mineE) or is to run (toMe): its name and its name tag, not the name alone
+local function mineE(e) local B = DR.Bank return B and B.IsMe and B.IsMe(e.from, e.fromTag) or false end
+local function toMe(e) local B = DR.Bank return B and B.IsMe and B.IsMe(e.to, e.toTag) or false end
 -- the bank ledger of this world and faction, read only (a plan build asks: it writes nothing)
 local function ledger()
   local B = DR.Bank
@@ -365,8 +367,8 @@ function M.Ask(s)
   if not (a and type(a.buys) == "table" and #a.buys > 0 and B and B.AddBuy) then return 0 end
   local n, names = 0, {}
   for _, b in ipairs(a.buys) do
-    local e = B:AddBuy({ id = b.id, name = b.name, from = me(), to = a.to, max = b.price, gain = b.gainSec,
-      have0 = itemCount(b.id), n = b.n, q = b.q })
+    local e = B:AddBuy({ id = b.id, name = b.name, from = me(), fromTag = B.Tag(), to = a.to, max = b.price,
+      gain = b.gainSec, have0 = itemCount(b.id), n = b.n, q = b.q })
     if e and e.state == "asked" and not e.said then
       e.said = true
       n = n + 1
@@ -374,18 +376,20 @@ function M.Ask(s)
     end
   end
   if n > 0 and DR.Print then
-    DR.Print(format("On %s: buy %s and mail it to %s", bare(a.to), table.concat(names, ", "), tostring(me())))
+    -- (#1257: my address as the helper types it: "Name-Tag" when its tag is another)
+    local _, toTag = B.Split(a.to)
+    local mine = (toTag and B.Tag()) and (tostring(me()) .. "-" .. B.Tag()) or tostring(me())
+    DR.Print(format("On %s: buy %s and mail it to %s", tostring(a.to), table.concat(names, ", "), mine))
   end
   return n
 end
 
 -- the alt stop's buys all asked (an open or finished errand in the ledger)
 function M.Asked(buys)
-  local mine = me()
   for _, b in ipairs(buys or EMPTY) do
     local found = false
     for _, e in ipairs(ledger()) do
-      if e.kind == "buy" and e.id == b.id and e.from == mine then found = true break end
+      if e.kind == "buy" and e.id == b.id and mineE(e) then found = true break end
     end
     if not found then return false end
   end
@@ -394,19 +398,27 @@ end
 
 -- On an alt: what the mains asked it to buy (open errands), {entry}
 function M.ErrandsHere()
-  local out, mine = {}, me()
+  local out = {}
   for _, e in ipairs(ledger()) do
-    if e.kind == "buy" and e.state == "asked" and e.to == mine then out[#out + 1] = e end
+    if e.kind == "buy" and e.state == "asked" and toMe(e) then out[#out + 1] = e end
   end
   return out
 end
 
--- the chat lines at the alt's login: "From Testmain: buy Scarlet Gauntlets (up to 4g 50s) and mail it to Testmain"
+-- the chat lines at the alt's login: "From Testmain-Tag: buy Scarlet Gauntlets (up to 4g 50s) and mail it to Testmain-Tag"
+-- (#1257: the tag when it is not this character's own; an older errand whose name several share lists their tags)
 function M.LoginLines()
-  local lines = {}
+  local lines, B = {}, DR.Bank
   for _, e in ipairs(M.ErrandsHere()) do
-    lines[#lines + 1] = format("From %s: buy %s%s and mail it to %s", tostring(e.from), tostring(e.name or e.id),
-      e.max and (" (up to " .. money(e.max) .. ")") or "", tostring(e.from))
+    local name, tag, several = B.Asker(e)
+    local who = tostring(B.Addr(name, tag))
+    local from = who
+    if several then
+      local last = several[#several]
+      from = format("%s (%s or %s?)", who, table.concat(several, ", ", 1, #several - 1), last)
+    end
+    lines[#lines + 1] = format("From %s: buy %s%s and mail it %s", from, tostring(e.name or e.id),
+      e.max and (" (up to " .. money(e.max) .. ")") or "", several and "back" or ("to " .. who))
   end
   return lines
 end
@@ -423,9 +435,12 @@ function M.SendOk()
   local s = M.sending
   M.sending = nil
   if not s then return 0 end
-  local mine, n = me(), 0
+  local n, B = 0, DR.Bank
+  local to, tag = B.Split(s.to) -- (#1257: a bare receiver is under this character's own tag)
+  tag = tag or B.Tag()
   for _, e in ipairs(ledger()) do
-    if e.kind == "buy" and e.state == "asked" and e.to == mine and s.ids[e.id] and M.SameChar(e.from, s.to) then
+    if e.kind == "buy" and e.state == "asked" and toMe(e) and s.ids[e.id] and e.from == to
+      and (e.fromTag == nil or tag == nil or e.fromTag == tag) then
       e.state, e.mailT = "mailed", now()
       n = n + 1
     end
@@ -435,9 +450,9 @@ end
 
 -- On the main: an errand is done once the item came into the bags (taken from the mail, or bought in person)
 function M.BuyCheck()
-  local mine, n = me(), 0
+  local n = 0
   for _, e in ipairs(ledger()) do
-    if e.kind == "buy" and e.from == mine and (e.state == "asked" or e.state == "mailed")
+    if e.kind == "buy" and mineE(e) and (e.state == "asked" or e.state == "mailed")
       and itemCount(e.id) >= (tonumber(e.have0) or 0) + (tonumber(e.n) or 1) then
       e.state, e.doneT = "done", now()
       n = n + 1
@@ -448,9 +463,9 @@ end
 
 -- On the main: the errands an alt has mailed (they wait in the mailbox): {id, name, to, gain, have0}
 function M.MailedBuys()
-  local out, mine = {}, me()
+  local out = {}
   for _, e in ipairs(ledger()) do
-    if e.kind == "buy" and e.state == "mailed" and e.from == mine then out[#out + 1] = e end
+    if e.kind == "buy" and e.state == "mailed" and mineE(e) then out[#out + 1] = e end
   end
   return out
 end
@@ -481,9 +496,9 @@ M.stage = {} -- [q] = {[item] = entry}: the last verdicts that staged
 
 -- the main's latest errand for item, else nil
 local function errandOf(id)
-  local mine, found = me(), nil
+  local found
   for _, e in ipairs(ledger()) do
-    if e.kind == "buy" and e.id == id and e.from == mine then found = e end
+    if e.kind == "buy" and e.id == id and mineE(e) then found = e end
   end
   return found
 end
@@ -571,13 +586,13 @@ end
 -- #483: what the helper is to buy for you, for the Plan page: the open errands (asked, mailed) and the plan's staged items
 -- not asked yet -> lines ("helper buys 3 Wolf Meat (up to 6g): asked")
 function M.BuyLines()
-  local out, mine, seen = {}, me(), {}
+  local out, seen = {}, {}
   local function add(e, n, st)
     out[#out + 1] = format("helper buys %s%s (up to %s): %s", n > 1 and (n .. " ") or "", tostring(e.name or ("item " .. e.id)),
       money(tonumber(e.max) or 0), st)
   end
   for _, e in ipairs(ledger()) do
-    if e.kind == "buy" and e.from == mine and (e.state == "asked" or e.state == "mailed") then
+    if e.kind == "buy" and mineE(e) and (e.state == "asked" or e.state == "mailed") then
       seen[e.id] = true
       add(e, tonumber(e.n) or 1, e.state == "mailed" and "mailed, waiting at your mailbox" or "asked")
     end

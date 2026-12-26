@@ -89,8 +89,7 @@ function M.Character(race, class, spec, level, opt)
 end
 
 -- terms: a list for the goal's parts (#1128, GearMath.Explain); nil on every scoring path
-function M.Run(char, ctx, terms)
-  ctx = ctx or M.Ctx()
+local function run(char, ctx, terms)
   local doc = M.Ensure(char.class)
   local _, spec = G.spec_row(doc, char.spec)
   spec = ctx.spec or spec
@@ -114,6 +113,41 @@ function M.Run(char, ctx, terms)
   goal = goal * scale
   return { sheet = sh, breakdown = br, goal = goal, purpose = purpose,
     sources = sources, weakest = G.weakest(sources), pvp = parts }
+end
+
+-- `char` with one field set, for one run: everything else is shared.
+local function with(char, key, v)
+  local out = {}
+  for n, x in pairs(char) do out[n] = x end
+  out[key] = v
+  return out
+end
+
+-- A Use with a cost counts only when pressing it pays: per such item worn, the larger goal of pressed and not (#1195).
+-- goal(variant) -> number; a variant's `unpressed` holds the items left unpressed. nil when no item has such a Use.
+local function pressing(char, goal)
+  if char.unpressed then return nil end
+  local cur, best
+  for _, it in ipairs(char.items or {}) do
+    if M.Effects.CostlyUse(it) then
+      if not cur then cur = with(char, "unpressed", {}); best = goal(cur) end
+      local skip = { [it] = true }
+      for x in pairs(cur.unpressed) do skip[x] = true end
+      local alt = with(char, "unpressed", skip)
+      local g = goal(alt)
+      if g > best then cur, best = alt, g end
+    end
+  end
+  return cur, best
+end
+G.pressing = pressing
+
+function M.Run(char, ctx, terms)
+  ctx = ctx or M.Ctx()
+  local done = {}
+  local cur = pressing(char, function(v) done[v] = run(v, ctx); return done[v].goal end)
+  if cur and not terms then return done[cur] end
+  return run(cur or char, ctx, terms)
 end
 
 function M.Goal(char, ctx)
@@ -246,8 +280,12 @@ function M.GoalOn(base, alt, ctx, s0)
   ctx = ctx or M.Ctx()
   if not (base and type(base.live) == "table") then return M.Goal(alt, ctx) end
   s0 = s0 or M.BaseSheet(base, ctx)
-  local s1 = sheet_of(with_live(alt, nil), ctx)
-  return M.Goal(with_live(alt, add_delta(base.live, s0, s1)), ctx)
+  local function goal(v)
+    local s1 = sheet_of(with_live(v, nil), ctx)
+    return M.Goal(with_live(v, add_delta(base.live, s0, s1)), ctx)
+  end
+  local _, best = pressing(alt, goal)
+  return best or goal(alt)
 end
 
 function M.Tiers(ws, ctx, budget)
@@ -349,6 +387,74 @@ local function part(item, keep)
 end
 
 G.bare, G.combat, G.part = bare, combat, part -- gear/Live.lua's known items (#1046)
+
+-- #1086: whether an effect the role counts adds under the mark (0 <= gain < K.EFFECT_MARK), once per character and item:
+-- an item worn on the model's kit with its effects and bare; a set bonus (Sets.With `bonus`) on and off in the loadout that
+-- completes it. A cost (below 0) is not slight: it gets no mark.
+local slight, probing = {}, false
+local SIG_K = { "USE_RAID", "DUNGEON60_FROM", "THREAT_SHARE", "HEAL_BURST_SHARE", "PVP_HEAL_OTHERS", "EFFECT_MARK" }
+local tkeys = setmetatable({}, { __mode = "k" })
+
+-- A talent build's key (name=rank, sorted), once per talents table: two builds never share an answer.
+local function talent_key(t)
+  if not t then return "" end
+  local got = tkeys[t]
+  if got then return got end
+  local parts = {}
+  for name, rank in pairs(t) do parts[#parts + 1] = tostring(name) .. "=" .. tostring(rank) end
+  table.sort(parts)
+  got = table.concat(parts, ",")
+  tkeys[t] = got
+  return got
+end
+
+local function probe_goals(char, item, ctx, purpose)
+  local cx = ctx and { k = ctx.k, spec = ctx.spec, talents = ctx.talents, builds = ctx.builds, wear = ctx.wear } or M.Ctx()
+  local sid, i = item.bonus and item.bonus[1], item.bonus and item.bonus[2]
+  if sid then
+    local on, off = G.copy_char(char), G.copy_char(char)
+    off.noBonus = {}
+    for s, no in pairs(char.noBonus or {}) do off.noBonus[s] = no end
+    local no = {}
+    for j, v in pairs(off.noBonus[sid] or {}) do no[j] = v end
+    no[i], off.noBonus[sid] = true, no
+    return M.Goal(on, cx), M.Goal(off, cx)
+  end
+  local level = tonumber(char.level) or 1
+  local kit = { race = char.race, class = char.class, spec = char.spec, level = level, purpose = purpose,
+    pvp_type = char.pvp_type, form = char.form, role = char.role, stats = {}, talents = char.talents or {} }
+  kit.items = M.DefaultItems(kit)
+  local partner = weapon("mainhand", (0.45 * level + 4) * 0.85, 2.2, "sword")
+  return M.Goal((M.WearLoadout(kit, item, partner, cx)), cx), M.Goal((M.WearLoadout(kit, bare(item), partner, cx)), cx)
+end
+
+-- The character's part of Slight's cache key: what the kit and the goal read (class to talents, the K that move it).
+function M.SlightKey(char, ctx, purpose)
+  local k = G.kn(ctx)
+  local sig = { char.class, char.spec, char.race, tostring(char.level), tostring(purpose), tostring(char.pvp_type),
+    tostring(ctx and ctx.spec), tostring(char.form), tostring(char.role), talent_key(char.talents),
+    talent_key(ctx and ctx.talents) }
+  for _, name in ipairs(SIG_K) do sig[#sig + 1] = tostring(k[name]) end
+  return table.concat(sig, "|"), k
+end
+
+function M.Slight(char, item, ctx, purpose)
+  if probing then return false end -- the probe's own goals count no slight effects
+  local sig, k = M.SlightKey(char, ctx, purpose)
+  local by = slight[sig]
+  if not by then by = setmetatable({}, { __mode = "k" }); slight[sig] = by end
+  local id = item.id or (type(item.link) == "string" and item.link:match("item:(%d+)"))
+  local key = item.bonus and (item.bonus[1] .. "." .. item.bonus[2]) or tonumber(id) or item
+  local got = by[key]
+  if got ~= nil then return got end
+  probing = true
+  local ok, a, b = pcall(probe_goals, char, item, ctx, purpose)
+  probing = false
+  if not ok then error(a, 0) end
+  got = b > 0 and a >= b and a < b * (1 + (k.EFFECT_MARK or 0))
+  by[key] = got
+  return got
+end
 
 function M.Compare(char, a, b, ctx)
   ctx = ctx or M.Ctx()

@@ -22,6 +22,20 @@ local function dungeonsOn()
 end
 Plan.DungeonsOn = dungeonsOn
 
+-- #1240: is a first clear of dungeon key a goal: its tick, "every one once", or the next step of a plan beside leveling
+function Plan.DungeonGoal(key)
+  if DR.DungeonTicked and DR.DungeonTicked(key) then return true end
+  return DR.Beside ~= nil and DR.Beside.DungeonDue(key)
+end
+-- Does plan p hold a run of dungeon key from its current stay on (an Atlas dungeon stage)
+local function stageAhead(p, key)
+  for i = p.cur or 1, #p.stays do
+    local s = p.stays[i]
+    if s.dungeon and not s.done and Plan.DungeonKey(s.dungeon) == key then return true end
+  end
+  return false
+end
+
 -- #231: the Atlas plan's dungeon variant (stages hours ahead) with dungeons on and "every one once", or once your group
 -- wait is learned (a search measured); else the plain plan, whose live offers price a run at your wait now.
 function Plan.DungeonStagesOn()
@@ -88,6 +102,7 @@ end
 -- #628: the live router's dungeon node (Nodes.Dungeon) is off for dungeon key while the held plan holds its runs
 -- (dungeon stages) and the current stay is not that dungeon's stage: an unplanned run the guide cannot be held to.
 function Plan.NodeDungeonOff(key)
+  if Plan.DungeonGoal(key) and not (DR.DungeonMode and DR.DungeonMode() == "once") then return false end -- #1240
   local p = Plan.Get()
   local c = cur(p)
   if not (c and type(p.atlas) == "table" and p.atlas.dungeons) or rt.unheld then return false end
@@ -151,6 +166,12 @@ local function acceptsLeft(c)
   return false
 end
 
+local ALL_ONCE = " (a goal: every dungeon once)"
+local function goalWhy(key)
+  if DR.DungeonMode() == "once" then return ALL_ONCE end
+  return DR.DungeonTicked(key) and " (a goal: you ticked it)" or " (a goal: a plan beside leveling is due there)"
+end
+
 -- The offer now (plan.offer, priced again when it is stale) -> offer or nil. force: price it now.
 function Plan.DungeonOffer(p, level, force)
   p = p or Plan.Get()
@@ -190,8 +211,17 @@ function Plan.DungeonOffer(p, level, force)
       end
     end
   end
-  -- (a plan with dungeon stages holds its runs: no other offer; a plan without them keeps new #105's offers)
-  if p.atlas and p.atlas.dungeons then
+  -- (a plan with dungeon stages holds its runs: no other offer but a goal of yours it has no stage for (#1240); a plan
+  -- without them keeps new #105's offers)
+  local held = p.atlas and p.atlas.dungeons
+  if held then
+    local own = false
+    for _, e in ipairs(DR.DungeonMode() ~= "once" and d.list or NO_LIST) do
+      if Plan.DungeonGoal(e.key) and not stageAhead(p, e.key) then own = true break end
+    end
+    if own then held = "goals" end
+  end
+  if held and held ~= "goals" then
     p.offer = nil
     return nil
   end
@@ -213,7 +243,6 @@ function Plan.DungeonOffer(p, level, force)
   local side = tostring(p.faction or ""):sub(1, 1)
   local best, bT, bV, bI
   local goal, gT, gV, gI -- (every dungeon once: the best one not run yet)
-  local once = DR.DungeonMode and DR.DungeonMode() == "once"
   p.ran = type(p.ran) == "table" and p.ran or {}
   for _, e in ipairs(rate and d.list or NO_LIST) do
     local lo, hi = tonumber(e.lo), tonumber(e.hi)
@@ -221,8 +250,8 @@ function Plan.DungeonOffer(p, level, force)
       and (not DR.DungeonWanted or DR.DungeonWanted(e.key))
       and not (side ~= "" and D.NeedsOpen and #D.NeedsOpen(e, side) > 0) then -- #294: its key's chain done first
       local T, V, info = D.Price(e, level, rate, { run = (tonumber(p.ran[e.key]) or 0) + 1, lam = lam })
-      if T and T > 0 and V and (not best or score(T, V) > score(bT, bV)) then best, bT, bV, bI = e, T, V, info end
-      if once and T and T > 0 and V and not p.ran[e.key] and (not goal or score(T, V) > score(gT, gV)) then
+      if not held and T and T > 0 and V and (not best or score(T, V) > score(bT, bV)) then best, bT, bV, bI = e, T, V, info end
+      if T and T > 0 and V and not p.ran[e.key] and Plan.DungeonGoal(e.key) and not (held and stageAhead(p, e.key)) and (not goal or score(T, V) > score(gT, gV)) then
         goal, gT, gV, gI = e, T, V, info
       end
     end
@@ -236,7 +265,7 @@ function Plan.DungeonOffer(p, level, force)
   if not pays and goal then
     -- your settings make a first clear of each dungeon a goal: the best one not run yet, though it pays less
     best, bT, bV, bI, pays = goal, gT, gV, gI, true
-    why0 = "a goal (every dungeon once): ~%s XP/h against this stay's ~%s"
+    why0 = "a goal" .. (goalWhy(best.key) == ALL_ONCE and " (every dungeon once)" or "") .. ": ~%s XP/h against this stay's ~%s"
   end
   if pays then
     local M = DR.Model
@@ -244,7 +273,7 @@ function Plan.DungeonOffer(p, level, force)
     local why
     if sec then
       why = format("%s%s: %s to 60: %s", tostring(best.name or best.key), best == goal and score(bT, bV) <= 0 and
-        " (a goal: every dungeon once)" or "", Plan.SoonerText(score(bT, bV)), parts)
+        goalWhy(best.key) or "", Plan.SoonerText(score(bT, bV)), parts)
     else
       why = format("%s " .. why0 .. ": %s", tostring(best.name or best.key), Plan.FmtK(bV / bT * 3600),
         Plan.FmtK(rate * 3600), parts)
@@ -274,6 +303,8 @@ function Plan.Ran(p, key)
   if not (p and key) then return end
   p.ran = type(p.ran) == "table" and p.ran or {}
   p.ran[key] = (tonumber(p.ran[key]) or 0) + 1
+  local own = DR.Objective and DR.Objective("dungeon", key)
+  if own and not own.avoid then DR.SetObjective("dungeon", key, nil) end -- #1240: its tick was for one run
   if p.offer and p.offer.key == key then p.offer = nil end
   rt.offerAt = nil
   Plan.Log("dungeon", format("ran %s (%d so far)", tostring(key), p.ran[key]), p)

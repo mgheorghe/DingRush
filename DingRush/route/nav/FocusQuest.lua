@@ -64,6 +64,8 @@ local function areaInstance(area)
   return { name = info.name, e = e }
 end
 
+Nav.AreaInstance = areaInstance
+
 -- #1165: the instance an NPC (kind 1) or object (kind 2) stands in: every spawn area is an instance's, or it has no
 -- spawn and its zone is one. -> { name, e? } or false. Memo per id while the databases and the dungeon list stay.
 local insideMemo, memoOf = {}, {}
@@ -378,6 +380,7 @@ function Nav:NearOnDone(q)
   if not q or self.nearDone[q] then return false end
   self.nearDone[q] = true
   if not self.route or onTaxi() or settings().autoReroute == false then return false end
+  if DR.Only and DR.Only.Active() then return false end -- #1232: a plan keeps its order (as FocusTick)
   local ok, moved = pcall(self.NearFirst, self)
   if not ok then DR:Error("nav near on done", moved) return false end
   return moved and true or false

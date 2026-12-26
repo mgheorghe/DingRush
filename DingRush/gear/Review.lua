@@ -26,6 +26,34 @@ local function loadoutLine(lo, label)
   return format("your best %s loadout: %s beats %s", label or "", a, b)
 end
 
+-- #1290: a piece's stats with what only its Equip and Use lines give, as the model reads it. lines: its tooltip, else the
+-- link's. Kept with the client's stat table.
+local folded = setmetatable({}, { __mode = "k" })
+local function fullStats(str, lines, role)
+  local st = statsOf(str)
+  local kept = st and folded[st]
+  local hit = kept and kept[role]
+  if hit and hit.str == str and (not lines or hit.lines == lines) then return hit.stats end
+  local A, E = DR.GearAdvise, DR.GearMath and DR.GearMath.Effects
+  if not lines and A and A.ChoiceLines then lines = A.ChoiceLines(str) end
+  local out = E and E.Fold and lines and E.Fold(st or {}, lines, role) or st
+  if not out or next(out) == nil then return nil end
+  if st and lines and #lines > 1 then -- (a shorter tooltip is not loaded yet)
+    folded[st] = kept or {}
+    folded[st][role] = { str = str, lines = lines, stats = out }
+  end
+  return out
+end
+
+-- The set takes the piece: its kind by the stat table or with its lines (Dungeon's roll kinds). #1290: a healer's also
+-- takes mana per 5 sec, but on no defense piece.
+local MP5 = DR.Names.KEY.mp5
+local function setTakes(off, str, stats, shield)
+  local plainKind, kind = kindOf(statsOf(str), shield), kindOf(stats, shield)
+  if off.allowed[plainKind or false] or off.allowed[kind or false] then return true end
+  return off.role == "healer" and plainKind ~= "tank" and kind ~= "tank" and (tonumber(stats[MP5]) or 0) > 0
+end
+
 -- The other spec's keeps (dual spec): a piece with that spec's stats (Dungeon's roll kinds), among the best you own for
 -- its slot at its weights (top 1; top 2 for rings, trinkets, dual one-handers) and beating what you wear by the margin.
 -- off: offspec(L) or the damage set (GR.ExtraInfo); a piece any set keeps is kept. Rule 1 of the Gear page can turn it off.
@@ -33,12 +61,11 @@ local function scanSet(L, off, pieces, eval, res, level, second)
   local ruleOn = not gs() or gs().Rule("keepSpecs")
   local cands, byGroup = {}, {}
   local function add(c)
-    local stats = c.str and statsOf(c.str)
+    local stats = c.str and fullStats(c.str, c.lines, off.role)
     if not stats then return end
-    c.stats = stats
-    c.kind = kindOf(stats, c.loc == "INVTYPE_SHIELD")
-    c.score = L.StatScoreWith(stats, off.weights)
-    c.gate = off.allowed[c.kind] and floor(c.score + 0.5) >= 1
+    c.stats = off.role == "healer" and L.HealerStats(stats, off.weights) or stats
+    c.score = L.ScoreAt(stats, off.weights, off.role, off.cls)
+    c.gate = setTakes(off, c.str, stats, c.loc == "INVTYPE_SHIELD") and floor(c.score + 0.5) >= 1
     local g, cap, word = groupOf(c.loc, off.cls)
     if not g then return end
     c.group, c.cap, c.word = g, cap, word
@@ -49,7 +76,8 @@ local function scanSet(L, off, pieces, eval, res, level, second)
   for slot, e in pairs(GR.worn) do
     local str = itemString(e.link)
     local _, _, loc = instant(str)
-    add({ where = "worn", order = 1, str = str, id = idOf(str), loc = loc, slot = slot, usable = true })
+    add({ where = "worn", order = 1, str = str, id = idOf(str), loc = loc, slot = slot, usable = true,
+      lines = e.lines })
   end
   for _, b in ipairs(GR.BankGear()) do
     local lv = wearLevel(L, b.str)
@@ -60,6 +88,7 @@ local function scanSet(L, off, pieces, eval, res, level, second)
     local ge = eval[p.key]
     local str = itemString(p.link) or ("item:" .. tostring(p.id))
     add({ where = "bag", order = 3 + (p.bag * 100 + p.slot) / 10000, str = str, id = p.id, loc = p.equipLoc, piece = p,
+      lines = p.lines,
       usable = ge and not ge.unusable and not ge.novelty and true or false })
   end
   for _, list in pairs(byGroup) do
@@ -180,6 +209,18 @@ function GR.RankPre(L, pieces, eq, eval, level, pause)
   return { (pause and R.PcallY or pcall)(R.Run, L, pieces, eq, eval, bank, pause) }
 end
 
+-- #1253: off-spec gear worn: the bag piece with the biggest gain over the main spec's own pieces; none past the margin: nil
+function GR.OfferOwn(pieces, eval, byKey)
+  local best, top
+  for _, p in ipairs(pieces) do
+    local e = eval[p.key]
+    local m = e and e.upgrade and byKey[p.key] and e.model
+    if m and m.upgrade and (not top or (m.delta or 0) > (top.delta or 0)) then best, top = p, m end
+  end
+  return best and { bag = best.bag, slot = best.slot, link = best.link, name = best.name or "item",
+    equipSlot = eval[best.key].into, reason = top.rule, delta = top.delta } or nil
+end
+
 -- #684: rank each slot's worn, bag and bank pieces; a bag offer that is not its slot's best moves to the best bag upgrade
 local function rankAll(L, pieces, eq, eval, level, pre)
   pre = pre or GR.RankPre(L, pieces, eq, eval, level)
@@ -188,6 +229,8 @@ local function rankAll(L, pieces, eq, eval, level, pre)
   GR.rank = ok and byKey or {}
   if not ok then DR:Error("gear rank", byKey) return end
   local offer = L.gearOffer
+  local st = DR.GearOffSpec and DR.GearOffSpec.state
+  if offer and st then L.gearOffer = GR.OfferOwn(pieces, eval, byKey) return end -- #1253
   local ev = offer and eval[offer.bag .. ":" .. offer.slot]
   if not offer or (ev and ev.upgrade) then return end
   local best, bestScore
@@ -338,7 +381,7 @@ end
 
 -- #386: the sets a kept piece is for, from the last scan: the main spec's role when the piece is an upgrade for it, the
 -- other spec's role when that spec keeps it too (the same role twice counts once). The bag marks draw them as the
--- tank, damage and healing icons. Returns a with a.roles = {"tank", "dps", "healer"} (that order), else a itself.
+-- tank, damage and healing icons. Returns a with a.roles (the role in use first, #1289, then ROLE_ORDER), else a itself.
 local ROLE_ORDER = { "tank", "dps", "healer" }
 function GR.WithRoles(L, bag, slot, info, a)
   if type(a) ~= "table" or (a.verdict ~= "wear" and a.verdict ~= "keep_off") then return a end
@@ -351,8 +394,8 @@ function GR.WithRoles(L, bag, slot, info, a)
   if r and r.memRole then have[r.memRole] = true end -- #385: the set it was worn for, even when the score disagrees
   if r and r.off and not r.memRole and GR.off then have[GR.off.role] = true end
   if r and r.forSecond and GR.off then have[GR.off.role] = true end
-  local roles = {}
-  for _, k in ipairs(ROLE_ORDER) do if have[k] then roles[#roles + 1] = k end end
+  local roles = { have[GR.mainRole or false] and GR.mainRole or nil }
+  for _, k in ipairs(ROLE_ORDER) do if have[k] and k ~= roles[1] then roles[#roles + 1] = k end end
   if #roles == 0 then return a end
   local c = {}
   for k, v in pairs(a) do c[k] = v end

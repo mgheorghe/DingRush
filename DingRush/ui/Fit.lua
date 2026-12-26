@@ -397,12 +397,33 @@ function UI:ShowBarTooltip(owner)
   GameTooltip:Show()
 end
 
+-- #1246: a plan bar's hover: the plan, its time spent (played) and left, each milestone with its time. Pure.
+function UI.PlanTipLines(v)
+  local PT = DR.PlanCode and DR.PlanCode.Time
+  local fmt = PT and PT.Fmt or tostring
+  local out = { { title = format("Plan: %s", tostring(v.name or "plan")) } }
+  out[#out + 1] = { "Spent (played time)", fmt(v.spent) }
+  out[#out + 1] = { "Left (estimated)", "~" .. fmt(v.left) }
+  if type(v.ms) == "table" and #v.ms > 0 then
+    out[#out + 1] = { gap = true }
+    out[#out + 1] = { head = "Milestones" }
+    for _, m in ipairs(v.ms) do
+      local when = m.done and ("done at " .. fmt(m.sec)) or ("~" .. fmt(m.sec) .. ", in ~" .. fmt(math.max(0, m.sec - (v.spent or 0))))
+      out[#out + 1] = { m.name, when, color = m.done and { 1, 0.82, 0.25 } or { 0.82, 0.82, 0.82 } }
+    end
+  end
+  out[#out + 1] = { note = "The fill is the plan's time done: played time spent over spent plus the time left.",
+    color = DR.Tip and DR.Tip.NOTE }
+  return out
+end
+
 -- #143: the XP card's hover: the level bar's numbers (rested: the lighter part), then the pace gauge with
 -- what each marker is. xv: UI.XPBarValues, b: UI.BarValues. A list of lines, pure.
 function UI.BarTipLines(xv, b)
   local out = {}
   xv = type(xv) == "table" and xv or nil
   b = type(b) == "table" and b or {}
+  if xv and xv.plan then return UI.PlanTipLines(xv) end
   if xv and xv.max and xv.max > 0 then
     out[#out + 1] = { title = format("Experience: %s / %s (%d%%)", UI.Commas(xv.cur), UI.Commas(xv.max), xv.pct) }
     out[#out + 1] = { "To the next level", UI.Commas(max(0, xv.max - xv.cur)) .. " XP" }
@@ -612,12 +633,23 @@ end
 -- their own rows under it).
 local HINT_COLOR = "ffe0cc90"
 UI.HINT_LABEL = "|cffb070ffHint:|r "
-function UI.HintRow(rows, Nav, s, errand)
+-- step: the route's step when s is a quest inside its run. A plan step's own hint (#1224) stays until the step is done,
+-- on the ride to it too; where the target stands is then in the hover.
+function UI.HintRow(rows, Nav, s, errand, step)
   local H = DR.Hints
   local ok, h = false, nil
   if H and H.Line then ok, h = pcall(H.Line, H, Nav, s, errand) end
   if H and H.Line and not ok then DR:Error("ui hint", h) end
-  if not ok or type(h) ~= "table" or type(h.text) ~= "string" or h.text == "" then return end
+  local known = ok and type(h) == "table" and type(h.text) == "string" and h.text ~= ""
+  local own = (not errand or errand.kind == "ride") and (s and s.hint or step and step.hint)
+  if type(own) == "string" and own ~= "" then
+    rows.hint = UI.HINT_LABEL .. "|c" .. HINT_COLOR .. own .. "|r"
+    rows.short.hint = { rows.hint }
+    rows.tips.hint = { { title = "Your plan" }, own, known and h.text or nil }
+    rows.hintKind = "plan"
+    return
+  end
+  if not known then return end
   -- #143: "Hint:" in purple, then the hint in its soft gold (its shorter forms too)
   rows.hint = UI.HINT_LABEL .. "|c" .. HINT_COLOR .. h.text .. "|r"
   local short = colorAll(h.short or {}, HINT_COLOR)

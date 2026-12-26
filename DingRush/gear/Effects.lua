@@ -33,13 +33,14 @@ end
 local MODS = { health = true, shield_ps = true, run_speed = true, mount_speed = true, threat_pct = true,
   haste = true, ranged_haste = true, done_pct = true, spell_done_pct = true, heal_pct = true, self_taken_pct = true, pet_pct = true, -- #962
   slow = true, armor_down = true, -- on the target (#898)
+  ap_pct = true, rap_pct = true, sp_pct = true, -- Blood Fury (#1317)
   goal_pct = true } -- a researched share of the goal (#1086)
 -- a priced stat as GetItemStats names it, for the stat-table scores (#775)
 local KEY = DR.Names.KEY
 -- one school's spell damage has no GetItemStats name: ours (#898 B1)
 local SCHOOL_KEY = {}
 for _, s in pairs(SCHOOL_SP) do SCHOOL_KEY[KEY[s]] = s:gsub("_sp$", "") end
--- A random suffix's tooltip line ("+14 Attack Power") by its words (#684, #688, #898 W5)
+-- A random suffix's tooltip line ("+14 Attack Power") by its words (#684)
 local LINE_STAT = { Strength = "str", Agility = "agi", Stamina = "sta", Intellect = "int", Spirit = "spi",
   ["Attack Power"] = "ap", ["Healing Spells"] = "healing", ["Spell Power"] = "sp", ["Spell Damage"] = "sp",
   ["Damage and Healing Spells"] = "sp", Defense = "defense", ["Holy Resistance"] = "holy_res",
@@ -266,12 +267,12 @@ local function situational(when, k)
 end
 
 -- gear_effects._uptime for a use or equip spell; nil when the cooldown is missing. pk: the PvP constants of a PvP run.
-local function uptime(when, cd, dur, pk)
+local function uptime(when, cd, dur, pk, window) -- window: a speed's seconds on foot (#1198)
   if when == "equip" or (dur and dur < 0) then return 1 end
   if dur == nil then return nil end
   if cd <= 0 then return nil end
   if pk and pk.boss then return select(2, M.BossUp(cd, dur, pk)) end
-  if pk then return ready(cd, pk) * min(1, dur / pk.PVP_BURST_S) end
+  if pk then return ready(cd, pk) * min(1, dur / (window or pk.PVP_BURST_S)) end
   return dur ~= 0 and min(1, dur / cd) or 0
 end
 
@@ -345,8 +346,9 @@ local function price(rec, k, out, opt, pk, have)
     elseif ex.kind == "mana" then
       if when == "use" and cd > 0 then out[#out + 1] = { stats = { mp5 = amt / useEvery(cd, "PVP_FIGHT_S", pk) * 5 * sit }, uptime = 1 } end
     elseif a == 33 and amt < 0 then -- a slow on the enemies, or the price of a stealth: not the wearer's speed (#960)
+    elseif a == 130 and pk and not pk.boss then -- #1198: no combat stat against players
     elseif a == 33 or a == 130 then
-      local up = uptime(when, cd, dur, pk)
+      local up = uptime(when, cd, dur, pk, pk and pk.PVP_RUN_S)
       if up then out[#out + 1] = { stats = { [a == 33 and "run_speed" or "mount_speed"] = amt / 100 * up * sit }, uptime = 1 } end
     elseif a == 12 then
       local up = uptime(when, cd, dur, pk)
@@ -392,20 +394,22 @@ function E.Rows(item)
   return E.rows[tonumber(id) or 0]
 end
 
--- gear_effects.per_second. often: G.often's rates; land: the share of swings that land; swings: blows taken a second
-function E.RowRate(row, item, weapon, k, often, land, swings)
+-- gear_effects.per_second. often: G.often's rates; land: the share of swings that land; swings: blows taken a second;
+-- shot: the ranged weapon's speed
+function E.RowRate(row, item, weapon, k, often, land, swings, shot)
   local on, c = row.on, (row.c or 0) / 100
   if on == "use" then return (row.cd or 0) > 0 and 1 / useEvery(row.cd, "PVP_BURST_S", k.TARGET_PLAYER and k) or 0 end
   if row.per then return 1 / row.per end
   local speed = weapon and tonumber(weapon.speed) or 0
-  local r, swing = 0, row.g and ((item.weapon and (item.slot == "ranged" or item.slot == "thrown")) and often.shoot or often.swing) or 1
+  local per, swing = DR.GearTable.HitRate(row, often, land, speed, shot, item.weapon and (item.slot == "ranged" or item.slot == "thrown"))
+  local r = 0
   if on == "heal" and not row.p then r = c * often.heal -- #962
   elseif (on == "cast" or on == "any") and not row.p then
     r = c * (often.cast + (row.h and often.heal or 0))
-    if on == "any" and speed > 0 then r = r + c * land / speed * swing end
+    if on == "any" and per > 0 then r = r + c * per * swing end
   elseif row.p then r = row.p / 60 * land
   elseif on == "struck" then r = (row.c and c or 1) * swings
-  elseif row.c then r = speed > 0 and c * land / speed or 0
+  elseif row.c then r = c * per
   elseif row.df then r = speed > 0 and k.PROC_CHANCE_PER_SPEED * land or 1.08 / 60 * land end
   if on == "hit" then r = r * swing end
   if row.icd and r > 0 then r = r / (1 + r * row.icd) end
@@ -413,22 +417,23 @@ function E.RowRate(row, item, weapon, k, often, land, swings)
 end
 
 -- The share of a row that counts: in PvP no target is undead or a dragon (wp), a dungeon or raid is no forest (wd); a
--- dungeon from DUNGEON_MIX_FROM fights the creature types measured on its bosses and trash (wm, gear_client.mixes).
+-- dungeon from DUNGEON_MIX_FROM (wm) and a level-60 raid (wr) fight their boss fights' creature types (gear_client.mixes).
 local INDOORS = { tank = true, heal = true, group = true }
 function E.Share(row, k, purpose, level)
   if k.TARGET_PLAYER then return row.wp or row.w or 1 end
   if not INDOORS[purpose or ""] then return row.w or 1 end
+  if (k.USE_RAID or 0) >= 0.5 and level and level >= (k.DUNGEON60_FROM or 60) then return row.wr or row.wd or row.w or 1 end
   if (k.USE_RAID or 0) < 0.5 and level and level >= (k.DUNGEON_MIX_FROM or level + 1) then return row.wm or row.wd or row.w or 1 end
   return row.wd or row.w or 1
 end
 
 -- The time a use row is up, in PvP of the burst window (gear_pvp_effects.retime).
-function E.UseUp(row, k, dur, purpose)
+function E.UseUp(row, k, dur, purpose, window)
   dur = dur or row.dur or 0
   local b = not row.pve and M.BossUse(k, purpose)
   if b then return select(2, M.BossUp(row.cd, dur, b)) end
   if not k.TARGET_PLAYER then return dur / row.cd end
-  return uptime("use", row.cd, dur, k) * situational("use", k)
+  return uptime("use", row.cd, dur, k, window) * situational("use", k)
 end
 
 -- Seconds a row's buff is up when its charges (ch, of the events `by`) run out first (gear_client.lasts, #898).
@@ -453,29 +458,50 @@ function E.Counts(row, cls, purpose)
 end
 
 -- The rows that are stats, absorbs or stuns; a row with damage is the rotation's (Cast.lua own_rows).
+-- A Use whose rows carry a cost (a stat it lowers, health it takes): Model.lua scores the set with it pressed and not.
+local costly = setmetatable({}, { __mode = "k" })
+function E.CostlyUse(item)
+  local c = costly[item]
+  if c ~= nil then return c end
+  c = false
+  for _, row in ipairs(E.Rows(item) or {}) do
+    if row.on == "use" and (row.abs or 0) < 0 then c = true end
+    for st, n in pairs(row.on == "use" and row.st or {}) do -- less damage taken is no cost
+      if (n < 0) ~= (st:find("taken", 1, true) ~= nil) and n ~= 0 then c = true end
+    end
+  end
+  costly[item] = c
+  return c
+end
+
 local function priceRows(rows, item, k, out, opt, pk)
   local often = opt.often or { cast = 0, heal = 0, swing = 1, shoot = 0 }
   for _, row in ipairs(rows) do
     local w, dur, sit = E.Counts(row, opt.class, opt.purpose) and E.Share(row, k, opt.purpose, opt.level) or 0,
       E.Lasts(row, k, often, (item.weapon or opt).speed, opt.purpose), situational(row.on, k)
+    if opt.unpressed and row.on == "use" then w = 0 end -- the player leaves this Use unpressed (CostlyUse)
     if row.f then w = w * often.shoot end
     local whom = row.stun and opt.purpose == "tank" and "leveling" or opt.purpose -- only the attacker is stunned, not the pack
-    local r = E.RowRate(row, item, item.weapon or { speed = opt.speed }, k, often, 1, E.StruckPerS(whom, k))
+    local r = E.RowRate(row, item, item.weapon or { speed = opt.speed }, k, often, 1, E.StruckPerS(whom, k), opt.shot)
     local up = row.on == "equip" and 1 or min(1, r * dur) * sit
     if pk and row.on == "use" and not (pk.boss and row.pve) then -- a mob-counted (pve) row keeps its cooldown
-      up = row.cd and E.UseUp(row, k, dur, opt.purpose) * (pk.boss and sit or 1) or 0
+      local foot = row.st and row.st.run_speed and k.PVP_RUN_S -- a speed: of the seconds on foot
+      up = row.cd and E.UseUp(row, k, dur, opt.purpose, foot) * (pk.boss and sit or 1) or 0
       if row.mana or pk.boss then r = row.cd and 1 / useEvery(row.cd, "PVP_FIGHT_S", pk) or 0 end
     end
-    if w == 0 then r = 0
+    local had = #out
+    if w == 0 or (opt.fires and not opt.fires(row, item)) then r = 0 -- never set off
     elseif row.abs then out[#out + 1] = { struck = row, uptime = w, item = item, often = often } -- M.absorbed, at the swings of the form worn
+    elseif row.blow then out[#out + 1] = { struck = row, uptime = up * w, blows = E.StruckPerS(opt.purpose, k) } -- M.absorbed (#1205)
     elseif row.shield then out[#out + 1] = { stats = { shield_ps = row.shield * r * sit }, uptime = w }
     elseif row.mana then out[#out + 1] = { stats = { mp5 = row.mana * r * 5 * sit }, uptime = w }
     elseif row.stun then out[#out + 1] = { stun = up * w }
-    elseif row.st and not (item.unmounted and row.st.mount_speed) then
+    elseif row.st and not ((item.unmounted or k.TARGET_PLAYER) and row.st.mount_speed) then
       local st = {}
       for s, n in pairs(row.st) do st[s] = n end
       out[#out + 1] = { stats = st, uptime = up * w, row = row.on == "equip" } -- Sheet.lua drops what the stats hold (#965)
     end
+    if row.own and #out > had then out.owned = (out.owned or 0) + 1 end -- own stats
   end
 end
 
@@ -554,17 +580,20 @@ local function pvpPriced(item)
   return false
 end
 
--- #1086: no bonus is worth 0. The marks an item counts (K.EFFECT_MARK of the goal each): its effect lines no role has a
--- price for (E.marks, by id), and one when it is a set bonus or has rows and nothing of it counts for this class and purpose.
--- got: E.Of's; mine: the rows that count (Sheet.lua collect); pvp: a PvP run, whose bonuses are one item (Sets.PvpItem).
+-- #1086: no bonus is worth 0. The marks an item counts (K.EFFECT_MARK of the goal each): its lines no role prices (E.marks,
+-- by id), and one for a set bonus or rows when what counts adds under the mark (nothing, or M.Slight). got: E.Of's; mine:
+-- the rows that count (Sheet.lua collect); pvp: a PvP run (Sets.PvpItem); char, ctx: the sheet's; fires: Sheet.lua's, or nil.
 E.marks = {}
-function E.Marks(item, got, mine, class, pvp, purpose)
+function E.Marks(item, got, mine, class, pvp, purpose, char, ctx, fires)
   if item.marks or item.alone then
     local n = item.marks or 0
-    for _, rows in ipairs(item.alone or {}) do -- a bonus of rows alone none of which counts here (#1185)
-      local any = false
-      for _, row in ipairs(rows) do any = any or E.Counts(row, class, purpose) end
-      if not any then n = n + 1 end
+    for j, rows in ipairs(item.alone or {}) do -- a bonus alone (#1185): none of its rows counts here, or it adds under the mark
+      local of = item.aloneOf and item.aloneOf[j]
+      local any = of and (of.stats or of.ab == class) or false
+      for _, row in ipairs(rows) do
+        any = any or (E.Counts(row, class, purpose) and not (pvp and row.st and row.st.mount_speed) and (not fires or fires(row, item)))
+      end
+      if not any or (char and of and M.Slight(char, { slot = "set", bonus = of }, ctx, purpose)) then n = n + 1 end
     end
     return n
   end
@@ -572,205 +601,15 @@ function E.Marks(item, got, mine, class, pvp, purpose)
   local id = item.id or (type(item.link) == "string" and item.link:match("item:(%d+)"))
   local n = E.marks[tonumber(id) or 0] or 0
   local rows = E.Rows(item)
-  if not (item.mark or (rows and rows[1])) or (got.n or 0) > 0 or (mine and mine[1]) or item.proc then return n end
-  if M.Ability and M.Ability.Of(item, class) then return n end
-  return n + 1
-end
-
--- The stats the tooltip's plain Equip lines give ({ap = 44}), the ones GetItemStats may also give.
-function E.EquipStats(recs)
-  local sum = {}
-  for _, rec in ipairs(recs or {}) do
-    if rec.tooltip and rec.trigger == "equip" and not rec.on then
-      for _, ex in ipairs(rec.extra or {}) do
-        local s = ex.kind == "aura" and (auraStat(ex) or (ex.aura == 30 and ex.misc == 95 and "defense"))
-        for _, key in ipairs({ s and GIVEN[s] and s or false, not ex.melee and M.ONE_STAT[s or ""] or nil }) do
-          if key then sum[key] = (sum[key] or 0) + avg(ex.min, ex.max) end
-        end
-      end
-    end
+  if not (item.mark or item.ab or (rows and rows[1])) or item.proc then return n end
+  if (got.n or 0) > 0 or (mine and mine[1]) or (M.Ability and M.Ability.Of(item, class)) then
+    if n > 0 or (item.slot == "set" and not item.bonus) then return n end -- a PvpItem's: its `alone` bonuses above
+    if char and char.unpressed and char.unpressed[item] then return n end -- its unpressed Use counts the mark (Sheet.lua)
+    return n + ((char and M.Slight(char, item, ctx, purpose)) and 1 or 0)
   end
-  return sum
+  return n > 0 and n or 1 -- one mark at most: a line no role prices already gave it (#1191)
 end
 
--- The stats a catalog row's Equip spell gives beside the row's own (#1046): what `price` adds when the stats lack them
-function E.AuraStats(rec)
-  local sum = {}
-  for _, ex in ipairs(rec.extra or {}) do
-    local a = ex.kind == "aura" and not EQUIP_FOLDED[ex.aura] and ex.aura or nil
-    local s = a and (auraStat(ex) or (a == 30 and ex.misc == 95 and "defense"))
-    if s then sum[s] = (sum[s] or 0) + avg(ex.min, ex.max) end
-  end
-  return sum
-end
-
--- #898 G3: the tooltip is the truth. A DR.ItemStats stat (chances in percent, #1043) its Equip line also gives keeps
--- only what is left over (a suffix's share, 1 or more; less is rounding), and the line prices the rest.
-function E.Settle(stats, recs)
-  for s, t in pairs(E.EquipStats(recs)) do
-    local n = stats and tonumber(stats[s])
-    if n then
-      local rest = n - t
-      stats[s] = rest >= REST and rest or nil
-    end
-  end
-end
-
--- A shield's block value: its "NN Block" line, else GetItemStats' value less the Equip lines (they price their own).
-function E.BlockValue(given, line, recs)
-  if line then return line end
-  local n = tonumber(given)
-  if not n then return nil end
-  local rest = n - (E.EquipStats(recs).block_value or 0)
-  return rest >= 1 and rest or nil
-end
-
--- An effect on the sheet: stats into the gear totals, the rest into mods.
-function E.Apply(g, mods, eff)
-  if eff.stun then mods.stun = mods.stun + eff.stun end
-  if eff.struck then mods.struck[#mods.struck + 1] = eff end
-  local up = tonumber(eff.uptime) or 0
-  for stat, amt in pairs(eff.stats or {}) do
-    if MODS[stat] then mods[stat] = mods[stat] + amt * up
-    elseif stat:find("^skill2?_") then mods.skill[stat] = (mods.skill[stat] or 0) + amt * up
-    elseif g[stat] ~= nil then g[stat] = g[stat] + amt * up end
-  end
-end
-
--- The random suffix lines' stats (model keys) that `seen` (a set of model keys: the link's own stats) lacks:
--- Advise.Read and E.Fold read them alike (#898 W5)
-function E.LineStats(lines, seen)
-  local out = {}
-  for _, row in ipairs(lines or {}) do
-    local t = type(row) == "table" and (row.left or row.leftText) or row
-    t = type(t) == "string" and t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or ""
-    local n, words = t:match("^%s*%+(%d+)%s+([%a ]-)%s*$")
-    if not n then n, words = t:match("^%s*%+(%d+)%s+(%a+ every 5 sec)%.?%s*$") end -- of Concentration
-    if not n then n = t:match("^%s*Critical Hit %+(%d+)%%%s*$"); words = n and "crit" end -- of Critical Strike
-    for i = 1, words == "All Resistances" and #ALL_RES or 1 do
-      local k = words == "All Resistances" and ALL_RES[i] or (words == "crit" and "crit") or LINE_STAT[words or ""]
-      if k and not (seen and seen[k]) then out[k] = (out[k] or 0) + tonumber(n) end
-    end
-  end
-  return out
-end
-
--- #898 B1: a point of one school's spell damage in the stat-table score: spell power's weight times the share of
--- the class's damage spells (one per ability) in that school; a healer's none (heals take none)
-local shares = {}
-function E.SchoolWeight(key, spw, cls, role)
-  local school = SCHOOL_KEY[key]
-  if not school then return nil end
-  if role == "healer" or not spw or spw == 0 then return 0 end
-  cls = tostring(cls or ""):upper()
-  local t = shares[cls]
-  if not t then
-    local ok, doc = pcall(M.Ensure, cls)
-    if not (ok and type(doc) == "table" and type(doc.abilities) == "table") then return 0 end
-    local n
-    t, n = {}, 0
-    for _, ranks in pairs(doc.abilities) do
-      local s
-      for _, ef in ipairs(type(ranks) == "table" and type(ranks[1]) == "table" and ranks[1].effects or {}) do
-        if not s and tostring(ef.kind):find("damage", 1, true) and ef.school and ef.school ~= "physical" then s = ef.school end
-      end
-      if s then t[s], n = (t[s] or 0) + 1, n + 1 end
-    end
-    for s, c in pairs(t) do t[s] = c / n end
-    shares[cls] = t
-  end
-  return spw * (t[school] or 0)
-end
-
--- A stat table (GetItemStats keys) plus the tooltip lines' effects as average stats, for a role (#775: the bag
--- scan's and the tooltip's scores). Mount and run speed are no stats; a block proc's damage is weapon DPS; an
--- absorb a second is the Stamina that lives as long (#893: ABSORB_STA_S).
-function E.Fold(stats, lines, role, k)
-  local recs = E.Read(lines)
-  local seen = {}
-  for s, key in pairs(KEY) do if stats and stats[key] then seen[s] = true end end
-  local sfx = E.LineStats(lines, seen) -- #898: a suffix's stats GetItemStats left out
-  if not recs and not next(sfx) then return stats end
-  local out = {}
-  for key, v in pairs(stats or {}) do out[key] = v end
-  for s, n in pairs(sfx) do if KEY[s] then out[KEY[s]] = (out[KEY[s]] or 0) + n end end
-  if not recs then return out end
-  local got = {}
-  k = k or M.K
-  for s, t in pairs(E.EquipStats(recs)) do -- #898 G3: the tooltip's line, plus what GetItemStats has beyond it
-    local n = tonumber(out[KEY[s]])
-    if n then out[KEY[s]] = (n - t >= REST) and (n - t) or nil end
-  end
-  for _, rec in ipairs(recs) do price(rec, k, got, { purpose = PURPOSE[role] or "leveling", dps = true }) end
-  for _, eff in ipairs(got) do
-    for stat, amt in pairs(eff.stats or {}) do
-      local s, n = stat, amt * (tonumber(eff.uptime) or 0)
-      if s == "shield_ps" then s, n = "sta", n * k.ABSORB_STA_S / k.HEALTH_PER_STA end
-      if KEY[s] then out[KEY[s]] = (out[KEY[s]] or 0) + n end
-    end
-  end
-  return out
-end
-
--- A tooltip line read as an absorb or self heal (#893): never a damage proc.
-function E.Absorbs(text)
-  local rec = E.ReadLine(text)
-  for _, ex in ipairs(rec and rec.extra or {}) do
-    if ex.kind == "heal" or ex.aura == 69 then return true end
-  end
-  return false
-end
-
--- An item with a mount speed effect (#775: ride-only, swapped on to ride).
-function E.Rides(item)
-  for _, key in ipairs({ "use", "equip", "effects" }) do
-    for _, rec in ipairs(type(item) == "table" and type(item[key]) == "table" and item[key] or {}) do
-      for _, ex in ipairs(rec.extra or {}) do if ex.aura == 130 then return true end end
-    end
-  end
-  return false
-end
-
--- The item without its mount speed: a combat comparison against a ride-only trinket (#775).
-function E.Unmounted(item)
-  if not E.Rides(item) then return item end
-  local out = {}
-  for key, v in pairs(item) do out[key] = v end
-  out.unmounted = true -- its rows by id (#962)
-  for _, key in ipairs({ "use", "equip", "effects" }) do
-    if type(item[key]) == "table" then
-      local recs = {}
-      for _, rec in ipairs(item[key]) do
-        local r, extra = {}, {}
-        for f, v in pairs(rec) do r[f] = v end
-        for _, ex in ipairs(rec.extra or {}) do if ex.aura ~= 130 then extra[#extra + 1] = ex end end
-        r.extra = extra
-        recs[#recs + 1] = r
-      end
-      out[key] = recs
-    end
-  end
-  return out
-end
-
-function E.Mods()
-  local out = { stun = 0, slow = 0, skill = {}, struck = {}, marks = 0 }
-  for stat in pairs(MODS) do out[stat] = 0 end
-  return out
-end
-
--- The race's weapon skill and the items', a two-handed kind's only with a two-handed weapon (gear_scored.skills).
-function E.Skills(racial, mods, twohand)
-  local out = {}
-  for kind, n in pairs(racial or {}) do out[kind] = n end
-  for name, n in pairs(mods.skill) do
-    local two, kind = name:match("^skill(2?)_(%w+)$")
-    if kind == "feral" or (two == "2") == (twohand and true or false) then out[kind] = (out[kind] or 0) + n end
-  end
-  return out
-end
-
--- The sheet's share of the mob's damage still landing after stuns and slows; immune: the share a stun misses (a boss).
-function E.Stopped(mods, immune)
-  return max(0.2, 1 - min(mods.stun * (1 - (immune or 0)), 0.8)) * max(0.2, 1 - min(mods.slow, 0.8))
-end
+-- locals shared with EffectsSheet.lua
+E._ = { auraStat = auraStat, GIVEN = GIVEN, avg = avg, EQUIP_FOLDED = EQUIP_FOLDED, REST = REST, MODS = MODS, ALL_RES = ALL_RES,
+  LINE_STAT = LINE_STAT, SCHOOL_KEY = SCHOOL_KEY, KEY = KEY, PURPOSE = PURPOSE, price = price }

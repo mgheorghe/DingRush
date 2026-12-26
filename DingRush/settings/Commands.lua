@@ -129,7 +129,7 @@ DR.commands.settings = function(rest)
   if cmd == "bankalt" or cmd == "bank" then -- #172
     local B = DR.Bank
     if not B then say("no bank alt module") return end
-    if arg ~= "" then S.Set("bankAlt", arg:lower() == "me" and B.Me() or arg) end
+    if arg ~= "" then S.Set("bankAlt", arg:lower() == "me" and B.Full(B.Me(), B.Tag()) or arg) end
     local a = B:Setting()
     local alt, src = B:Alt()
     say(a and format("bank alt (%s): %s", B.Key(), a)

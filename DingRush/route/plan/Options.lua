@@ -30,8 +30,8 @@ function Plan.OptionCostText(sec)
   return (sec > 0 and "+" or "saves ") .. t .. " to 60"
 end
 
--- The Atlas's costs of plan p: plan.atlas.opt, else (a plan taken from a plugin built before #260, the same build)
--- the plugin's record, read once a plan and kept in plan.atlas.opt. -> the table or nil
+-- The Atlas's costs of plan p: plan.atlas.opt, else the plugin's record, read once a plan and kept in plan.atlas.opt.
+-- -> the table or nil
 local tried = setmetatable({}, { __mode = "k" })
 local function atlasOpt(p)
   local a = type(p) == "table" and type(p.atlas) == "table" and p.atlas

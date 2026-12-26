@@ -357,7 +357,7 @@ function Gear:Goals()
   local M = C and C.Memo
   -- #183: the build re-enters itself (Craft.RouteStop > the MAIL step's Bank:Candidates > Craft:KeepFor > Craft:Advise
   -- > Gear:CraftGoalFor): the inner call gets the last goals, or with none yet builds once more; only a deeper call is
-  -- an error (the loop overflowed the C stack before #177's Bank guard).
+  -- an error (the loop would overflow the C stack).
   if self.goalsOwner then dropped(self) end
   local depth = self.goalsDepth or 0
   if depth > 0 then

@@ -599,7 +599,8 @@ local function stepLine(i)
   local t, what = Nav:StepTitle(s)
   if s.q then what = Nav.ChatName(s.q, what) end -- #143: "[26] Name"
   local where = hasPos(s) and format(" (%.1f, %.1f)", s.x, s.y) or (s.noPos and " (no map position)") or "" -- #13
-  return format("%d. %s %s%s%s", i, t, what, where, s.note and (" - " .. s.note) or "")
+  local note = s.hint or s.note -- #1224: a plan step's text is its hint
+  return format("%d. %s %s%s%s", i, t, what, where, note and (" - " .. note) or "")
 end
 Nav.StepLine = stepLine
 
