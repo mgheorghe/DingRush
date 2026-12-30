@@ -233,7 +233,20 @@ end
 local SLOT = { cloak = "back", mainhand = "weapon" }
 local HELD = { INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true }
 local function sc(c) return c and c.score or 0 end
-local function ahead(d) return DR.GearPair.Side(d / 100) > 0 end -- past the tie margin; a score is percent
+-- #1385: the margin (score percent) a piece must be beaten by: a share of what it adds. nil: not known, the fixed margin.
+-- No piece: a free place, none once the candidates say what they add (`relative`).
+local relative = false
+local function edge(p)
+  if not p then return relative and 0 or nil end
+  local Ed = DR.GearEdge
+  if not (Ed and p.adds) then return nil end
+  return Ed.Margin(p.adds / 100, p.enchanted) * 100
+end
+-- past the margin `m` (nil: the fixed tie margin); a score is percent
+local function ahead(d, m)
+  if m == nil then return DR.GearPair.Side(d / 100) > 0 end
+  return d > 0 and d >= m
+end
 local function up(a, b) if a.score ~= b.score then return a.score > b.score end return a.n < b.n end -- better first, then as given
 local function list(...) local out = {}; for i = 1, select("#", ...) do out[#out + 1] = (select(i, ...)) end return out end
 
@@ -268,7 +281,7 @@ local function change(on, worn, new, places, cands)
   for i, c in ipairs(come) do
     local over = out[i - max(0, places - #worn)]
     if over and over.offSpec and cands then over = DR.GearOffSpec.Baseline(cands, c) end
-    if c.resWin or ahead(c.score - sc(over)) then on[c.key] = over or true end
+    if c.resWin or c.domWin or ahead(c.score - sc(over), edge(over)) then on[c.key] = over or true end
   end
 end
 
@@ -277,7 +290,8 @@ local function pairOf(some)
   table.sort(some, up)
   local a, b = some[1], some[2]
   if not a then return nil end
-  return { keys = list(a.key, b and b.key), gap = b and a.score - b.score or nil, tie = b and not ahead(a.score - b.score) or nil }
+  return { keys = list(a.key, b and b.key), gap = b and a.score - b.score or nil,
+    tie = b and not ahead(a.score - b.score, edge(b)) or nil }
 end
 
 -- The owned gear for one spec: doll = the set to wear as {key, slot}, base = the score a new piece of each slot must beat
@@ -290,20 +304,29 @@ function M.Owned(all, dual, sets, who)
     c.offSpec = sets and who and c.where == "worn" and DR.GearOffSpec.IsOff(sets, c.id, who) or nil
     if c.hand then hand[c.loc == "INVTYPE_2HWEAPON" and "two" or c.hand] = c end
   end
+  relative = false
+  for _, c in ipairs(all) do relative = relative or c.adds ~= nil end
   local groups = R.Groups(all, dual)
   R.Best(all, groups, dual)
-  local out = { doll = {}, base = {}, up = {}, pairs = {}, margin = R.Margin() * 100 }
+  local out = { doll = {}, base = {}, up = {}, pairs = {}, margin = R.Margin() * 100, margins = relative and {} or nil }
   local on, tied = {}, {}
   for _, c in ipairs(all) do tied[c.key] = c.resWin end
   for g, cands in pairs(groups) do
     if g ~= "mainhand" and g ~= "onehand" and g ~= "offhand" then
-      local worn, best, slot, low = {}, {}, SLOT[g] or g, nil
+      local worn, best, slot, low, lowC = {}, {}, SLOT[g] or g, nil, nil
       for _, c in ipairs(cands) do
         if c.where == "worn" then worn[#worn + 1] = c end
         if c.best then best[#best + 1], low = c, math.min(low or c.score, c.score); out.doll[#out.doll + 1] = { key = c.key, slot = slot } end
+        if c.best and c.score == low then lowC = c end
       end
       change(on, worn, best, cands.cap, cands)
       out.base[slot] = #best == cands.cap and low or 0
+      if relative then -- #1385: the slot's margin is its weakest best piece's; one to put on adds what it replaces does, and its gain
+        local over = lowC and on[lowC.key]
+        if over == true then lowC.adds = max(0, lowC.score)
+        elseif over and over.adds then lowC.adds = max(0, over.adds + lowC.score - over.score) end
+        out.margins[slot] = #best == cands.cap and (edge(lowC) or out.margin) or 0
+      end
       if cands.cap == 2 then out.pairs[slot] = { now = pairOf(worn), doll = pairOf(best) } end
     end
   end
@@ -315,7 +338,7 @@ function M.Owned(all, dual, sets, who)
     if ahead(sc(main) + sc(off) - sc(was[1]) - sc(was[2])) then
       for _, c in ipairs(list(main, off)) do
         local over = was[1].offSpec and DR.GearOffSpec.Baseline(groups[(R.GroupOf(c.loc, dual))], c, was[1])
-        if c.where ~= "worn" and (not over or ahead(c.score - over.score)) then on[c.key] = over or true end
+        if c.where ~= "worn" and (not over or ahead(c.score - over.score, edge(over))) then on[c.key] = over or true end
       end
     end
   elseif dual then change(on, was, list(main, off), 2, groups.onehand)

@@ -466,12 +466,15 @@ local function hold(i)
   n.holdSat = Nav:Satisfied(Nav.steps[i], true, i) and true or false
 end
 
+-- A goto is given up after K.TTL; a focus (#1397) lasts until it is done or released.
+function Goto.Expired(R) return not R.focus and time() - (tonumber(R.t) or 0) > K.TTL end
+
 -- A new route (a live plan, a new planner route) came without the goto's steps: the ones not done go in front
 -- again, the first held. -> the count put in. The same route: Sweep.
 function Goto.Ensure()
   local R, n, r = record(), state(), Nav.route
   if not (R and n and r) then return 0 end
-  if time() - (tonumber(R.t) or 0) > K.TTL then
+  if Goto.Expired(R) then
     DingRushLog.lpGoto = nil
     return 0
   end
@@ -515,8 +518,9 @@ local function wayText(s)
   return "~" .. Nav.FmtTime(w.sec) .. (w.says and (", " .. w.says) or "")
 end
 
--- Put defs in front of NOW (replacing an earlier goto), the first one NOW. -> true, the chat line
-function Goto.Insert(defs, what)
+-- Put defs in front of NOW (replacing an earlier goto), the first one NOW. focus: the quest you focused (QuestFocus.lua).
+-- -> true, the chat line
+function Goto.Insert(defs, what, focus)
   local n, r = state(), Nav.route
   if not (n and r) then return false, "no route yet" end
   local open = {}
@@ -528,7 +532,7 @@ function Goto.Insert(defs, what)
   if old then drop(old.id) end
   DingRushLog.lpGotoN = (tonumber(DingRushLog.lpGotoN) or 0) + 1
   local id = DingRushLog.lpGotoN
-  local R = { id = id, t = time(), what = what, made = r.made, defs = {} }
+  local R = { id = id, t = time(), what = what, made = r.made, defs = {}, focus = focus }
   for k, a in ipairs(open) do
     local c = copy(a)
     c.lpGoto = nil
@@ -543,7 +547,8 @@ function Goto.Insert(defs, what)
   local t, name = Nav:StepTitle(s)
   if s.q then name = Nav.ChatName(s.q, name) end
   -- #747: an item step's name says it all ("Kill Qiaga the Keeper ... for the Sacred Mallet")
-  local parts = { s.get and ("Goto (NOW): " .. tostring(name)) or format("Goto (NOW): %s %s", VERB[t] or t, tostring(name)) }
+  local head = focus and "Focus: " or "Goto (NOW): "
+  local parts = { s.get and (head .. tostring(name)) or format("%s%s %s", head, VERB[t] or t, tostring(name)) }
   local NDB = _G.NpcDB
   local okN, npc = false, nil
   if s.npc and not s.get and type(NDB) == "table" and NDB.Get then okN, npc = pcall(NDB.Get, s.npc, "name") end

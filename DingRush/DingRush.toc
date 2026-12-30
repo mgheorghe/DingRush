@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.522.7
+## Version: 0.7.607.0
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -30,11 +30,13 @@ core\PerfLogin.lua
 core\Modules.lua
 core\Saved.lua
 core\Help.lua
+core\Loading.lua
 gear\ClassUse.lua
 gear\NotYetData.lua
 core\SavedPrefs.lua
 data\Recs.lua
 core\Auras.lua
+core\LogObjectives.lua
 Data.lua
 Plugins.lua
 DataOver.lua
@@ -113,6 +115,7 @@ route\router\ReplanGuard.lua
 route\router\ReplanDeath.lua
 route\router\ReplanHunt.lua
 route\router\ReplanStaged.lua
+route\router\ReplanSources.lua
 route\router\ReplanSpot.lua
 route\router\ReplanSig.lua
 route\router\ReplanTimed.lua
@@ -120,9 +123,11 @@ route\router\ReplanOrder.lua
 route\router\ReplanBuild.lua
 route\router\ReplanV6.lua
 route\router\ReplanStage.lua
+route\router\ReplanAway.lua
 route\router\ReplanDStay.lua
 route\router\ReplanBeside.lua
 route\router\ReplanLedger.lua
+route\router\ReplanGrindQ.lua
 route\router\ReplanLift.lua
 route\router\ReplanHere.lua
 route\router\ReplanAhead.lua
@@ -166,6 +171,7 @@ route\nav\Order.lua
 route\nav\Goto.lua
 route\nav\GotoMore.lua
 route\nav\GotoItems.lua
+route\nav\QuestFocus.lua
 route\nav\Only.lua
 route\nav\OnlyOrder.lua
 route\nav\Rep.lua
@@ -184,8 +190,10 @@ route\PlanPoolGroup.lua
 route\PlanPoolHold.lua
 route\RunPlansData.lua
 route\RunPlans.lua
+route\UseItemData.lua
 route\Actions.lua
 route\ActionsDrop.lua
+route\ActionsPlace.lua
 route\train\Train.lua
 route\train\TrainDue.lua
 route\TrainRules.lua
@@ -204,6 +212,7 @@ live\Escort.lua
 live\Timed.lua
 live\Town.lua
 live\Errands.lua
+live\ErrandHold.lua
 live\ErrandsTick.lua
 gear\live\Gear.lua
 gear\GearScan.lua
@@ -259,6 +268,7 @@ dungeon\Group.lua
 dungeon\Role.lua
 SpecTraits.lua
 dungeon\DungeonData.lua
+dungeon\SideData.lua
 dungeon\Core.lua
 dungeon\Pick.lua
 dungeon\Modes.lua
@@ -268,6 +278,7 @@ dungeon\BossPlace.lua
 dungeon\SetRoll.lua
 dungeon\Quests.lua
 dungeon\QuestTile.lua
+dungeon\Sides.lua
 dungeon\ClassMode.lua
 dungeon\Memo.lua
 dungeon\Events.lua
@@ -311,6 +322,7 @@ ui\Prof.lua
 ui\ProfSmart.lua
 ui\ProfMenus.lua
 ui\Tiles.lua
+ui\RowMenu.lua
 ui\Bags.lua
 ui\Buttons.lua
 ui\QuestItemBig.lua
@@ -326,6 +338,8 @@ maps\RoadsJob.lua
 maps\map\Layout.lua
 maps\map\Draw.lua
 maps\map\Minimap.lua
+bags\QuestItemData.lua
+bags\QuestInfo.lua
 bags\Marks.lua
 bags\SetLetters.lua
 Settings.lua
@@ -365,6 +379,7 @@ route\SearchStage.lua
 route\Loops.lua
 route\Moves.lua
 gear\K.lua
+gear\Edge.lua
 gear\BossData.lua
 gear\MobSchools.lua
 gear\Table.lua

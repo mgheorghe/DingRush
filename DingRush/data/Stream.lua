@@ -1,5 +1,5 @@
--- Stream, Go live (#504): one compact status line every K.EVERY s into the chat log (LoggingChat), over a private
--- channel, else a whisper to yourself; the desktop uploader tails Logs\WoWChatLog.txt. Off by default (/dr stream).
+-- Stream, Go live (#504): one compact status line every K.EVERY s into the chat log (LoggingChat), as a whisper to
+-- yourself; the desktop uploader tails Logs\WoWChatLog.txt. /dr stream is the only switch (#1323), off by default.
 -- A line holds no "|" (chat's escape character) and no name: "DR1" and space-separated key=value (docs/LIVE.md).
 local _, DR = ...
 
@@ -15,6 +15,8 @@ local K = {
   QUEUE = 24,     -- events kept for the next lines
   MAXLEN = 250,   -- characters of a line; chat takes 255
   BLOCK_SEC = 1,  -- s: a blocked action this soon after a channel call is that call, whatever name it gets
+  FLUSH_SEC = 1,  -- s: this long after a line the chat log is closed and opened, so the game writes it (#1323)
+  HOLD_SEC = 30,  -- s: no lines after one was blocked out of a fight
   SYS_SEC = 2,    -- s: a "no player named" reply this soon after a whisper of ours is its answer
 }
 Stream.K = K
@@ -182,6 +184,15 @@ function Stream.Logging(on)
   return true
 end
 
+-- #1323: the game keeps the chat log's lines in memory; closing the log writes them. True when it did.
+function Stream.Flush()
+  if not Stream.unwritten or type(LoggingChat) ~= "function" then return false end
+  if Stream.last and GetTime() - Stream.last < K.FLUSH_SEC then return false end
+  Stream.unwritten = nil
+  pcall(LoggingChat, false)
+  return (pcall(LoggingChat, true))
+end
+
 -- The combat log with positions (advanced logging): the uploader's map dot while you fight.
 function Stream.Combat(on)
   if type(LoggingCombat) ~= "function" then return false end
@@ -219,7 +230,7 @@ local function put(k, v) if v ~= nil then parts[#parts + 1] = k .. "=" .. tostri
 
 -- A quest's objectives summed: done, needed; nil when the log has none.
 local function progress(q)
-  local get = C_QuestLog and C_QuestLog.GetQuestObjectives
+  local get = DR.LogObjectives
   if not q or type(get) ~= "function" then return nil end
   local ok, list = pcall(get, q)
   if not ok or type(list) ~= "table" then return nil end
@@ -313,14 +324,33 @@ local function whisper(why)
   DR.Print("go live: " .. why .. "; the lines go as whispers to yourself (hidden)")
 end
 
--- The path the owner forced (/dr stream path), else what the last test found, else nil: the channel first.
+-- The path the owner forced (/dr stream path), else the channel where a test proved it, else whispers: trying the
+-- channel first got the addon blocked on Forever (#1323). Second value: true when forced.
 function Stream.Forced()
   local id = Stream.Store()
   if not id then return nil end
   if id.path == "channel" or id.path == "whisper" then return id.path, true end
   local w = id.works
-  if type(w) == "table" and w.channel == false and w.whisper == true then return "whisper", false end
-  return nil
+  if type(w) == "table" and w.channel == true then return "channel", false end
+  return "whisper", false
+end
+
+local function fighting()
+  if InCombatLockdown and InCombatLockdown() then return true end
+  return UnitAffectingCombat and DR.Plain(UnitAffectingCombat("player")) and true or false
+end
+local function inside() return IsInInstance and DR.Plain((IsInInstance())) and true or false end
+
+-- #1323: the game blocked a line in a fight: none in later fights there ("inside" instances or "all"), so it never asks
+-- the player to disable the addon again.
+local function learnBlock()
+  local id = Stream.Store()
+  if not fighting() then
+    Stream.holdTo = GetTime() + K.HOLD_SEC
+    return
+  end
+  Stream.hold = true
+  if id then id.quiet = (id.quiet == "all" or not inside()) and "all" or "inside" end
 end
 
 -- #786: true while the client locks addon chat down (a boss fight) or a send of ours was just blocked.
@@ -330,13 +360,17 @@ function Stream.Locked()
     local ok, v = pcall(f)
     if ok and DR.Plain(v) then return true end
   end
-  return Stream.enc == true or Stream.hold == true
+  if Stream.enc == true or Stream.hold == true or GetTime() < (Stream.holdTo or 0) then return true end
+  local id = Stream.Store()
+  local quiet = id and id.quiet
+  return quiet ~= nil and fighting() and (quiet == "all" or inside())
 end
 
 -- Sends the line when one is due; true when it went out.
 function Stream.Tick()
   if not Stream.On() then return false end
   local now = GetTime()
+  Stream.Flush()
   if Stream.nextAt and now < Stream.nextAt then return false end
   Stream.nextAt = now + K.EVERY
   if Stream.Locked() then return false end -- #786: the events stay queued for the next line
@@ -366,7 +400,7 @@ function Stream.Tick()
     end
   end
   if ok then
-    Stream.seq, Stream.last = Stream.seq + 1, now
+    Stream.seq, Stream.last, Stream.unwritten = Stream.seq + 1, now, true
     rode()
   end
   return ok
@@ -389,7 +423,7 @@ function Stream.Blocked(addon, func)
   if DR.VersionCheck and DR.VersionCheck.Blocked and DR.VersionCheck.Blocked(func) then return true end -- #1159: its channel
   local soon = Stream.chanAt and GetTime() - Stream.chanAt <= K.BLOCK_SEC
   if not soon and Stream.whisperAt and GetTime() - Stream.whisperAt <= K.BLOCK_SEC then
-    Stream.hold = true -- #786: Go live's own whisper, blocked by a chat lockdown: pause, whispers still work outside it
+    learnBlock() -- #786: Go live's own whisper, blocked by a chat lockdown: pause, whispers still work outside it
     return true
   end
   if not soon and not (type(func) == "string" and func:find("SendChatMessage", 1, true)) then return false end
@@ -402,9 +436,8 @@ end
 
 function Stream.Start()
   if not Stream.Store() then return false end
-  local forced = Stream.Forced()
   Stream.since, Stream.miss, Stream.wait, Stream.nextAt, Stream.dead = GetTime(), 0, nil, nil, nil
-  Stream.path, Stream.why = forced or "channel", nil
+  Stream.path, Stream.why, Stream.hold, Stream.holdTo = Stream.Forced(), nil, nil, nil
   Stream.Logging(true)
   Stream.Hide()
   if Stream.path == "channel" then Stream.Join() end
@@ -418,7 +451,7 @@ end
 function Stream.Stop()
   local t = Stream.ticker
   if t and t.Cancel then t:Cancel() end
-  Stream.ticker, Stream.path, Stream.wait = nil, nil, nil
+  Stream.ticker, Stream.path, Stream.wait, Stream.unwritten = nil, nil, nil, nil
   for i = #Stream.events, 1, -1 do Stream.events[i] = nil end
   local chan = Stream.Ident()
   if chan and Stream.ChannelId() and type(LeaveChannelByName) == "function" then pcall(LeaveChannelByName, chan) end
@@ -450,7 +483,7 @@ DR:On("PLAYER_LEVEL_UP", safe(function(_, level)
   if level then Stream.Event("L" .. level) end
 end))
 DR:On("ENCOUNTER_START", function() Stream.enc = true end)
-DR:On("ENCOUNTER_END", function() Stream.enc, Stream.hold = nil, nil end)
+DR:On("ENCOUNTER_END", function() Stream.enc, Stream.hold, Stream.holdTo = nil, nil, nil end)
 DR:On("PLAYER_REGEN_ENABLED", function() Stream.hold = nil end)
 DR:On("PLAYER_DEAD", safe(function() Stream.Event("D") end))
 DR:On("PLAYER_LOGIN", function()
@@ -471,7 +504,7 @@ DR.commands.stream = function(rest)
   local a, b = tostring(rest or ""):lower():match("^(%S*)%s*(%S*)")
   if a == "on" or a == "off" then
     Stream.Set(a == "on")
-    say(a == "on" and "go live on: start the DingRush Uploader and set Live updates there" or "go live off")
+    say(a == "on" and "go live on: your page on the site follows you while the DingRush Uploader runs" or "go live off")
   elseif a == "test" then
     if Stream.Test then Stream.Test.Run() end
   elseif a == "combat" and (b == "on" or b == "off") then

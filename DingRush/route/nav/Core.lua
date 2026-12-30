@@ -19,13 +19,14 @@ local function say(msg) DR.Print(msg) end
 -- keeping the last readable number so comparisons never see nil.
 local plainXP, plainXPMax = 0, 1
 local myLevel = DR.U.level
+local loading = DR.Loading or function() end -- (#1393; the router alone has none: tests/router_test.lua)
 local function myXP()
-  local v = DR.Plain(UnitXP("player"))
+  local v = loading("xp") or DR.Plain(UnitXP("player"))
   if type(v) == "number" then plainXP = v end
   return plainXP
 end
 local function myXPMax()
-  local v = DR.Plain(UnitXPMax("player"))
+  local v = loading("max") or DR.Plain(UnitXPMax("player"))
   if type(v) == "number" and v > 0 then plainXPMax = v end
   return plainXPMax
 end
@@ -360,7 +361,7 @@ do
   -- true / false; nil when q is not in the log or its log entry has none of them.
   local function events(q, rest)
     if not (inLog(q) and C_QuestLog.GetQuestObjectives) then return nil end
-    local objs = C_QuestLog.GetQuestObjectives(q)
+    local objs = DR.LogObjectives(q)
     local seen, all = false, true
     for _, o in ipairs(type(objs) == "table" and objs or {}) do
       if type(o) == "table" and ((DR.Plain(o.type) == "event") ~= (rest and true or false)) then
@@ -395,7 +396,7 @@ do
     if not q then return nil end
     if turnedIn(q) or objectivesDone(q) then return true end
     if not (inLog(q) and C_QuestLog.GetQuestObjectives and type(names) == "table") then return nil end
-    local objs = C_QuestLog.GetQuestObjectives(q)
+    local objs = DR.LogObjectives(q)
     local seen, all = false, true
     for _, o in ipairs(type(objs) == "table" and objs or {}) do
       local text = type(o) == "table" and DR.Plain(o.text)

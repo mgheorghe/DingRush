@@ -64,8 +64,10 @@ end
 -- the Gear page's factor on stat points (gear/live/Gear.lua's rule). nil unit: no margin.
 function Rank.Edge(c)
   if c.where ~= "worn" or not c.unit then return c.score end
-  if c.unit == "%" then
-    return c.score + Rank.Margin() * 100
+  if c.unit == "%" then -- #1385: a share of what the worn piece adds (c.adds, percent); not known: the fixed margin
+    local Ed = DR.GearEdge
+    c.enchanted = c.enchanted or Ed and Ed.Enchanted(c.link) or nil
+    return c.score + (Ed and Ed.Margin(c.adds and c.adds / 100, c.enchanted) or Rank.Margin()) * 100
   end
   local m = DR.Live and DR.Live.GearMargin and DR.Live.GearMargin() or 1.10
   return c.score > 0 and c.score * m or c.score
@@ -83,10 +85,21 @@ function Rank.Pick(cands, cap)
       end
     end
   end
+  local Ed = DR.GearEdge
+  for _, c in ipairs(cands) do -- #1385: strictly better than a worn piece (not an enchanted one) beats it, margin or not
+    c.size = Ed and c.item and Ed.Size(c.item) or 0
+    for _, w in ipairs(Ed and c.where ~= "worn" and c.item and cands or {}) do
+      if w.where == "worn" and w.item and not w.enchanted and c.edge <= w.edge and c.score > w.score - 1e-7
+        and Ed.Beats(c.item, w.item) > 0 then
+        c.edge, c.domWin = w.edge + 1e-7 + max(0, c.score - w.score), true
+      end
+    end
+  end
   tsort(cands, function(a, b)
     if a.edge ~= b.edge then return a.edge > b.edge end
     local wa, wb = WHERE[a.where] or 3, WHERE[b.where] or 3
     if wa ~= wb then return wa < wb end
+    if a.size ~= b.size then return a.size > b.size end -- the bigger of two the model prices the same
     return tostring(a.key) < tostring(b.key)
   end)
   local picked, only, weakest = 0, {}, nil
@@ -426,6 +439,27 @@ end
 
 -- pieces/eval: Live:ScanGear's; eq(slot): the worn reader; bank: {{str}} wearable now; pause: the scan job's (#1012).
 -- Returns {[key] = cand}.
+-- #1385: what a worn piece adds, asked only where an owned piece is inside the fixed margin of it (Rank.Edge reads it)
+local function wornAdds(groups, spec, pause)
+  local A = DR.GearAdvise
+  local GM = A and A.Model and A.Model()
+  if not (GM and GM.AddsNow) then return end
+  local cap, pc = Rank.Margin() * 100, pause and Rank.PcallY or pcall
+  for _, list in pairs(groups) do
+    for _, w in ipairs(list) do
+      local slot = w.where == "worn" and w.unit == "%" and tonumber(tostring(w.key):match("^worn:(%d+)$"))
+      for _, c in ipairs(slot and list or {}) do
+        local d = c.where ~= "worn" and c.score - w.score
+        if d and d > -1e-7 and d < cap then
+          local ok, adds = pc(GM.AddsNow, GM, spec, slot)
+          w.adds = ok and adds and adds * 100 or nil
+          break
+        end
+      end
+    end
+  end
+end
+
 function Rank.Run(L, pieces, eq, eval, bank, pause)
   local off = eq(17)
   local offLoc = off and wornLoc(L, off.link)
@@ -464,6 +498,7 @@ function Rank.Run(L, pieces, eq, eval, bank, pause)
   local groups, byKey = Rank.Groups(all, dual), {}
   for _, c in ipairs(all) do byKey[c.key] = c end
   setWorth(all, groups, dual, ws, goal)
+  wornAdds(groups, spec, pause)
   Rank.Best(all, groups, dual)
   local Off = DR.GearOffSpec
   local st = Off and Off.Mark(all, spec, dual)

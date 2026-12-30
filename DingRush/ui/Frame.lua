@@ -97,21 +97,25 @@ do
   local WHAT_GAP = 1      -- above the objective
   local BUFF_GAP = 1      -- #143: under the buff row
   local LATER_GAP = 1     -- between the next and tip rows
+  local HEAD_H, HEAD_GAP = 13, 2 -- #1343: a zone header with the px under it; above one that is not the card's first
+  local CLOSE_TOP, CLOSE_H = 2, 3 -- #1343: the rule under the grouped rows: above it, itself with the px under it
   local BAR_PAD = 8       -- the xp card's top border to the level bar
   local LABEL_GAP = 4     -- the bar to its label row (and the pace gauge)
   local LABEL_H = 12
   local XP_BOTTOM = 3     -- the label to the xp card's bottom border
   local XP_CAPTION_ONLY = 9 -- #1206: the xp card's height with only its caption (max level, no label)
-  -- shown: {key = true} for the rows with text (the title always has a slot); shown.caption = false: no "NEXT" caption; shown.nextBelow: the next row is no step and goes under the numbered rows (#317).
+  -- shown: {key = true} for the rows with text (the title always has a slot); shown.caption = false: no "NEXT" caption; shown.nextBelow: the next row is no step and goes under the numbered rows (#317). shown.slots (#1343, UI:NextSlots): a grouped step row's { head, lines } -> L.heads[key] (a header's y), L.close (the rule's y).
   -- #1206: shown.maxLevel: no bar, then shown.barLabel keeps the label row, shown.planning the gauge; #1246: shown.planBar keeps the bar.
   -- -> {rows = {key = {y, h, x, w}}, order, cards = {name = {top, bottom}} (no next without rows), captions = {name = y of its middle on the top border}, bar, label, pace (the gauge, mid-label at its right end), hover {y, h}, height, sig}
   function UI.Layout(shown)
     shown = type(shown) == "table" and shown or {}
-    local L = { rows = {}, order = {}, cards = {}, captions = {} }
+    local slots = shown.slots or {}
+    local L = { rows = {}, order = {}, cards = {}, captions = {}, heads = {}, slots = slots }
     local function put(k, y, x, w)
-      L.rows[k] = { y = y, h = H[k], x = x, w = w }
+      local h = H[k] * (slots[k] and slots[k].lines or 1)
+      L.rows[k] = { y = y, h = h, x = x, w = w }
       L.order[#L.order + 1] = k
-      return y - H[k]
+      return y - h
     end
     -- #143: the xp card first
     local y = TOP
@@ -153,10 +157,20 @@ do
       else
         y = y - NEXT_BOTTOM
       end
-      local first = true
+      local first, grouped = true, false
       for _, k in ipairs(shown.nextBelow and UI.NEXT_BELOW or UI.CARD_ROWS.next) do
         if shown[k] then
           if not first then y = y - LATER_GAP end
+          if slots[k] and slots[k].head then
+            if not first then y = y - HEAD_GAP end
+            L.heads[k] = y
+            y = y - HEAD_H
+            grouped = true
+          elseif grouped and not slots[k] then
+            L.close = y - CLOSE_TOP
+            y = L.close - CLOSE_H
+            grouped = false
+          end
           first = false
           y = put(k, y, ROW_X, ROW_W)
         end
@@ -168,6 +182,10 @@ do
     L.sig = table.concat(L.order, ",") .. (L.captions.next and ",caption" or "")
     if not L.bar then L.sig = L.sig .. ",nobar" .. (L.label and ",label" or "") .. (L.pace and ",pace" or "") end
     if shown.maxLevel and L.bar then L.sig = L.sig .. ",planbar" end
+    for _, k in ipairs(UI.STEP_ROWS) do
+      local g = slots[k]
+      if g then L.sig = L.sig .. "," .. k .. (g.head and ":head" or ":") .. g.lines end
+    end
     return L
   end
   -- the full layout: every row but the #148 setup rows (a fresh character's list); UI.LAYOUT_SETUP has them too
@@ -561,7 +579,8 @@ do
         b.col = col
         fs:ClearAllPoints()
         fs:SetPoint("TOPLEFT", f, "TOPLEFT", x + off, r.y)
-        fs:SetWidth(max(1, r.w - off))
+        local g = self.nextFit and self.nextFit.rows[key] -- #1343: a grouped row leaves its time column free
+        fs:SetWidth(g and g.w or max(1, r.w - off))
         self.rowW[key] = max(1, r.w - off)
         b.on, b.shift, b.vis = true, false, true
       else
@@ -652,12 +671,15 @@ do
   -- Refresh: the layout for these rows and the accent's colour. In combat the layout stays (the quest item,
   -- Hearthstone, XP buff and lure buttons are secure and can't move) until PLAYER_REGEN_ENABLED.
   function UI:PlaceCards(rows, now)
-    local L = UI.Layout(self:RowsShown(rows, now))
-    local cur = self.layout
+    local shown, cur = self:RowsShown(rows, now), self.layout
+    self.nextFit = self:NextPlan(rows)
+    shown.slots = self:NextSlots(self.nextFit, rows, shown)
+    local L = UI.Layout(shown)
     if cur and cur.sig == L.sig then
       self.layoutPending = nil
     elseif cur and InCombatLockdown and InCombatLockdown() then
       self.layoutPending = true
+      self.nextFit = self:NextPlan(rows, cur) -- #1343: the texts cut to the lines on screen
     else
       self.layoutPending = nil
       self:ApplyLayout(L)

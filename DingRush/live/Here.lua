@@ -98,7 +98,7 @@ do
         end
       end
     end
-    if DR.Data.DB(db) then ptsCache[k] = c end
+    if DR.Data.DB(db) and (#c > 0 or DR.Data.ZonesReady()) then ptsCache[k] = c end
     return c
   end
 
@@ -163,7 +163,7 @@ do
     if self.hostile then return self.hostile end
     if self.hostileBuilding then return nil end
     local NpcDB = _G.NpcDB
-    if not (NpcDB and NpcDB.GetAllIds and NpcDB.Get) then return nil end
+    if not (NpcDB and NpcDB.GetAllIds and NpcDB.Get and DR.Data.ZonesReady()) then return nil end
     self.hostileBuilding = true
     local faction = (UnitFactionGroup and UnitFactionGroup("player") == "Horde") and "H" or "A"
     local idx = {}
@@ -332,7 +332,7 @@ do
       local pts = spawnPts("ObjectDB", id, map)
       if #pts > 0 then out[#out + 1] = { kind = "object", id = id, pts = pts } end
     end
-    if _G.NpcDB then tgtCache[ck] = out end
+    if _G.NpcDB and DR.Data.ZonesReady() then tgtCache[ck] = out end
     return out
   end
 
@@ -409,7 +409,7 @@ do
       return st.i and openOf(open, st.i) or nil
     end
     -- every objective of the step, done ones too, says whether the quest is in several places; open ones are chosen
-    local okO, objs = pcall(C_QuestLog.GetQuestObjectives, s.q)
+    local okO, objs = pcall(DR.LogObjectives, s.q)
     if not (okO and type(objs) == "table") then objs = {} end
     local want
     if type(s.obj) == "table" and #s.obj > 0 then
@@ -642,7 +642,7 @@ do
     for idx = 1, infos.n do
       local info = infos[idx]
       local q = type(info) == "table" and not info.isHeader and DR.Plain(info.questID)
-      local objs = q and QL.GetQuestObjectives(q)
+      local objs = q and DR.LogObjectives(q)
       if type(objs) == "table" then
         local list, open = {}, 0
         for i, o in ipairs(objs) do
@@ -720,8 +720,7 @@ do
     if not p then return nil end
     now = now or GetTime()
     if now - p.t > HK.PICK_SEC then self.pick, self.pickWp = nil, nil return nil end
-    local QL = C_QuestLog
-    local objs = QL and QL.GetQuestObjectives and QL.GetQuestObjectives(p.q)
+    local objs = DR.LogObjectives(p.q)
     if type(objs) ~= "table" then self.pick, self.pickWp = nil, nil return nil end
     if not p.i then
       for i, oo in ipairs(objs) do

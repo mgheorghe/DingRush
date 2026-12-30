@@ -6,7 +6,7 @@
 -- none = { lo, hi, lo, hi ... }: sorted id runs of gear that can't be disenchanted
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "disenchant", made = 1797765009, source = "loot: cMaNGOS classic-db (https://github.com/cmangos/classic-db), by the CMaNGOS team and contributors (initially the Zero Project and MaNGOS Foundation teams); GPL-3.0; bands and flags: the WoW Forever client, build 1.60.1.71542" }, {
+DR.Data:Register({ kind = "disenchant", made = 1798594609, source = "loot: cMaNGOS classic-db (https://github.com/cmangos/classic-db), by the CMaNGOS team and contributors (initially the Zero Project and MaNGOS Foundation teams); GPL-3.0; bands and flags: the WoW Forever client, build 1.60.1.71619" }, {
 like = { INVTYPE_BODY = 0, INVTYPE_HOLDABLE = 2, INVTYPE_SHIELD = 2, INVTYPE_TABARD = 0 },
 loot = {
 [2] = {

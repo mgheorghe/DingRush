@@ -346,6 +346,29 @@ local function ledgerWaste(e, q, gsec)
   return not (gsec and gsec > 0 and e.sec < e.xp * gsec)
 end
 
+-- #1391: the plan grinds this quest's mobs anyway: a GRIND step of the route ahead is on one, or the stay's next grind can
+-- be done on one (its map, hostile, inside the fallback camp's levels): the kills are the plan's, not the quest's cost
+function Waste.GrindWhy(Nav, q, pl)
+  local Pl, V6 = DR.Plan, DR.Replan and DR.Replan.V6
+  local mine = {}
+  for _, m in ipairs(Waste.QuestNpcs(q) or {}) do mine[m] = true end
+  if not next(mine) then return nil end
+  local _, i = Nav:Current()
+  for k = tonumber(i) or 1, #(Nav.steps or {}) do
+    local s = Nav.steps[k]
+    if s.type == "GRIND" and type(s.mobs) == "table" and mine[tonumber(s.mobs[1])] then return "your route's grind kills its mobs" end
+  end
+  local g = Pl and Pl.DueGrind and V6 and V6.MobInfo and Pl.Get and Pl.Get() and Pl.DueGrind(nil, true)
+  for m in pairs(g and mine or {}) do
+    local lo, hi, elite, hostile = V6.MobInfo(m)
+    local ml = lo and (lo + hi) / 2
+    if ml and hostile and not elite and ml >= pl - Pl.K.fallbackLo and ml <= pl + Pl.K.fallbackHi and V6.Camp(m, g.map) then
+      return "the plan's next grind can kill its mobs"
+    end
+  end
+  return nil
+end
+
 -- One quest's entry, nil when its XP is unknown: {q, name, level, grey, xp, sec, rate, lam, checks = {{key, ok = true | false | nil, text}}, exempt = text | nil,
 -- unknown, waste}. xp: what it still pays (quest XP plus the kills it needs); sec: the time it still needs (kills or drops x the kill cycle, plus the walk to the
 -- turn-in). With Plan.K.wasteLedger also bid, ask (s an XP), from (Plan.XPSec) and verdict (the stay's ledger's, or nil).
@@ -363,7 +386,7 @@ function Waste:Eval(Nav, q, info)
   local npcs = questNpcs(q)
   local ml = npcLevel(npcs) or ql or pl
   local killXP = Waste.MobXP(pl, ml)
-  local objs = QL.GetQuestObjectives and QL.GetQuestObjectives(q)
+  local objs = DR.LogObjectives(q)
   local sec, kills, need, have = 0, 0, 0, 0
   for k, o in ipairs(type(objs) == "table" and objs or {}) do
     local h, n = tonumber(DR.Plain(o.numFulfilled)), tonumber(DR.Plain(o.numRequired))
@@ -411,6 +434,8 @@ function Waste:Eval(Nav, q, info)
   check("world", worldCheck(q, info))
   -- #279: a battleground quest is the player's own: never waste, never offered for dropping
   if e.pvp and DR.IgnoreBG() then check("bg", false, "a battleground quest: you do it yourself") end
+  local okW, gw = pcall(Waste.GrindWhy, Nav, q, pl)
+  if okW and gw then check("grind", false, gw) end
   -- nearly done with the turn-in on the route anyway
   local _, i = Nav:Current()
   i = tonumber(i) or 1

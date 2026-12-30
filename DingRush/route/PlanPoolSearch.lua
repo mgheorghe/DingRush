@@ -22,14 +22,14 @@ end
 
 ---------------------------------------------------------------- the problem
 -- A goal's identity from one install to the next
-local function keyOf(d) return d.pk or PC.Adapt.SkipKey(d.pcI or 0, d) end
+local function keyOf(d) return d.pk or Pool.Key(d) end
 S5.Key = keyOf
 
 -- list, the goals, as nodes { d, i, key, at, w, bind, pre = { [node] = true } } in S (Cost.State): S.nodes (placed),
 -- S.loose (no place; their pre is handed on). pre[i] = { [j] = true }: i waits for j. R: the run record
 local function problem(list, pre, from, to, R)
   local S = Cost.State(from)
-  S.exit, S.R, S.st = Cost.Spot(S, to), R, R and R.pool and Pool.State() or R
+  S.exit, S.R, S.st = Cost.Spot(S, to), R, R and Pool.State()
   S.nodes, S.loose, S.all, S.direct = {}, {}, {}, pre
   local level, rides = Nav.MyLevel(), {}
   for i, d in ipairs(list) do
@@ -63,38 +63,19 @@ local function problem(list, pre, from, to, R)
   return S
 end
 
--- A pool's request: tasks with after
+-- A request's tasks, each with after. S.own: a plan has a bind or Hearthstone line of its own
 local function ofTasks(req)
-  local at, pre = {}, {}
-  for i, x in ipairs(req.tasks) do at[x.pk] = i end
+  local at, pre, own = {}, {}, false
+  for i, x in ipairs(req.tasks) do
+    at[x.pk], own = i, own or x.type == "BIND"
+    for _, h in ipairs(x.lead or NONE) do own = own or h.type == "HEARTH" end
+  end
   for i, x in ipairs(req.tasks) do
     pre[i] = {}
     for k in pairs(x.after or NONE) do if at[k] then pre[i][at[k]] = true end end
   end
-  return problem(req.tasks, pre, req.from, req.to, run())
-end
-
--- One code's request: its goals (the hints apart), the milestones and the last goal in their place; all of order "given"
-local function ofCode(req)
-  local A = PC.Adapt
-  local goals, lead, tail = A.Split(req.defs)
-  local pre, steps, last = A.PredsOf(goals), req.R.code.steps, A.LastGoal(req.R.code)
-  local held, since, wait, given = nil, {}, {}, not PC.Routed(req.R.code)
-  for k, a in ipairs(goals) do
-    pre[k] = pre[k] or {}
-    if held then pre[k][held] = true end
-    if given or PC.Milestone(steps[a.pcI] or NONE) or a.pcI == last then
-      for _, j in ipairs(since) do pre[k][j] = true end
-      held, since = k, {}
-    else since[#since + 1] = k end
-    if hasPos(a) then -- (a goal with no place rides with the placed one after it)
-      for _, j in ipairs(wait) do pre[k][j] = true end
-      wait = {}
-    else wait[#wait + 1] = k end
-  end
-  local S = problem(goals, pre, nil, req.nextPt, req.R)
-  S.lead, S.tail, S.given = lead, tail, given
-  for _, d in ipairs(req.defs) do if d.type == "BIND" or (d.pcHint and d.type == "HEARTH") then S.own = true end end
+  local S = problem(req.tasks, pre, req.from, req.to, run())
+  S.own = own
   return S
 end
 
@@ -188,21 +169,23 @@ local function beam(S)
 end
 
 -- Large-neighbourhood repair of line (sec): take out a run of stops, or the stops round one, and put each back where it is
--- cheapest; the best line is kept. A fixed random stream: the same pool gives the same order.
-local function repair(S, line, sec)
-  local seed = 7919
+-- cheapest; the best line is kept. A fixed random stream (seed): the same pool gives the same order.
+local function repair(S, line, sec, seed)
+  seed = seed or 7919
   local function rnd(n) seed = (seed * 16807) % 2147483647; return seed % n + 1 end
   local best, bs, cur, cs = line, sec, line, sec
   local t0 = S.spent or 0
-  for try = 1, #line > 2 and K.LNS_TRIES or 0 do
-    if (S.spent or 0) - t0 > K.LNS_MS then break end
+  local f = S.fresh and K.LNS_FIRST or 1 -- (#1383: the first order is the one that stays, #1232: it is looked for longer)
+  local tries, most = K.LNS_TRIES * f, S.fresh and K.LNS_FIRST_STOPS or K.LNS_STOPS
+  for try = 1, #line > 2 and tries or 0 do
+    if (S.spent or 0) - t0 > K.LNS_MS * f then break end
     local stops = {} -- the runs of cur at one spot
     for _, el in ipairs(cur) do
       local s = stops[#stops]
       if s and s.at == el.at then s[#s + 1] = el else stops[#stops + 1] = { at = el.at, el } end
     end
     if #stops < 2 then break end
-    local n, out = min(rnd(K.LNS_STOPS), #stops - 1), {}
+    local n, out = min(rnd(most), #stops - 1), {}
     if try % 2 == 0 then
       local a = rnd(#stops - n + 1)
       for k = a, a + n - 1 do for _, el in ipairs(stops[k]) do out[el] = true end end
@@ -216,7 +199,7 @@ local function repair(S, line, sec)
     for _, el in ipairs(cur) do if out[el] then back[#back + 1] = el else new[#new + 1] = el end end
     for _, el in ipairs(back) do place(S, new, el) end
     local s = Cost.Play(S, new)
-    if s < cs * (1 + K.LNS_WORSE * (1 - try / K.LNS_TRIES)) and lawful(S, new) then
+    if s < cs * (1 + K.LNS_WORSE * (1 - try / tries)) and lawful(S, new) then
       cur, cs = new, s
       if s < bs - 0.01 then best, bs = new, s end
     end
@@ -224,6 +207,45 @@ local function repair(S, line, sec)
   end
   return best
 end
+
+-- Move one stop at a time to where the line plays fastest, until none pays (#1338: the repair places by the walk alone, so
+-- a stop that is best in front of a Hearthstone's use is not put there) -> line, sec
+local function shift(S, line, sec)
+  local t0, again = S.spent or 0, #line > 2
+  while again do
+    again = false
+    local a = 1
+    while a <= #line do
+      local b = a
+      while line[b + 1] and line[b + 1].at == line[a].at do b = b + 1 end
+      local rest, best, bs, lo, hi = {}, nil, sec - 0.5, 0, nil -- lo, hi: the first and last gap its rules allow
+      for k, el in ipairs(line) do
+        if k < a or k > b then
+          rest[#rest + 1] = el
+          for j = a, b do
+            if line[j].pre[el] then lo = #rest elseif el.pre[line[j]] then hi = hi or #rest - 1 end
+          end
+        end
+      end
+      for g = lo, hi or #rest do -- the gap after rest[g], never inside a stop
+        if g ~= a - 1 and not (g > 0 and rest[g + 1] and rest[g].at == rest[g + 1].at) then
+          local new = {}
+          for k = 1, g do new[k] = rest[k] end
+          for k = a, b do new[#new + 1] = line[k] end
+          for k = g + 1, #rest do new[#new + 1] = rest[k] end
+          local s = Cost.Play(S, new)
+          if s < bs then best, bs = new, s end
+          if S.step then S.step() end
+          if (S.spent or 0) - t0 > K.LNS_MS * (S.fresh and K.LNS_FIRST or 1) then return best or line, best and bs or sec end
+        end
+      end
+      if best then line, sec, again = best, bs, true end
+      a = b + 1
+    end
+  end
+  return line, sec
+end
+S5.Shift = shift
 
 -- The first draft (S.first) as a line
 local function firstLine(S)
@@ -233,21 +255,54 @@ local function firstLine(S)
   return line
 end
 
--- The best line from the one in hand -> line, sec: never slower than line by Cost.Play
+-- line's seconds with the binds that pay in it (#1335: a line can win on foot and lose to one with a bind) -> sec, and the
+-- line with them
+local function price(S, line, sec)
+  sec = sec or Cost.Play(S, line)
+  if not Pool.Moves.Pays(S) then return sec, line end
+  local with, s = Pool.Moves.Binds(S, line, sec)
+  return s, with
+end
+S5.Price = price
+
+-- Once more from the best line, with other tries: the binds in it move with the rest and are left out of the answer
+local function again(S, with)
+  local nodes, all, out = S.nodes, {}, {}
+  for _, el in ipairs(with) do all[#all + 1] = el end
+  S.nodes = all
+  local new = repair(S, with, Cost.Play(S, with), 104729)
+  new = shift(S, new, Cost.Play(S, new))
+  S.nodes = nodes
+  for _, el in ipairs(new) do if not el.inn then out[#out + 1] = el end end
+  return out
+end
+
+-- The best line from the one in hand -> line, sec: never slower than line, both with the binds that pay (S5.Price)
 function S5.Best(S, line)
-  local best, bs = line, Cost.Play(S, line)
+  local best, bs, with = line, nil, nil
+  bs, with = price(S, line)
+  local seen, foot, fs = {}, line, Cost.Play(S, line) -- foot: the best with no bind of ours, what the repair starts from
   local function try(l)
     local copy, s = {}, nil
-    for k, el in ipairs(l) do copy[k] = el end
+    for k, el in ipairs(l or NONE) do copy[k] = el end
     if not lawful(S, copy) then return end
     copy, s = settle(S, copy)
-    if s < bs - 0.01 then best, bs = copy, s end
+    if s < fs - 0.01 then foot, fs = copy, s end
+    local sig = {}
+    for k, el in ipairs(copy) do sig[k] = el.i end
+    sig = concat(sig, ",")
+    if seen[sig] then return end
+    seen[sig] = true
+    local p, w = price(S, copy, s)
+    if p < bs - 0.01 then best, bs, with = copy, p, w end
   end
-  if S.given then return best, bs end
   try(line)
   try(beam(S))
-  try(repair(S, best, bs))
+  try(repair(S, foot, fs))
+  if lawful(S, S.nodes) then try(repair(S, S.nodes, Cost.Play(S, S.nodes))) end -- (from the plans' written order too)
   if S.first then try(firstLine(S)) end -- (the draft from where you stand)
+  try((shift(S, foot, fs)))
+  try(again(S, with))
   return Pool.Hold.Hold(S, line, best, bs)
 end
 
@@ -279,7 +334,7 @@ end
 -- The plans an order was made for: a set ticked anew starts from a fresh draft
 local function plansOf(S)
   local t = {}
-  for i, p in ipairs(S.R and S.R.pool and S.st and S.st.plans or NONE) do t[i] = tostring(p.pid) end
+  for i, p in ipairs(S.st and S.st.plans or NONE) do t[i] = tostring(p.pid) end
   return concat(t, "|")
 end
 
@@ -299,30 +354,11 @@ local function handed(S)
   return Pool.Hold.Front(S, Pool.Hold.Stops(S, legal(line)))
 end
 
--- line with the tasks with no place in front of the first that needs them (else last)
+-- line with the tasks with no place in it
 local function full(S, line)
   local list = {}
   for k, el in ipairs(line) do list[k] = el end
-  for k = #S.loose, 1, -1 do
-    local v, to = S.loose[k], #list + 1
-    for j, n in ipairs(list) do if (S.direct[n.i] or NONE)[v.i] then to = j break end end
-    insert(list, to, v)
-  end
-  return list
-end
-
--- What Pool.Order returns: the tasks, or one code's defs, each hint before its goal
-local function answer(S, line)
-  local out, led = {}, {}
-  for _, n in ipairs(full(S, line)) do
-    if S.lead and not led[n.d.pcI] then
-      led[n.d.pcI] = true
-      for _, h in ipairs(S.lead[n.d.pcI] or NONE) do out[#out + 1] = h end
-    end
-    out[#out + 1] = n.d
-  end
-  for _, h in ipairs(S.tail or NONE) do out[#out + 1] = h end
-  return out
+  return Pool.Loose(list, S.loose, function(n) return n.d end, function(y, x) return (S.direct[y.i] or NONE)[x.i] end)
 end
 
 local function keysOf(line)
@@ -362,7 +398,6 @@ local function finish(j)
   if not h then return end
   was, h.moves = Pool.Moves.Sig(h.moves), j.moves
   if not new and was == Pool.Moves.Sig(j.moves) then return end
-  if not S.R.pool then PC.Adapt.KeepSkips(S.R) end
   PC.Adapt.busy = true
   local ok, err = pcall(DR.Only.Install, "a faster order")
   PC.Adapt.busy = nil
@@ -396,6 +431,7 @@ local function start(S, line, fresh)
   if not S.R or (not fresh and sig == doneSig) then job = nil return end
   if job and job.sig == sig and job.S.R == S.R then return end
   local j = { S = S, sig = sig, line = line, fresh = fresh, slices = 0, ms = 0, worst = 0 }
+  S.fresh = fresh
   -- a pause: ends the slice when its time is up -> true when it did (the stage search reads its clock again then)
   S.step = function()
     local now = clock() - j.t0
@@ -406,7 +442,7 @@ local function start(S, line, fresh)
   end
   S.pause = S.step
   j.co = coroutine.create(function()
-    j.was = Cost.Play(S, line)
+    j.was = price(S, line)
     local best, sec = S5.Best(S, line)
     if concat(keysOf(best), "|") == concat(keysOf(line), "|") or not S5.Adopt(j.was, sec, fresh) then best, sec = line, j.was end
     j.moves = Pool.Moves.Find(S, best, S.own)
@@ -420,33 +456,29 @@ function S5.Running() return job ~= nil end
 -- Search on from the order in hand for req, the goals still to do; what runs stays in until a better one is found (#1232)
 function S5.Look(req)
   if K.ON == 0 then return end
-  local S = req.tasks and ofTasks(req) or ofCode(req)
-  local line = S.given and S.nodes or handed(S)
+  local S = ofTasks(req)
+  local line = handed(S)
   if not line or #line == 0 or not lawful(S, line) then return end
-  if not S.given then S.first = Pool.FirstOrder(req) end
+  S.first = Pool.FirstOrder(req)
   doneSig = nil -- (the same goals, but you stand elsewhere)
   start(S, line, false)
 end
 
--- The order the route takes. req: tasks (a pool's, each with after) from req.from to near req.to; or R, defs, nextPt: one
--- code's window, which keeps its milestones. -> the tasks or defs in order, at once: the order in hand
+-- The order the route takes. req: tasks (each with after) from req.from (nil: where you stand) to near req.to. -> the
+-- tasks in order, at once: the order in hand
 function Pool.Order(req)
   Pool.Moves.now = nil
   Pool.Hold.Asked(req)
-  if K.ON == 0 then return req.defs and not PC.Routed(req.R.code) and req.defs or Pool.FirstOrder(req) end
-  local S = req.tasks and ofTasks(req) or ofCode(req)
-  if #S.nodes == 0 then return req.tasks or req.defs end
+  if K.ON == 0 then return Pool.FirstOrder(req) end
+  local S = ofTasks(req)
+  if #S.nodes == 0 then return req.tasks end
   if S.st then Pool.Moves.Fold(S.st) end
-  local line, out, fresh
-  if S.given then line, out, fresh = S.nodes, req.defs, false
-  else
-    local draft = seed(S, req)
-    if not lawful(S, draft) then return S.first end -- (the plan's own rules make a loop: the draft as it is)
-    line = handed(S)
-    fresh = line == nil
-    line = line or draft -- (the search tries the draft from where you stand too: it has to beat the order in hand, #1232)
-    out = answer(S, line)
-  end
+  local draft = seed(S, req)
+  if not lawful(S, draft) then return S.first end -- (the plans' own rules make a loop: the draft as it is)
+  local line = handed(S)
+  local fresh, out = line == nil, {}
+  line = line or draft -- (the search tries the draft from where you stand too: it has to beat the order in hand, #1232)
+  for k, n in ipairs(full(S, line)) do out[k] = n.d end
   keep(S, line, fresh)
   start(S, line, fresh)
   Pool.Moves.now = Pool.Moves.Steps(S, line)

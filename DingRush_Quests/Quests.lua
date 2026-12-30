@@ -2,7 +2,7 @@
 -- Source: the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00), never ship it. Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "questdeps", made = 1797552545, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00), never ship it" }, {
+DR.Data:Register({ kind = "questdeps", made = 1798594609, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00), never ship it" }, {
 [2] = {chain={861,20},inGroupWith={23,24},preQuestSingle={6383}},
 [5] = {chain={163,2},nextQuestInChain=93},
 [6] = {chain={783,16},preQuestSingle={18}},
@@ -2201,9 +2201,9 @@ DR.Data:Register({ kind = "questdeps", made = 1797552545, source = "the DingRush
 [5534] = {chain={3601,2},preQuestSingle={3601}},
 [5537] = {chain={5066,41},nextQuestInChain=5538,preQuestSingle={5533}},
 [5538] = {chain={5066,42},nextQuestInChain=5801,preQuestSingle={5537}},
-[5542] = {chain={5542,1},inGroupWith={5543,5544},nextQuestInChain=5742},
-[5543] = {chain={5542,2},inGroupWith={5542,5544},nextQuestInChain=5742},
-[5544] = {chain={5542,3},inGroupWith={5542,5543},nextQuestInChain=5742},
+[5542] = {chain={5542,1},fix={startedBy={{1855}}},inGroupWith={5543,5544},nextQuestInChain=5742},
+[5543] = {chain={5542,2},fix={startedBy={{1855}}},inGroupWith={5542,5544},nextQuestInChain=5742},
+[5544] = {chain={5542,3},fix={startedBy={{1855}}},inGroupWith={5542,5543},nextQuestInChain=5742},
 [5581] = {chain={5381,2},preQuestSingle={5381}},
 [5582] = {chain={5529,2},preQuestSingle={5529}},
 [5601] = {breadcrumbForQuestId=5149,chain={5142,2},exclusiveTo={5142},nextQuestInChain=5149},
@@ -4384,7 +4384,6 @@ DR.Data:Register({ kind = "questdeps", made = 1797552545, source = "the DingRush
 [96083] = {chain={94877,11},nextQuestInChain=96084,preQuestSingle={96082}},
 [96084] = {chain={94877,12},nextQuestInChain=96085,preQuestSingle={96083}},
 [96085] = {chain={94877,13},preQuestSingle={96084}},
-[96087] = {row={finishedBy={},name="In Demand - Plague Records",objectives={[3]={{272023},{272024},{272025}}},questLevel=60,requiredLevel=60,startedBy={[1]={227853}}}},
 [96088] = {exclusiveTo={96075,96076}},
 [96101] = {chain={92471,14},curated={"known","",{{"event",225212,1,"Basic Campfire"}},{},{{1,2521,41.78,44.84}}},exclusiveTo={95998,96604,96605,96606,96607,96608}},
 [96102] = {chain={92471,26},exclusiveTo={96057,97925,97937,97950,97961,97972,97973},preQuestSingle={95998,96101,96604,96605,96606,96607,96608}},

@@ -25,13 +25,35 @@ function T.Tick(R, now)
 end
 function T.Reset() lastR, lastT = nil, nil end
 
+-- The code's last step that is no hint; 0: none
+local function lastGoal(code)
+  for i = #code.steps, 1, -1 do if not PC.Hint(code.steps[i]) then return i end end
+  return 0
+end
+
+-- #1337: the bar's milestones: dungeon runs and the goal, never a goto. -> {[i] = true}, the goal test or nil
+-- (the goal: the plan's own, else its last goal step; several plans at once have none)
+function T.Marks(R)
+  local one = R.pool and DR.PlanPool.Lone()
+  local v = one and one.v or not R.pool and R.code or nil
+  local marks, goal = {}, v and v.goal or nil
+  for i, e in ipairs(R.code.steps) do if e.t == "dungeon" then marks[i] = true end end
+  local i = v and not goal and lastGoal(v) or 0
+  if i > 0 and v.steps[i].t ~= "goto" then
+    i = one and DR.PlanPool.EntryOf(R, one.pid, i) or not one and i
+    if i then marks[i] = true end
+  end
+  return marks, goal
+end
+
 -- The milestones passed since the last note get R.played as their time (R.msAt[i]).
 function T.Note(R)
   if type(R) ~= "table" or type(R.code) ~= "table" then return end
   local steps, at = R.code.steps, tonumber(R.at) or 1
   R.msAt = type(R.msAt) == "table" and R.msAt or {}
+  local marks = T.Marks(R)
   for j = tonumber(R.msFrom) or 1, min(#steps, at - 1) do
-    if PC.Milestone(steps[j]) and R.msAt[j] == nil then R.msAt[j] = tonumber(R.played) or 0 end
+    if marks[j] and R.msAt[j] == nil then R.msAt[j] = tonumber(R.played) or 0 end
   end
   R.msFrom = max(tonumber(R.msFrom) or 1, at)
 end
@@ -54,8 +76,11 @@ function T.DoSec(e, level)
   if t == "dungeon" then
     local D, d = DR.Dungeon, PC.Dungeon and PC.Dungeon(e.name or e.key)
     if D and D.Price and d and d.kind ~= "raid" then -- (#1237: no measured raid time, so none is counted)
-      local ok, sec = pcall(D.Price, d, level, 0, { travel = 0, back = 0 })
-      if ok and tonumber(sec) then return max(0, sec) end
+      local ok, sec, _, info = pcall(D.Price, d, level, 0, { travel = 0, back = 0 })
+      if ok and tonumber(sec) then -- (#1338: each wing after the first with the same group: a hop to its door and its clear)
+        local more = DR.Sides and DR.Sides.Clears(d.key, e.needs) - 1 or 0
+        return max(0, sec) + more * (info.clear + DR.Model.DUNGEON.HOP * 60)
+      end
     end
     return 0
   elseif t == "quest" or t == "objective" then return K.OBJECTIVE_SEC
@@ -74,9 +99,9 @@ local function placeOf(e)
 end
 
 -- The time left of run R from entry R.at, from place `from` (nil: where you are): each entry's leg by
--- DR.Only.LegSec (the code router's own legs: the travel net, else a walk) plus its DoSec.
--- -> {left, cum = {[i] = s from now to the end of entry i}, at, played}
-function T.Estimate(R, from, level)
+-- DR.Only.LegSec (the code router's own legs: the travel net, else a walk) plus its DoSec; an entry of skip is done.
+-- -> {left, cum = {[i] = s from now to the end of entry i}, at, played, done = skip}
+function T.Estimate(R, from, level, skip)
   local steps = R.code.steps
   local at = tonumber(R.at) or 1
   local legSec = DR.Only and DR.Only.LegSec
@@ -87,18 +112,43 @@ function T.Estimate(R, from, level)
   level = tonumber(level) or (Nav.MyLevel and Nav.MyLevel()) or 60
   local first, sum, cum = true, 0, {}
   for i = at, #steps do
-    local e = steps[i]
-    local p = placeOf(e)
+    local e = not (skip and skip[i]) and steps[i] or nil
+    local p = e and placeOf(e)
     if p and from and legSec then
       local ok, s = pcall(legSec, from, p, first)
       sum = sum + (ok and tonumber(s) or 0)
       first = false
     end
     if p then from = p end
-    sum = sum + T.DoSec(e, level)
+    sum = sum + (e and T.DoSec(e, level) or 0)
     cum[i] = sum
   end
-  return { left = sum, cum = cum, at = at, played = tonumber(R.played) or 0 }
+  return { left = sum, cum = cum, at = at, played = tonumber(R.played) or 0, done = skip }
+end
+
+-- #1337: the estimate of running run R without the entries done, priced again when a step is done or the route moves
+local cache = setmetatable({}, { __mode = "k" })
+function T.Est(R)
+  local done, n = {}, 0
+  for i = tonumber(R.at) or 1, #R.code.steps do
+    if PC.StepDone(R, i) then done[i], n = true, n + 1 end
+  end
+  local key = format("%s:%s:%s:%d:%s", tostring(R.made), tostring(R.at), tostring(R.code), n, tostring(#R.code.steps))
+  local c = cache[R]
+  if not (c and c.key == key) then
+    c = { key = key, est = T.Estimate(R, nil, nil, done) }
+    cache[R] = c
+  end
+  return c.est
+end
+
+-- #1337: "40 min", "5 h 40 min", "5 h", "12 h"
+function T.About(sec)
+  sec = max(0, floor((tonumber(sec) or 0) + 0.5))
+  local h, m = floor(sec / 3600), floor((sec % 3600) / 60)
+  if h == 0 then return format("%d min", max(1, m)) end
+  if h >= 10 or m == 0 then return format("%d h", h) end
+  return format("%d h %d min", h, m)
 end
 
 -- "45 m", "7 h 10 m", "12 h"
@@ -126,18 +176,25 @@ function T.BarValues(R, est)
     name = tostring(R.name or "plan") }
   v.pct = floor(v.frac * 100)
   local msAt = type(R.msAt) == "table" and R.msAt or {}
+  local marks, goal = T.Marks(R)
+  local nextMs
+  local function mark(j, name, done, sec)
+    sec = min(sec, total)
+    local m = { i = j, name = name, done = done, sec = sec }
+    if done then v.msDone = v.msDone + 1 else nextMs = nextMs or m end
+    v.ms[#v.ms + 1] = m
+    v.ticks[#v.ticks + 1] = total > 0 and sec / total or 0
+    v.tickDone[#v.tickDone + 1] = done
+  end
   for j, e in ipairs(steps) do
-    if PC.Milestone(e) then
-      local done = j < at
-      local sec = done and (tonumber(msAt[j]) or spent * j / max(1, at - 1)) or (spent + (tonumber(est.cum[j]) or left))
-      sec = min(sec, total)
-      if done then v.msDone = v.msDone + 1 end
-      v.ms[#v.ms + 1] = { i = j, name = T.Name(e), done = done, sec = sec }
-      v.ticks[#v.ticks + 1] = total > 0 and sec / total or 0
-      v.tickDone[#v.tickDone + 1] = done
+    if marks[j] then
+      local passed = j < at
+      local done = passed or (est.done and est.done[j]) or false
+      mark(j, T.Name(e), done, passed and (tonumber(msAt[j]) or spent * j / max(1, at - 1))
+        or done and spent or (spent + (tonumber(est.cum[j]) or left)))
     end
   end
-  local nextMs = v.ms[v.msDone + 1]
+  if goal then mark(#steps + 1, PC.GoalText(goal) or "the goal", PC.GoalMet(goal), total) end
   v.head = #v.ms > 0 and format("milestone %d/%d%s", min(#v.ms, v.msDone + 1), #v.ms,
     nextMs and (": " .. nextMs.name) or "") or nil
   v.text = format("%s spent \194\183 ~%s left", T.Fmt(spent), T.Fmt(left))
@@ -154,19 +211,12 @@ function T.Running()
 end
 
 -- The bar's values now (ticks the played time, notes the milestones, prices once a step): nil without a plan code.
-local cache = setmetatable({}, { __mode = "k" })
 function T.Values()
   local R = T.Running()
   if not R then return nil end
   T.Tick(R)
   if PC.Sync then pcall(PC.Sync, R) end
   T.Note(R)
-  local key = tostring(R.made) .. ":" .. tostring(R.at)
-  local c = cache[R]
-  if not (c and c.key == key) then
-    local ok, est = pcall(T.Estimate, R)
-    c = { key = key, est = ok and est or nil }
-    cache[R] = c
-  end
-  return T.BarValues(R, c.est)
+  local ok, est = pcall(T.Est, R)
+  return T.BarValues(R, ok and est or nil)
 end

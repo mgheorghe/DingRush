@@ -2,24 +2,24 @@
 local _, DR = ...
 DR.RaidPlans = {
   { id = "barrow-deeps", side = "AH", name = "The Barrow Deeps", available = true, level = 60, unlocks = "the Vord'anaar Prison inside (Brooch of the Wardens)", grade = "C", v = {
-    v = 1, name = "The Barrow Deeps", order = "given", goal = { t = "item", item = 277136, name = "Brooch of the Wardens" }, steps = {
+    v = 1, name = "The Barrow Deeps", order = "router", goal = { t = "item", item = 277136, name = "Brooch of the Wardens" }, steps = {
       { t = "dungeon", name = "The Barrow Deeps", needs = { { t = "kill", npc = 259904, item = 277175, q = 96265 }, { t = "kill", npc = 259902, item = 277174, q = 96265 }, { t = "kill", npc = 259907, item = 277179, q = 96265 }, { t = "kill", npc = 259866, item = 277178, q = 96265 }, { t = "kill", npc = 259867, item = 277172, q = 96265 } }, hint = "The door is down the tunnel. Corrupted shards combine into a gem that starts a quest." },
-      { t = "goto", map = 1452, x = 52.93, y = 40.4, name = "Thera Duskwhisper", hint = "Bring 2 Arcanite Bars, 1 Greater Eternal Essence, Nelanna's Filigree (200g, Honored)." },
+      { t = "goto", map = 1452, x = 52.93, y = 40.4, name = "Thera Duskwhisper", hint = "Bring 2 Arcanite Bars, 1 Greater Eternal Essence, Nelanna's Filigree (200g, Honored).", after = { 1 } },
   } } },
   { id = "hyjal-summit", side = "AH", name = "Hyjal Summit", available = true, level = 60, unlocks = "Jereman's quests against the Wild King", grade = "C", v = {
-    v = 1, name = "Hyjal Summit", order = "given", goal = { t = "quest", q = 99602 }, steps = {
+    v = 1, name = "Hyjal Summit", order = "router", goal = { t = "quest", q = 99602 }, steps = {
       { t = "dungeon", name = "Hyjal Summit", needs = { { t = "talk", npc = 278025, q = 93314 }, { t = "kill", npc = 250079, q = 99602 } }, hint = "The door is east of the Summit of Eternity. Jereman has a chain of three quests." },
   } } },
   { id = "onyxias-lair-a", side = "A", name = "Onyxia's Lair", available = true, level = 60, unlocks = "Onyxia's head for Stormwind. You need the Drakefire Amulet, the end of the Onyxia attunement", grade = "C", v = {
-    v = 1, name = "Onyxia's Lair", order = "given", goal = { t = "quest", q = 7496 }, steps = {
+    v = 1, name = "Onyxia's Lair", order = "router", goal = { t = "quest", q = 7496 }, steps = {
       { t = "dungeon", name = "Onyxia's Lair", needs = { { t = "kill", npc = 10184, item = 18423, q = 7495 } }, hint = "Bring the Drakefire Amulet. Without it, run the Onyxia attunement plan first." },
-      { t = "turnin", q = 7495, hint = "Onyxia's head goes to Highlord Bolvar Fordragon in Stormwind Keep." },
+      { t = "turnin", q = 7495, hint = "Onyxia's head goes to Highlord Bolvar Fordragon in Stormwind Keep.", after = { 1 } },
       { t = "quest", q = 7496, hint = "Bolvar sends you to Major Mattingly, who has the reward." },
   } } },
   { id = "onyxias-lair-h", side = "H", name = "Onyxia's Lair", available = true, level = 60, unlocks = "Onyxia's head for Orgrimmar. You need the Drakefire Amulet, the end of the Onyxia attunement", grade = "C", v = {
-    v = 1, name = "Onyxia's Lair", order = "given", goal = { t = "quest", q = 7491 }, steps = {
+    v = 1, name = "Onyxia's Lair", order = "router", goal = { t = "quest", q = 7491 }, steps = {
       { t = "dungeon", name = "Onyxia's Lair", needs = { { t = "kill", npc = 10184, item = 18422, q = 7490 } }, hint = "Bring the Drakefire Amulet. Without it, run the Onyxia attunement plan first." },
-      { t = "turnin", q = 7490, hint = "Onyxia's head goes to Thrall in Orgrimmar." },
+      { t = "turnin", q = 7490, hint = "Onyxia's head goes to Thrall in Orgrimmar.", after = { 1 } },
       { t = "quest", q = 7491, hint = "Thrall sends you to Overlord Runthak, who has the reward." },
   } } },
   { id = "molten-core", side = "AH", name = "Molten Core", available = false, why = "Molten Core is not open in Forever yet." },

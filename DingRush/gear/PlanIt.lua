@@ -103,6 +103,25 @@ end
 
 local ways -- (a craft's recipe has ways of its own)
 
+-- Step s waits for these steps of its plan: number() writes them as `after` (#1335)
+local waits = setmetatable({}, { __mode = "k" })
+local function after(s, steps)
+  local t = waits[s] or {}
+  for _, x in ipairs(steps) do t[#t + 1] = x end
+  waits[s] = t
+  return s
+end
+local function number(steps)
+  local at = {}
+  for i, s in ipairs(steps) do at[s] = i end
+  for i, s in ipairs(steps) do
+    for _, x in ipairs(waits[s] or {}) do
+      if at[x] and at[x] ~= i then s.after = s.after or {}; s.after[#s.after + 1] = at[x] end
+    end
+  end
+  return steps
+end
+
 local function append(to, list) for _, s in ipairs(list) do to[#to + 1] = s end return to end
 
 -- The quests that raise a standing, the most first, until it is reached: their steps, and the points they give
@@ -135,7 +154,7 @@ local function byRep(who, item, text)
     if got < points then buy.hint = format("Needs %s: the quests here leave you %d short.", RANKS[rank], points - got) end
   end
   buy.hint = buy.hint or format("Needs %s with %s.", RANKS[rank], data().factions[faction] or "its faction")
-  steps[#steps + 1] = buy
+  steps[#steps + 1] = after(buy, steps) -- (the standing those quests give)
   return steps
 end
 
@@ -202,6 +221,7 @@ local function byCraft(who, item, spell)
     end
     local got, why = learn(who, prof, skill, recipe)
     if not got then return nil, why end
+    if steps[1] then after(got[#got], steps) end -- (its specialization first)
     append(steps, got)
   end
   for _, w in ipairs(split(mats, ",")) do
@@ -209,8 +229,8 @@ local function byCraft(who, item, spell)
     if not got then return nil, "one of its materials has no source we know" end
     append(steps, got)
   end
-  steps[#steps + 1] = { t = "craft", item = item, n = 1, prof = prof, hint = rank and rank < skill
-    and format("Needs %s %d, you have %d.", prof, skill, rank) or format("Needs %s %d.", prof, skill) }
+  steps[#steps + 1] = after({ t = "craft", item = item, n = 1, prof = prof, hint = rank and rank < skill
+    and format("Needs %s %d, you have %d.", prof, skill, rank) or format("Needs %s %d.", prof, skill) }, steps) -- (the recipe, the materials)
   return steps
 end
 
@@ -263,12 +283,12 @@ function G.Make(item, who, opts)
   local steps, why = ways(who, item, sold, sold and text:sub(2) or text, opts and opts.kind)
   if not steps then return nil, why end
   local name = opts and opts.name or "item " .. item
-  return { v = 1, name = "Get " .. name, order = "given", goal = { t = "item", item = item, name = name }, steps = steps }
+  return { v = 1, name = "Get " .. name, order = "router", goal = { t = "item", item = item, name = name }, steps = number(steps) }
 end
 
 -- The plan of a DR.ClassPlans row (ui/ClassPlans.lua)
 function G.Chain(row, done)
   local steps = G.Line(row.q, row.side, done)
   if not steps or #steps == 0 then return nil, "every quest of it is done" end
-  return { v = 1, name = row.name, order = "given", goal = { t = "quest", q = row.q }, steps = steps }
+  return { v = 1, name = row.name, order = "router", goal = { t = "quest", q = row.q }, steps = steps }
 end

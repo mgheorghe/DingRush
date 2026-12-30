@@ -136,6 +136,7 @@ do
   end
 
   local DO_VERB = { Mining = "Smelt", Cooking = "Cook", ["First Aid"] = "Make" }
+  function Craft.CraftVerb(prof) return DO_VERB[prof] or "Craft" end
   function Craft.QuestCraft(item, n, prof, name)
     local r = Craft.MadeBy(item, prof)
     if not (r and r.prof) then return nil end
@@ -215,6 +216,8 @@ do
 
   function Craft.CraftLine(c)
     if type(c) ~= "table" then return "" end
+    local skill = c.skillTo and DR.ProfGate.Line(c) -- #1394: "Make 7 Linen Bandage: 5 Linen Cloth short"
+    if skill then return skill end
     return format("%s %d %s (%s)", tostring(c.verb or "Craft"), num(c.n) or 1, tostring(c.name or "?"), tostring(c.prof or "?"))
   end
 

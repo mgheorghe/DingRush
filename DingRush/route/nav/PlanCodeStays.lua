@@ -105,9 +105,18 @@ function PC.FromStays(stays, o)
   if o.lo then a, b = S.Range(stays, o.lo, o.hi or TOP) end
   if not a then return nil, "the plan has nothing between these levels" end
   local steps, level, quests = {}, 1, 0
+  local wall, since = nil, {} -- the last marked step, the steps after it
+  -- mark: the levels before it come from the steps before it, the steps after it need its level (#1335: said as `after`)
   local function put(e, mark)
-    if mark then e.milestone = true end
-    steps[#steps + 1] = e
+    local n = #steps + 1
+    if mark then
+      e.milestone, e.after = true, #since > 0 and since or wall and { wall } or nil
+      wall, since = n, {}
+    else
+      e.after = wall and { wall } or nil
+      since[#since + 1] = n
+    end
+    steps[n] = e
   end
   local function grind(to, s) -- (passed at once when the quests before it gave the level)
     if to > level then

@@ -43,6 +43,12 @@ do
   -- {kind, short (one line), tip (what it does), clear = function} in a fixed order
   function O.List()
     local out = {}
+    local F = DR.QuestFocus
+    local fq = F and F.Q()
+    if fq then
+      out[#out + 1] = { kind = "focus", short = "Focus: " .. qname(fq),
+        tip = "You focused this quest: it stays NOW until its step is done. Clear: back to the route.", clear = F.Release }
+    end
     local D = DR.Dungeon
     local mode, ms = nil, nil
     if D and D.Active then mode, ms = D:Active() end
@@ -171,15 +177,16 @@ do
 
   function O.Count() return #O.List() end
 
-  -- The chip: text, hex colour, the list. Dungeon mode first ("D: Gnomeregan", "+N" with others), else a
+  -- The chip: text, hex colour, the list. "Focus" (#1397), else dungeon mode ("D: Gnomeregan"), "+N" with others, else a
   -- neutral "N overrides". nil when there is none.
   function O.Chip(list)
     list = list or O.List()
     if #list == 0 then return nil end
-    if list[1].kind == "dungeon" then
-      local t = "D: " .. list[1].name
+    local k = list[1].kind
+    if k == "dungeon" or k == "focus" then
+      local t = k == "focus" and "Focus" or "D: " .. list[1].name
       if #list > 1 then t = t .. format(" +%d", #list - 1) end
-      return t, O.COLOR, list
+      return t, k == "focus" and "ffd100" or O.COLOR, list
     end
     return format("%d override%s", #list, #list == 1 and "" or "s"), "c8c8c8", list
   end
@@ -192,7 +199,7 @@ do
       lines[#lines + 1] = e.short
       lines[#lines + 1] = "  " .. e.tip
     end
-    lines[#lines + 1] = "|cff8cbfffRight-click: clear " .. (list[1] and list[1].short or "the first") .. "|r"
+    lines[#lines + 1] = "|cff8cbfff" .. (list[1] and list[1].kind == "focus" and "Click" or "Right-click") .. ": clear " .. (list[1] and list[1].short or "the first") .. "|r"
     lines[#lines + 1] = "|cff8cbfffEsc > Options > AddOns > DingRush: all of them|r"
     return lines
   end

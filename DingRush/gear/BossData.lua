@@ -98,18 +98,18 @@ DR.GearBossData = {
   { npc = 10363, kind = "dungeon", level = 62, type = "dragonkin", schools = { fire = 0.879, physical = 0.121 }, move_s = 0, move_who = { melee = true } }, -- General Drakkisath
   { npc = 16042, kind = "dungeon", level = 63, type = "humanoid", schools = { physical = 0.953, shadow = 0.047 }, move_s = 0, move_who = { melee = true } }, -- Lord Valthalak
   { npc = 10184, kind = "raid", level = 63, type = "dragonkin", schools = { fire = 0.5, physical = 0.5 }, move_s = 25, move_who = { melee = true, ranged = true, tank = true } }, -- Onyxia
-  { npc = 249790, kind = "raid", level = 63 }, -- Bandalar, Summit Guardian
-  { npc = 250070, kind = "raid", level = 63 }, -- Old Gloomlurker
-  { npc = 263564, kind = "raid", level = 63 }, -- Time-Lost Battalion
-  { npc = 257638, kind = "raid", level = 63 }, -- Sylvestris and Stormwraith
-  { npc = 249787, kind = "raid", level = 63 }, -- Priestess of the Eclipse
-  { npc = 253861, kind = "raid", level = 63 }, -- The Restoration of Ala'ro
+  { npc = 249790, kind = "raid", level = 63, type = "humanoid" }, -- Bandalar, Summit Guardian
+  { npc = 250070, kind = "raid", level = 63, type = "elemental" }, -- Old Gloomlurker
+  { npc = 263564, kind = "raid", level = 63, type = "humanoid" }, -- Time-Lost Battalion
+  { npc = 257638, kind = "raid", level = 63, type = "humanoid" }, -- Sylvestris and Stormwraith
+  { npc = 249787, kind = "raid", level = 63, type = "humanoid" }, -- Priestess of the Eclipse
+  { npc = 253861, kind = "raid", level = 63, type = "humanoid" }, -- The Restoration of Ala'ro
   { npc = 250074, kind = "raid", level = 63 }, -- Tracker Stillwind
-  { npc = 250076, kind = "raid", level = 63 }, -- Ancient of Decay
-  { npc = 250075, kind = "raid", level = 63 }, -- Gharalis the Abyssal
-  { npc = 250077, kind = "raid", level = 63 }, -- Kathris the Haunted
-  { npc = 250080, kind = "raid", level = 63 }, -- Council of Thorns
-  { npc = 250078, kind = "raid", level = 63 }, -- Nythus the Dreambound
+  { npc = 250076, kind = "raid", level = 63, type = "elemental" }, -- Ancient of Decay
+  { npc = 250075, kind = "raid", level = 63, type = "undead" }, -- Gharalis the Abyssal
+  { npc = 250077, kind = "raid", level = 63, type = "undead" }, -- Kathris the Haunted
+  { npc = 250082, kind = "raid", level = 63, type = "humanoid" }, -- Council of Thorns
+  { npc = 250078, kind = "raid", level = 63, type = "dragonkin" }, -- Nythus the Dreambound
   { npc = 250079, kind = "raid", level = 63 }, -- The Wild King
   { npc = 259904, kind = "raid", level = 63 }, -- Elder Tangleclaw
   { npc = 259902, kind = "raid", level = 63 }, -- Khalith the Dreadspinner

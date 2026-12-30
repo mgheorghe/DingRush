@@ -45,7 +45,7 @@ local function armor_reduction(armor, attacker, k)
   return min(armor / den, k.ARMOR_CAP or 0.75)
 end
 
--- The player's swing, the same formulas as tools/combat.py (#393). A mob's block
+-- The player's swing, the same formulas as tools/combat.py (#393) but a boss's parry (#1283). A mob's block
 -- keeps about half the swing.
 local BLOCK_KEPT = 0.5
 
@@ -60,7 +60,8 @@ local function player_table(level, target, crit, hit, skill, behind)
   missV = min(60, max(0, missV * low - eff))
   local dodge = max(0, (5 + 0.1 * d) * low)
   local parry = 0
-  if not behind then parry = max(0, (5 + (dmax > 10 and 0.6 * dmax or 0.2 * dmax)) * low) end
+  -- #1283: a raid boss is 15 points up and parries BOSS_PARRY (the client's tooltip); 0.6 a point around it is cMaNGOS's
+  if not behind then parry = max(0, (dmax > 10 and M.K.BOSS_PARRY + 0.6 * (dmax - 15) or 5 + 0.2 * dmax) * low) end
   local block = behind and 0 or max(0, min(5, 5 + 0.1 * d) * low)
   local glance = max(0, min(40, 10 + 2 * dmax))
   local lo = min(0.91, max(0.01, 1.3 - 0.05 * d))
@@ -729,4 +730,4 @@ end
 G.breakdown, G.armor_reduction = breakdown, armor_reduction
 G.on, G.mob_hp, G.spirit_regen, G.food_rate = on, mob_hp, spirit_regen, food_rate
 G.incoming, G.one_mob, G.fight_levels = incoming, one_mob, fight_levels
-G.mob_factor, G.weapon_skill = mob_factor, weapon_skill
+G.mob_factor, G.weapon_skill, G.player_table = mob_factor, weapon_skill, player_table

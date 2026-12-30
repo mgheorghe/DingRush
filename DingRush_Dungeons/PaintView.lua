@@ -76,6 +76,17 @@ function D.PaintPick(cur, st, wx, wy, z, first)
   local p = D.PaintOf(map)
   if not p then return nil end
   if wx then cur.mine = D.PaintFloorAt(map, p, wx, wy, z) else cur.mine = nodeFloor(p, first) end
+  -- #1375: stairs the yards you ran can have carried you past (the estimate's pace is a mean): the floor past them
+  local S = wx and cur.mine and D.Pos and D.Pos.Ahead and D.Pos.state
+  local est = S and S.map == map and S.st
+  local ahead = est and est.x == wx and est.y == wy and D.Pos.Ahead(est) or nil
+  if ahead then
+    local a, b = D.PaintRun(p, DR.DungeonWalk[map], ahead, cur.mine)
+    for q = a and b + 1 or 1, #ahead do
+      local F = nodeFloor(p, ahead[q])
+      if F and F ~= cur.mine then cur.mine = F; break end
+    end
+  end
   local pick = D.floorPick[st.key]
   local F = p.floors[pick or 0] and pick or cur.mine
   if F then cur.paint, cur.floor = p, F end

@@ -173,11 +173,19 @@ function Nav:NearFirst()
   local cands, ready = {}, self.nearReady or {}
   self.nearReady = ready
   for k = #ready, 1, -1 do ready[k] = nil end
-  local function declined(q) return self.nearDeclined[q] and now - self.nearDeclined[q] < K.NEAR_DECLINE_SEC end
+  -- #1391: a grind never goes before what is at hand: a refusal ends when you are back in range, accepts reach as hand-ins do
+  local grind = cur and cur.type == "GRIND" and cur.v6 ~= "killmore"
+  local accYd = grind and max(K.NEAR_ACCEPT_YD, K.NEAR_TURNIN_YD) or K.NEAR_ACCEPT_YD
+  local function declined(q, spot)
+    local t = self.nearDeclined[q]
+    if not t or now - t >= K.NEAR_DECLINE_SEC then return false end
+    local d = grind and spot and hasPos(spot) and Nav.StepDistance(spot)
+    return not (d and d <= K.NEAR_TURNIN_YD)
+  end
   -- (1) ready turn-ins of quests in the log: the route's TURNIN ahead, else QuestieDB's finisher.
   for _, q in ipairs(logQuests()) do
     -- new #131: the X ("Don't suggest this again"; not Plan.Hold) refuses its turn-in too: never "here first"
-    if objectivesDone(q) and not turnedIn(q) and not declined(q)
+    if objectivesDone(q) and not turnedIn(q) and (grind or not declined(q))
       and not (DR.AdviceBlocked and DR.AdviceBlocked("step:q:" .. tostring(q))) then
       local j, spot
       for k = i, #self.steps do
@@ -194,6 +202,7 @@ function Nav:NearFirst()
         end
       end
       local d = spot and hasPos(spot) and Nav.StepDistance(spot)
+      if d and declined(q, spot) then d = nil end
       if d then ready[#ready + 1] = spot end
       if d and W and (d <= K.NEAR_DETOUR_MAX_YD or d / speed <= K.NEAR_DETOUR_MAX_SEC) then d = W.NearYards(spot, d) end
       -- new #42: "/dr dungeon! <name>": nothing outside the dungeon's block, not even a turn-in next to you
@@ -221,11 +230,11 @@ function Nav:NearFirst()
   -- (2) accepts the route uses later.
   for k = i + 1, #self.steps do
     local s = self.steps[k]
-    if s.type == "ACCEPT" and hasPos(s) and not declined(s.q) and not wasSkipped(k) and self:Ready(s, k)
+    if s.type == "ACCEPT" and hasPos(s) and not declined(s.q, s) and not wasSkipped(k) and self:Ready(s, k)
       and not (DR.Dungeon and DR.Dungeon.Outside and DR.Dungeon:Outside(s, true)) then -- new #42
       local d = Nav.StepDistance(s)
-      if d and W and d <= K.NEAR_ACCEPT_YD then d = W.NearYards(s, d) end
-      if d and d <= K.NEAR_ACCEPT_YD then
+      if d and W and d <= accYd then d = W.NearYards(s, d) end
+      if d and d <= accYd then
         cands[#cands + 1] = { q = s.q, j = k, spot = s, d = d, sec = d / speed + 3, kind = "ACCEPT" }
       end
     end
@@ -389,7 +398,7 @@ function Nav:AdhocRate(q)
     share = killShare(q)
   end
   local kills, gap = 0, nil
-  local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(q)
+  local objs = DR.LogObjectives(q)
   for k, o in ipairs(type(objs) == "table" and objs or {}) do
     local have, need = tonumber(DR.Plain(o.numFulfilled)), tonumber(DR.Plain(o.numRequired))
     if have and need and need > have and not DR.Plain(o.finished) then

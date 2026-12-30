@@ -26,7 +26,7 @@ end
 -- The key of the dungeon whose run you have a group for, or nil
 function G.Key() local g = state(); return g and g.key or nil end
 
--- The dungeon runs still to do, in route order: the pool's DUNGEON tasks (one plan alone: a pool of one)
+-- The dungeon runs still to do: the pool's DUNGEON tasks
 function G.Runs()
   local out, P = {}, run() and Pool.Get()
   for _, x in ipairs(P and P.tasks or {}) do if x.type == "DUNGEON" then out[#out + 1] = x end end
@@ -46,12 +46,12 @@ end
 
 -- One need of a run: true done, false open, nil when nothing can tell (a kill no quest or item counts)
 function G.NeedDone(n)
-  local quests, all = 0, true
+  local quests, all, talk = 0, true, n.t == "talk" or n.t == "quest" -- (#1373: a talk may be the hand-in)
   for _, w in ipairs(type(n.who) == "table" and n.who or {}) do
-    if w.q then quests = quests + 1; if not Pool.Runs.Met(w.q) then all = false end end
+    if w.q then quests = quests + 1; if not Pool.Runs.Met(w.q) or talk and not w.log and Pool.Runs.Stays(w.q) then all = false end end
   end
   if quests > 0 then return all end
-  if n.q then return Pool.Runs.Met(n.q) end
+  if n.q then return Pool.Runs.Met(n.q) and not (talk and Pool.Runs.Stays(n.q)) end
   if n.item then return count(n.item) >= (tonumber(n.n) or 1) end
   return nil
 end
@@ -60,6 +60,7 @@ end
 function G.NeedsDone(s)
   local needs = type(s) == "table" and s.lpOnly and s.needs
   if type(needs) ~= "table" or #needs == 0 then return nil end
+  for _, q in ipairs(type(s.quests) == "table" and s.quests or {}) do if Pool.Runs.Stays(q, s.entry or Pool.Runs.Entry(s)) then return false end end -- #1373
   local all = true
   for _, n in ipairs(needs) do
     local d = G.NeedDone(n)
@@ -69,25 +70,10 @@ function G.NeedsDone(s)
   return all
 end
 
--- A stop with no quest (a place, a buy) written after a waiting run's line by every plan that wants it
-local function follows(x, runs)
-  if x.q or x.type == "DUNGEON" or not (x.plans and x.plans[1] and x.lines) then return false end
-  for _, pid in ipairs(x.plans) do
-    local after = false
-    for _, r in ipairs(runs) do
-      local a, b = r.lines and r.lines[pid], x.lines[pid]
-      if a and b and b[1] > a[1] then after = true end
-    end
-    if not after then return false end
-  end
-  return true
-end
-
--- The tasks that wait for a group, by pk: the runs (held: yours, apart) and what comes after them
+-- The tasks that wait for a group, by pk: the runs (held: yours, apart) and what comes after them.
 local function waits(tasks, held)
-  local late, runs = {}, {}
-  for _, x in ipairs(tasks) do if x.type == "DUNGEON" and x ~= held then late[x.pk], runs[#runs + 1] = true, x end end
-  for _, x in ipairs(tasks) do if x ~= held and follows(x, runs) then late[x.pk] = true end end
+  local late = {}
+  for _, x in ipairs(tasks) do if x.type == "DUNGEON" and x ~= held then late[x.pk] = true end end
   local more = true
   while more do
     more = false
@@ -107,7 +93,7 @@ function G.Arrange(tasks)
     if x.type == "DUNGEON" and x.key == g.key then held = x break end
   end
   if g and not held then keep(nil) end -- (its run is done, or its plan is off)
-  local late, out = waits(tasks, held), {}
+  local late, out = Pool.Lone() and {} or waits(tasks, held), {} -- (one plan alone: its run stands where the way is shortest)
   if held then out[1] = held end
   for _, x in ipairs(tasks) do if x ~= held and not late[x.pk] then out[#out + 1] = x end end
   for _, x in ipairs(tasks) do if late[x.pk] then out[#out + 1] = x end end
@@ -115,16 +101,16 @@ function G.Arrange(tasks)
 end
 
 -- A window of arranged tasks in route order: Pool.Order's, with every waiting run after all you can do alone (so the
--- solo stops end near its door), and your group's run in front
-function G.Order(window)
-  local key = G.Key()
+-- solo stops end near its door), and your group's run in front. to: the first place past the window
+function G.Order(window, to)
+  local key, lone = G.Key(), Pool.Lone()
   local held = window[1] and window[1].type == "DUNGEON" and window[1].key == key and window[1] or nil
-  local late, solo, byKey, req = waits(window, held), {}, {}, {}
+  local late, solo, byKey, req = lone and {} or waits(window, held), {}, {}, {}
   for _, x in ipairs(window) do if x ~= held and not late[x.pk] then solo[#solo + 1] = x.pk end end
   for _, x in ipairs(window) do
     if x ~= held then
       byKey[x.pk] = x
-      if x.type == "DUNGEON" then
+      if x.type == "DUNGEON" and not lone then
         local y = {}
         for k, v in pairs(x) do y[k] = v end
         y.after = {}
@@ -137,55 +123,13 @@ function G.Order(window)
   end
   local from = held and Nav._.hasPos(held) and { map = held.map, x = held.x, y = held.y } or nil
   local out = { held }
-  for _, x in ipairs(Pool.Order({ tasks = req, from = from })) do out[#out + 1] = byKey[x.pk] end
+  for _, x in ipairs(Pool.Order({ tasks = req, from = from, to = to })) do out[#out + 1] = byKey[x.pk] end
   return out
-end
-
--- A run with no quest to tell that nav has passed stays passed: it was moved ahead of its place in the code
-local function passed(steps, R, key)
-  local r, n = Nav.route, DingRushLog.nav
-  if not (r and r.made == R.made and type(n) == "table") then return false end
-  for j = 1, (tonumber(n.step) or 1) - 1 do
-    local s = Nav.steps[j]
-    if s and s.type == "DUNGEON" and s.key == key and not s.quests and s.pcI then
-      R.skip = type(R.skip) == "table" and R.skip or {}
-      R.skip[PC.Adapt.SkipKey(s.pcI, s)] = true
-      for i = #steps, 1, -1 do if steps[i].type == "DUNGEON" and steps[i].key == key then table.remove(steps, i) end end
-      return true
-    end
-  end
-  return false
-end
-
--- One plan alone runs as its own code: its route steps with your group's run in front, its travel hints dropped
-function G.Front(steps, R)
-  local g = state()
-  if not (g and R and not R.pool) then return steps end
-  if passed(steps, R, g.key) then keep(nil) return steps end
-  local at
-  for i, s in ipairs(steps) do if s.type == "DUNGEON" and s.key == g.key then at = i break end end
-  local a
-  if at then
-    a = table.remove(steps, at)
-    while at > 1 and steps[at - 1].pcHint do at = at - 1; table.remove(steps, at) end
-  else
-    for i, e in ipairs(R.code.steps) do
-      local d = e.t == "dungeon" and PC.Def(e)
-      if d and d.key == g.key and not Nav:Satisfied(d, false, nil) then
-        a = PC.Def(e)
-        a.pcI, a.lpOnly = i, true
-        break
-      end
-    end
-  end
-  if a then table.insert(steps, 1, a) end
-  return steps
 end
 
 local function reorder(why, line)
   local R = run()
   if not R then return end
-  if not R.pool then PC.Adapt.KeepSkips(R) end
   local was = line and DR.PlanHold.Left()
   DR.Only.Install(why)
   local now = was and DR.PlanHold.Left()
@@ -297,7 +241,7 @@ end
 
 -- " · needs a group" after a plan's run step, wherever its name is shown
 function G.Title(s)
-  local name = s.name or "dungeon"
+  local name = (DR.Sides and DR.Sides.Name(s)) or s.name or "dungeon"
   if not s.lpOnly or not run() then return name end
   return name .. " \194\183 " .. (G.Key() == s.key and "your group" or "needs a group")
 end

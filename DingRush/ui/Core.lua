@@ -212,6 +212,7 @@ UI.FmtDist = fmtDist
 -- nil for a straight walk with no road known. Also returns the way. "~3m by Hearthstone"; on cooldown it says so (#169).
 local RIDE_SAYS = { flight = "flight", boat = "boat", zeppelin = "zeppelin", tram = "tram", portal = "portal",
   hearth = "Hearthstone" }
+-- The way to a target when it is more than a straight walk -> its text, the TravelNet way (nil riding), its seconds.
 local function wayPart(Nav, map, x, y)
   local T = DR.TravelNet
   if not (T and T.Way and map and x and y) then return nil end
@@ -220,7 +221,9 @@ local function wayPart(Nav, map, x, y)
   local r = type(a) == "table" and a.kind == "ride" and type(a.ride) == "table" and a.ride.riding and a.ride or nil
   if r and a.map and a.x and a.y then
     local okR, sec = pcall(T.Seconds, { map = a.map, x = a.x, y = a.y }, { map = map, x = x, y = y })
-    if okR and tonumber(sec) then return format("%s~%s from %s", DOT, Nav.FmtTime(sec), tostring(r.short or "there")) end
+    if okR and tonumber(sec) then
+      return format("%s~%s from %s", DOT, Nav.FmtTime(sec), tostring(r.short or "there")), nil, tonumber(sec)
+    end
     return nil
   end
   local pm, px, py = DR.Pos()
@@ -238,12 +241,12 @@ local function wayPart(Nav, map, x, y)
     return nil
   end
   if w.ride then
-    return format("%s~%s by %s%s", DOT, Nav.FmtTime(w.sec), RIDE_SAYS[w.ride.mode] or tostring(w.ride.mode), note), w
+    return format("%s~%s by %s%s", DOT, Nav.FmtTime(w.sec), RIDE_SAYS[w.ride.mode] or tostring(w.ride.mode), note), w, tonumber(w.sec)
   end
   local _, dx, dy = Nav.Vector(map, x, y)
   local compass = Nav.Direction(dx, dy)
   return format("%s%s%s%s~%s%s", DOT, fmtDist(w.yd or 0), compass and (" " .. compass) or "", DOT, Nav.FmtEta(w.sec),
-    note), w
+    note), w, tonumber(w.sec)
 end
 UI.WayPart = wayPart
 
@@ -541,9 +544,10 @@ local function whatText(Nav, s, liveObj)
       local _, why = DR.Plan.KillMoreText(s)
       if why then return why end
     end
-    if liveObj then return cleanObjective(liveObj, qname) end
+    local more = s.more and (DOT .. s.more) or "" -- #1391: the grind's kills past the quest's
+    if liveObj then return cleanObjective(liveObj, qname) .. more end
     local p = Nav:Progress(s)
-    if p then return p end
+    if p then return p .. more end
     if t == "GRIND" then local _, what = Nav:StepTitle(s); return "Kill here: " .. what end
     return s.note or ""
   end

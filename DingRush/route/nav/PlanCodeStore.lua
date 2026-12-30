@@ -71,15 +71,15 @@ local function saveSet(list)
   return names
 end
 
--- Save and tick every plan of a set (/dr plan paste, Run). -> the step count, or nil and why
-local function runSet(list)
+-- Save and tick every plan of a set (/dr plan paste, Run); only: every other plan is unticked. -> the step count, or nil and why
+local function runSet(list, only)
   local names, why = saveSet(list)
   if not names then return nil, why end
   local Pl, n, ticked, last = DR.Plans, 0, 0, nil
   for k, name in ipairs(names) do
     for _, e in ipairs(Pl.List()) do
       if e.kind == "custom" and e.name == name then
-        local ok, no = Pl.Tick(e)
+        local ok, no = Pl[only and ticked == 0 and "Select" or "Tick"](e)
         if ok then ticked, n = ticked + 1, n + #list[k].steps
         else last = no; say(format("plan code: %s not ticked: %s", name, tostring(no))) end
         break
@@ -91,7 +91,7 @@ local function runSet(list)
   return n
 end
 
--- Save a code under a name (the same name is replaced). -> index, or nil and why
+-- Save a code under a name -> index, or nil and why. The same name is replaced; ticked, it goes on from where it was (#1338)
 -- A code of several plans saves each under its own name (the given one is not used). -> the first's index
 function PC.Save(name, text)
   local set, broken = PC.DecodeSet(text)
@@ -110,7 +110,10 @@ function PC.Save(name, text)
   local i = PC.Find(name)
   if tonumber(name) then return nil, "a name can't be a number" end
   i = i or #L + 1
-  L[i] = { name = name, text = text:gsub("%s+", ""), n = #v.steps, t = time() }
+  local was = L[i]
+  text = text:gsub("%s+", "")
+  if not (was and was.name == name and was.text == text) then L[i] = { name = name, text = text, n = #v.steps, t = time() } end
+  if was and DR.Plans then DR.Plans.NewVersion(tostring(was.name), name, v) end
   return i
 end
 
@@ -124,10 +127,10 @@ function PC.Delete(word)
   return p.name
 end
 
--- The saved plan that runs now, by name; nil when another code, a level range or none does
+-- The saved plan that runs now by itself, by name; nil when several run, a built-in one or none
 function PC.Running()
-  local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
-  return type(R) == "table" and R.code and not R.pool and not R.range and not R.dungeon and not R.attune and R.name or nil
+  local p = DR.PlanPool.Lone()
+  return p and tostring(p.pid):match("^custom:(.+)$") or nil
 end
 
 function PC.Rename(word, name)
@@ -137,20 +140,35 @@ function PC.Rename(word, name)
   if name == "" or tonumber(name) then return nil, "give a name (not a number)" end
   local j = PC.Find(name)
   if j and j ~= i then return nil, "a plan is called that already" end
-  if PC.Running() == p.name then DingRushLog.lpOnly.name = name end
   if DR.Plans then DR.Plans.Moved(p.name, name) end -- #1229: it keeps its tick
   p.name = name
   return name
 end
 
--- Run a code's text. -> the step count, or nil and why
-function PC.RunText(text, name)
+-- Run saved plan i: ticked, it joins the ticked ones; only: the others are unticked. -> the route steps in now (0: it
+-- waits, or nothing is left), or nil and why
+function PC.RunSaved(i, only)
+  local Pl, p = DR.Plans, PC.Saved()[i]
+  for _, e in ipairs(p and Pl.List() or {}) do
+    if e.kind == "custom" and e.index == i then
+      local ok, why = Pl[only and "Select" or "Tick"](e)
+      if not ok then return nil, why end
+      if DR.PlanPool.Holds(e.pid) then return #Nav.steps end
+      if DR.Only.Active() then say(format("plan %s is ticked: it starts after your quest list", e.name)) end
+      return 0
+    end
+  end
+  return nil, "no such plan"
+end
+
+-- Run a code's text: saved under its name and ticked (#1338); only: the others are unticked. -> as PC.RunSaved
+function PC.RunText(text, name, only)
   local set, broken = PC.DecodeSet(text)
   if not set then return nil, broken end
-  if set[1] then return runSet(set) end
-  local v, _, msg = PC.Decode(text)
-  if not v then return nil, msg end
-  return PC.Run(v, name)
+  if set[1] then return runSet(set, only) end
+  local i, why = PC.Save(name, tostring(text or ""))
+  if not i then return nil, why end
+  return PC.RunSaved(i, only)
 end
 
 -- The code of the route running now (the plan, /dr only or a plan code): text, steps; or nil, why
@@ -164,7 +182,7 @@ end
 
 local function list()
   local L = PC.Saved()
-  if #L == 0 then say("plan codes: none saved - /dr plan paste opens the window") return end
+  if #L == 0 then say("plan codes: none saved - the Plans icon or /dr plan import opens the window") return end
   for i, p in ipairs(L) do say(format("  %d. %s (%d steps)", i, tostring(p.name), tonumber(p.n) or 0)) end
 end
 
@@ -175,7 +193,7 @@ local function open(mode, text)
   return false
 end
 
-local HELP = "plan code: /dr plan paste | run <n> | saved | rename <n> <name> | delete <n> | export | stop"
+local HELP = "plan code: /dr plan import | run <n> | saved | rename <n> <name> | delete <n> | export | stop (or the Plans icon)"
 
 -- /dr plan <word> ... -> true when it was a plan-code word
 function PC.Command(rest)
@@ -188,7 +206,7 @@ function PC.Command(rest)
   end
   local w, more = rest:match("^(%S*)%s*(.-)$")
   w = w:lower()
-  if w == "paste" or w == "code" or w == "add" then open("paste") return true end
+  if w == "paste" or w == "code" or w == "add" or w == "import" or w == "load" then open("paste") return true end -- (#1334)
   if w == "saved" or w == "codes" then list() return true end
   if w == "stop" then
     local R = DingRushLog and DingRushLog.lpOnly
@@ -196,9 +214,9 @@ function PC.Command(rest)
     return true
   end
   if w == "run" then
-    local _, p = PC.Find(more)
+    local i, p = PC.Find(more)
     if not p then say("plan code: no saved plan " .. tostring(more) .. " - /dr plan saved") return true end
-    local n, why = PC.RunText(p.text, p.name)
+    local n, why = PC.RunSaved(i)
     if not n then say("plan code: " .. tostring(why)) end
     return true
   end

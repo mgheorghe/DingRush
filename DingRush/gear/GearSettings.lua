@@ -54,7 +54,7 @@ GS.DEFS = {
     tip = "What no rule keeps and the auction does not want gets the red X. Off: it is kept, with no mark to sell." },
   { key = "margin", kind = "number", default = 10, lo = 0, hi = 50, steps = { 0, 5, 10, 15, 20, 30, 40, 50 },
     label = "A piece must beat what you wear by (%)", cmd = "margin",
-    tip = "Below it a new piece is no upgrade: a tie or a sidegrade takes a bag slot and adds nothing." },
+    tip = "A share of what the worn piece adds to your score, never more than 0.3% of the whole score; an empty slot has none. Below it a new piece is no upgrade: a tie or a sidegrade takes a bag slot and adds nothing." },
   { key = "itemTip", kind = "check", default = true, cmd = "itemtip", label = "Item tooltips: item level and the gear score per spec",
     tip = "Weapons and armor show their item level and, for each spec of your class, how much better or worse they are than what you wear, in percent: the score the advice and the website use." },
   { key = "mountSwap", kind = "check", default = true, cmd = "mountswap", label = "Swap in a mount-speed trinket while riding",

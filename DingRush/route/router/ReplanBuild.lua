@@ -75,7 +75,7 @@ do
       local v6b
       do
         local Pl6 = DR.Plan
-        local p6 = req.v6in and Pl6 and not Pl6.rt.unheld and Pl6.Get() or nil
+        local p6 = req.v6in and Pl6 and not Pl6.rt.unheld and not Pl6.rt.away and Pl6.Get() or nil
         local stay6 = p6 and Pl6.Current(p6) or nil
         if stay6 then
           v6b = { Pl = Pl6, p = p6, stay = stay6, K = Pl6.K, res = {}, fold = {} }
@@ -205,7 +205,7 @@ do
       L.prefer = pref
       if HB and ranked then
         HB.Hold(L, anchor, level, heldHub ~= nil and anchor == heldHub, here, PD)
-        trans.away = HB.Away(here, anchor, PD, K.REACH_YD)
+        trans.away = not DR.Plan.rt.away and HB.Away(here, anchor, PD, K.REACH_YD) -- (#1393: off the stay your log goes too)
       end
       local have, cap = N.LogCount()
       -- #144: the log keeps DR.LogFree() slots free: a breadcrumb or the next step of a chain always fits
@@ -396,17 +396,18 @@ do
           -- guessed place (its turn-in) would send you across the map to an NPC that cannot help.
           local noPlace = unplaced(c) and not dungeon and zoneMapOf(f) ~= here.map and not (L.held and L.held[q])
           -- new #131: a profession quest waits until its crafts can be made from the bags or a friendly vendor sells what is
-          -- missing; gathering ones are never held, a skill-up lifts it. Checked before the stay hold (no fold-in while it waits).
+          -- missing; gathering ones are never held. Checked before the stay hold (no fold-in while it waits).
           local profWhy
-          if not c.done and DR.ProfGate and not (N.RecentProgress and N:RecentProgress(q, 120)) then
+          if not c.done and DR.ProfGate then
             local holdP, whyP = DR.ProfGate.Hold(q, f, PEN.Prof(f))
             if holdP then profWhy = whyP or "it waits until you have the mats" end
+            if noPlace and not profWhy then profWhy = DR.ProfGate.NoCraft(q) end
           end
           if pvpQuest(q, f) then
             held = "pvp"
           elseif dungeon and not c.done and not inside and not (dun == nil and sit.instance) then
             held = "dungeon"
-          elseif noPlace then
+          elseif noPlace and not profWhy then
             held = "place"
           elseif profWhy then
             held = "prof"

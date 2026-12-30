@@ -176,7 +176,7 @@ Train.POWER = {
     ["Shadow Bolt"] = { levels = { 1, 6, 12, 20, 28, 36, 44, 52, 60 } },
     ["Corruption"] = { levels = { 4, 14, 24, 34, 44, 54, 60 }, values = { 40, 90, 222, 324, 486, 666, 822 } },
     ["Immolate"] = { levels = { 1, 10, 20, 30, 40, 50, 60 }, values = { 28, 59, 135, 255, 389, 557, 743 } },
-    ["Curse of Agony"] = { levels = { 8, 18, 28, 38, 48, 58 }, values = { 84, 180, 324, 504, 780, 1044 } },
+    ["Bane of Agony"] = { levels = { 8, 18, 28, 38, 48, 58 }, values = { 84, 180, 324, 504, 780, 1044 } },
     ["Drain Life"] = { levels = { 14, 22, 30, 38, 46, 54 }, values = { 50, 85, 145, 205, 275, 355 } },
   },
   PRIEST = {
@@ -224,7 +224,7 @@ Train.SHARES = {
     _ = { ["Seal of Righteousness"] = 0.27, ["Blessing of Might"] = 0.08, ["Consecration"] = 0.05,
       ["Holy Strike"] = 0.06, ["Retribution Aura"] = 0.02, ["Exorcism"] = 0.02 },
   },
-  WARLOCK = { _ = { ["Shadow Bolt"] = 0.25, ["Corruption"] = 0.17, ["Immolate"] = 0.08, ["Curse of Agony"] = 0.12,
+  WARLOCK = { _ = { ["Shadow Bolt"] = 0.25, ["Corruption"] = 0.17, ["Immolate"] = 0.08, ["Bane of Agony"] = 0.12,
     ["Drain Life"] = 0.05 } },
   PRIEST = { _ = { ["Shadow Word: Pain"] = 0.25, ["Mind Blast"] = 0.25, ["Smite"] = 0.05, ["Mind Flay"] = 0.15 } },
   WARRIOR = { _ = { ["Heroic Strike"] = 0.15, ["Battle Shout"] = 0.06, ["Rend"] = 0.04 } },

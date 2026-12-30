@@ -29,7 +29,7 @@ function UI.QuestObjectives(q)
   q = tonumber(q)
   local QL = C_QuestLog
   if not (q and QL and QL.GetQuestObjectives) then return nil end
-  local ok, objs = pcall(QL.GetQuestObjectives, q)
+  local ok, objs = pcall(DR.LogObjectives, q)
   if not (ok and type(objs) == "table" and #objs > 0) then return nil end
   local last, out = objLast[q], {}
   for i, o in ipairs(objs) do

@@ -166,6 +166,34 @@ function Live.EquipSetKept(bag, slot)
   return list ~= nil and not (GR and GR.DroppedSets and GR.DroppedSets(list))
 end
 
+-- #1377: a soulbound piece with more Defense than a worn one in its slot, for a tank whose Defense is under the cap (no
+-- crit from the highest boss of the level: 440 at 60): the sale list shows it unticked. Item Defense is skill points (#977).
+local function defenseOf(link, lines)
+  local E, stats = DR.GearMath and DR.GearMath.Effects, DR.ItemStats(link)
+  if E and E.Fold and lines then stats = E.Fold(stats or {}, lines, "tank") end
+  return stats and tonumber(stats[DR.Names.KEY.defense]) or 0
+end
+
+function Live:DefenseKept(bag, slot)
+  local get = C_Container and C_Container.GetContainerItemInfo
+  local info = get and get(bag, slot)
+  if not (info and info.isBound and info.hyperlink) or select(2, self:GearRole()) ~= "tank" then return false end
+  local _, _, equipLoc = itemInstant(info.itemID)
+  local slots, GT = EQUIP_SLOTS[equipLoc], DR.GearTable
+  local me = slots and GT and GT.Player and GT.Player()
+  if not me then return false end
+  local _, boss, raid = GT.Fight(me.level)
+  if me.defense >= GT.CritDefense(raid or boss) then return false end
+  local A = DR.GearAdvise
+  local own = defenseOf(info.hyperlink, A and A.ChoiceLines and A.ChoiceLines(info.hyperlink))
+  if own <= 0 then return false end
+  for _, sl in ipairs(slots) do
+    local e = self:EquippedEval(sl, self:GearSpec())
+    if e and own > defenseOf(e.link, e.lines) then return true end
+  end
+  return false
+end
+
 -- nil, or {kind = "vendor" | "ah" | "keep" | "disenchant", why, text, full} for a weapon or armor piece in bag, slot the gear advisor (ge = gearEval entry)
 -- doesn't keep: no upgrade (a tie too, #753), not for the other spec, not mailed, wrong class or skill, or a stat-less novelty.
 -- An equipment set keeps nothing (the sale list leaves its tick off, #1290). Unbound items worth more on the AH say "AH it", soulbound ones Enchanting pays more for "disenchant it".
@@ -244,6 +272,10 @@ function Live:GearSellAdvice(bag, slot, info, ge)
   if GS and not GS.Rule("vendor") then -- #387: rule 4 is off: kept, no mark to sell
     return { kind = "keep", why = "kept: the vendor rule is off in the Gear settings (" .. why .. ")" }
   end
+  if self:DefenseKept(bag, slot) then
+    why = why .. "; more Defense than you wear, and you are under the cap"
+    full = full .. " It has more Defense than the piece you wear, and your Defense is under the cap."
+  end
   return { kind = "vendor", why = why, full = full }
 end
 
@@ -258,9 +290,9 @@ function Live:DisenchantNet(id, q, vendor)
   return nil
 end
 
--- The reward to pick when the route names none (no step.reward): the choices scored by link, no tooltips (#132). linkAt(i) -> link.
+-- The reward to suggest, never to take (#1328): the choices scored by link, no tooltips (#132). linkAt(i) -> link.
 -- Order: an empty slot, an upgrade over the weaker slot, the best vendor price. -> {index, name, why, verdict = "empty" | "upgrade" | "value", sure} or nil.
--- sure (all item data loaded, an empty slot or an upgrade): the caller may take it by itself; else it only names it.
+-- sure (all item data loaded, an empty slot or an upgrade): a clear verdict, still only named to the player.
 function Live:RewardPick(n, linkAt)
   local spec = self:GearSpec()
   local level = UnitLevel and UnitLevel("player") or 0

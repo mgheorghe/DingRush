@@ -3,6 +3,7 @@
 local _, DR = ...
 local Actions = DR.Actions
 local ipairs, pairs, type, tonumber, tostring, next = ipairs, pairs, type, tonumber, tostring, next
+local max = math.max
 
 local function itemCount(id)
   local f = (C_Item and C_Item.GetItemCount) or GetItemCount
@@ -84,6 +85,8 @@ local function buffUp(item)
   return nil
 end
 
+Actions.BuffUp = buffUp -- (#1344)
+
 -- Per quest and place: the drop mobs spawn here (static data, kept); per quest and item: its use action (one table, so
 -- the big button's label and refresh see the same pick).
 local here, acts = {}, {}
@@ -94,7 +97,7 @@ local function onMobsMap(q, ob, map, inst)
     local mobs = {}
     dropMobs(q, ob, mobs)
     v = next(mobs) ~= nil and spawnsHere(mobs, map, inst)
-    if v or _G.NpcDB then here[key] = v end -- (no NpcDB yet: asked again once Questie loads)
+    if v or (_G.NpcDB and DR.Data.ZonesReady()) then here[key] = v end -- (else asked again once Questie is up, #1326)
   end
   return v
 end
@@ -131,4 +134,43 @@ function Actions.DropUse()
     end
   end
   return nil
+end
+
+-- #1327: a dungeon's quest items used on what no data places (Egan's Blaster on Stratholme's ghosts).
+local ELSEWHERE = { [12339] = true } -- Vaelan's Gift: a Blackrock Spire quest's item, used in Dustwallow Marsh
+local ref = {}
+-- Does the objective wait for a place whose distance is known? One of several uses has its targets all over.
+local function waitsForPlace(q, ob, map, x, y)
+  if (tonumber(ob.need) or 1) > 1 or not (map and x and y and DR.Place and DR.Place.Nearest) then return false end
+  ref.map, ref.x, ref.y = map, x, y
+  local _, d = DR.Place.Nearest(q, ref)
+  return d ~= nil and d < 1e9
+end
+-- The use action of a log quest of the dungeon you are in, all through it: the quest with the most left to do (then the
+-- lowest id), an item objective's after the others. Drop quests are DropUse's, known places NearUse's. -> a or nil
+function Actions.DungeonUse()
+  if not (IsInInstance and DR.Plain((IsInInstance()))) then return nil end
+  local n, RP = Actions.UseQuests(), DR.Replan
+  local log = DR.Live and DR.Live.logOpen
+  if n == 0 or type(log) ~= "table" or not (RP and RP.QuestDungeon) then return nil end
+  local map, inst = whereNow()
+  local _, x, y = DR.Pos()
+  local bq, bItem, bLeft
+  for i = 1, n do
+    local q = Actions.UseQuestAt(i)
+    local item = q and Actions.UseItem(q)
+    local ok, _, inside = pcall(RP.QuestDungeon, q)
+    if item and ok and inside and not ELSEWHERE[item] then
+      local left
+      for _, ob in ipairs(type(log[q]) == "table" and log[q] or {}) do
+        local todo = (tonumber(ob.need) or 1) - (tonumber(ob.have) or 0)
+        if ob.item and ob.item ~= item and onMobsMap(q, ob, map, inst) then left = nil break end
+        if todo > 0 and not waitsForPlace(q, ob, map, x, y) then
+          left = max(left or 0, ob.item and todo / 1000 or todo)
+        end
+      end
+      if left and (not bq or left > bLeft or (left == bLeft and q < bq)) then bq, bItem, bLeft = q, item, left end
+    end
+  end
+  return bq and actionOf(bq, bItem) or nil
 end

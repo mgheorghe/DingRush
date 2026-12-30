@@ -6,7 +6,7 @@ local format, min = string.format, math.min
 local INNER, DOT, settings, questLevel = UI._.INNER, UI._.DOT, UI._.settings, UI._.questLevel
 local difficultyColor, draggable, makeTile = UI._.difficultyColor, UI._.draggable, UI._.makeTile
 -- Here tile (#39): up to 4 quests in your log with open objectives around you (DR.Live:HereScan), shown with 2 or more, one fixed height. A row: "* [24] Ira's Dagger - Young Black Ravager 6/10"
--- (* = the route's quest). Hover: each objective's "how to get it". Click: the quest log; Shift-click: the hunt arrow; right-click: a menu.
+-- (* = the route's quest). Hover: each objective's "how to get it". Click: the quest log; Shift-click: the hunt arrow; right-click: a menu (focus first).
 -- Scanned on QUEST_LOG_UPDATE and every HERE_EVERY s once moved HERE_MOVE_YD (else HERE_IDLE s); /dr here on | off.
 local HERE_ROWS, HERE_ROW_H, HERE_TOP = 4, 14, -19
 local HEIGHT_HERE = -HERE_TOP + HERE_ROWS * HERE_ROW_H + 6
@@ -106,7 +106,7 @@ function UI.HereTipLines(row)
     end
   end
   lines[#lines + 1] = { " ", gap = true }
-  add("Click: open in the quest log" .. DOT .. "Shift-click: arrow" .. DOT .. "Right-click: arrow, Questie"
+  add("Click: open in the quest log" .. DOT .. "Shift-click: arrow" .. DOT .. "Right-click: focus, arrow, Questie"
     .. (type(w) == "table" and ", drop" or ""), 0.55, 0.55, 0.55)
   return lines
 end
@@ -124,7 +124,7 @@ function UI:CreateHere(main)
   hint:SetPoint("TOPRIGHT", t, "TOPRIGHT", -10, -6)
   hint:SetSize(INNER - 84, 12)
   hint:SetJustifyH("RIGHT")
-  hint:SetText("click: quest log" .. DOT .. "right: arrow, Questie")
+  hint:SetText("click: quest log" .. DOT .. "right: focus, arrow")
   self.hereRows = {}
   for k = 1, HERE_ROWS do
     local b = CreateFrame("Button", nil, t)
@@ -190,12 +190,14 @@ function UI:HereQuestie(row)
   DR.Print(ok and ("Questie focus: " .. name) or "Questie focus needs Questie")
 end
 
--- The Here tile's menu: open the quest, point the arrow (or back to the route), Questie focus.
-function UI.HereMenuEntries(row)
+-- The menu of a Here row, or a NEXT row's quest in the log (RowMenu.lua; kind: its step's type): focus it (#1397), open
+-- the quest, point the arrow (or back to the route), Questie focus.
+function UI.HereMenuEntries(row, kind)
   local L = DR.Live
   local picked = L and type(L.pick) == "table" and L.pick.q == row.q
   return {
     { title = true, text = tostring(row.quest and row.quest.title or ("quest " .. tostring(row.q))) },
+    UI.FocusEntry(row.q, kind),
     { key = "quest", text = "Open in the quest log", func = function()
       if DR.RecUI then DR:RecUI("here-quest", row.q) end
       local how, why = UI.OpenQuest(row.q)

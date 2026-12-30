@@ -150,7 +150,7 @@ local function questVersion()
     if q then
       qput(q); qput(QL and QL.IsComplete and DR.Plain(QL.IsComplete(q)))
       local ok, objs = false, nil
-      if QL and QL.GetQuestObjectives then ok, objs = pcall(QL.GetQuestObjectives, q) end
+      if QL and QL.GetQuestObjectives then ok, objs = pcall(DR.LogObjectives, q) end
       if ok and type(objs) == "table" then
         for i = 1, #objs do
           local o = objs[i]

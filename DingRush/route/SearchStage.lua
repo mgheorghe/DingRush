@@ -13,6 +13,7 @@ local S_ = Search._
 local kv, LEG_QUIET, clock, scopeOf, memoTail = S_.kv, S_.LEG_QUIET, S_.clock, S_.scopeOf, S_.memoTail
 local rootOf, maskOf, answer, better, avail = S_.rootOf, S_.maskOf, S_.answer, S_.better, S_.avail
 local leg, apply, core, questLists, secTerms = S_.leg, S_.apply, S_.core, S_.questLists, S_.secTerms
+local idle = S_.idle
 local TERMS, sumTerms, endValue, boundBelow, forced = S_.TERMS, S_.sumTerms, S_.endValue, S_.boundBelow, S_.forced
 local actionsOf, act, branches, rollout, seedLine = S_.actionsOf, S_.act, S_.branches, S_.rollout, S_.seedLine
 local lineOf = S_.lineOf
@@ -464,6 +465,9 @@ function Search.Stage(items, ctx, env)
   local S = scopeOf(scope, E)
   slice() -- (#118: the scope, the root and each seed line are stretches of their own)
   S.fastB = true
+  if kv("GATE_GRIND") > 0 then -- #1391
+    for _, it in ipairs(S.open) do if it.untilX and it.spx then E.gateSpx = min(E.gateSpx or it.spx, it.spx) end end
+  end
   S.quests, S.valQ, S.secQ, S.taken, S.inLog, S.logItems = {}, {}, {}, {}, {}, 0
   for q in pairs(S.byQ) do S.quests[#S.quests + 1] = q end
   tsort(S.quests)
@@ -615,21 +619,22 @@ function Search.Stage(items, ctx, env)
       kept = (best == keepLine) or nil
     end
   end
-  local line = lineOf(best)
-  local seq = {}
-  for _, i in ipairs(line) do seq[#seq + 1] = S.open[i] end
-  for _, it in ipairs(S.held) do seq[#seq + 1] = it end
+  local line, seq = {}, {}
   -- new #116: the line's clock, item by item (a node holds a macro-action's sum and a seed line is one node, so the
   -- line is played again through apply; its legs are all in E.tc by now). -> {[item] = {seconds with its leg, the
-  -- leg's seconds}}; the held hand-ins have none
+  -- leg's seconds}}; the held hand-ins have none. #1392: an optional grind with no XP left there is not in the answer
   local clockOf = {}
   do
     local nd = rootOf(S, ctx)
-    for _, i in ipairs(line) do
-      local T0, Tt0 = nd.T, nd.Tt
+    for _, i in ipairs(lineOf(best)) do
+      local T0, Tt0, out = nd.T, nd.Tt, S.OPT[i] and idle(S, nd, i)
       apply(S, E, nd, i)
-      clockOf[S.open[i]] = { nd.T - T0, nd.Tt - Tt0 }
+      if not out then
+        line[#line + 1], seq[#seq + 1] = i, S.open[i]
+        clockOf[S.open[i]] = { nd.T - T0, nd.Tt - Tt0 }
+      end
     end
+    for _, it in ipairs(S.held) do seq[#seq + 1] = it end
   end
   slice()
   -- the decision record: the line's terms, the runner-up's (the best answer whose first action is another) and their
@@ -642,7 +647,7 @@ function Search.Stage(items, ctx, env)
   end
   local terms = secTerms(S, E, best)
   local function firstOf(nd)
-    for _, i in ipairs(lineOf(nd)) do if not rootAdd[i] then return S.open[i] end end
+    for _, i in ipairs(lineOf(nd)) do if not rootAdd[i] and not (S.OPT[i] and idle(S, root, i)) then return S.open[i] end end
     return nil
   end
   local rec = { sec = sumTerms(terms), terms = terms, first = firstOf(best), kept = kept,

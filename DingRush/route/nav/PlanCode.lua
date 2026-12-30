@@ -1,5 +1,5 @@
 -- Plan codes (#857): a DRP1 text holds a whole plan as ordered steps (quests, places, dungeons, crafts, buys...),
--- run through /dr only's mode (DingRushLog.lpOnly.code), a window of steps at a time. Format: docs/WEBSITE.md
+-- played by the task pool (route/PlanPoolRun.lua, #1338), a window of steps at a time. Format: docs/WEBSITE.md
 -- "DRP1 payload"; the store and /dr plan's words: PlanCodeStore.lua; travel hints and milestones: PlanCodeAdapt.lua.
 local _, DR = ...
 local Nav = DR.Nav
@@ -7,14 +7,12 @@ local PC = {}
 DR.PlanCode = PC
 
 local format, tonumber, tostring, type, pairs, ipairs = string.format, tonumber, tostring, type, pairs, ipairs
-local min = math.min
 local say, hasPos = Nav._.say, Nav._.hasPos
 
 PC.KIND = "DRP1"
 PC.VERSION = 1
 local K = {
   WINDOW = 80,       -- route steps one install holds; the next part goes in when the route runs out
-  ROUTER_MAX = 120,  -- route steps at most of a window the router orders (the rest keep the code's order)
   HINT_SEC = 60,     -- s: a travel step (fly, hearth) that adds more than this to the router's own way is passed
   HEARTH_SEC = 10,   -- s: the Hearthstone's cast, when a hearth step is priced against the router's way
   MAX_CHARS = 2000000,  -- characters a pasted code may have (about 30,000 steps)
@@ -26,13 +24,14 @@ PC.K = K
 local QUEST = { quest = "objective", pickup = "start", accept = "start", objective = "objective", turnin = "turnin" }
 PC.QUEST = QUEST
 local OTHER = { ["goto"] = true, dungeon = true, craft = true, buy = true, train = true, bind = true, hearth = true,
-  fly = true, grind = true, note = true }
+  fly = true, grind = true, note = true, fetch = true } -- (fetch: #1331, PlanCodeAdapt.lua)
 PC.OTHER = OTHER
 
 -- #1224: what a plan's goal tests and what a dungeon step needs, each kind with its fields (tools/plancode.py GOALS, NEEDS)
 PC.GOALS = { item = { "item" }, quest = { "q" }, skill = { "prof", "rank" }, rep = { "faction", "standing" },
   level = { "level" }, quests = {}, -- quests (#1236): { quests = {id}, taken = {id} }
-  fp = { "name" }, taxi = { "map" } } -- (#1239: a flight point, all of a continent)
+  fp = { "name" }, taxi = { "map" }, -- (#1239: a flight point, all of a continent)
+  all = {} } -- (#1331: { of = {goal, ...} }, every one of them)
 local TEXT = { prof = true, name = true } -- the fields that are words
 PC.NEEDS = { kill = "npc", object = "object", talk = "npc" }
 
@@ -50,6 +49,13 @@ local function badGoal(g, what)
     if not ok then return format("%s (%s) has no %s", what, g.t, k) end
   end
   if g.t == "quests" and type(g.quests) ~= "table" then return what .. " (quests) has no quests" end
+  if g.t == "all" then -- #1331
+    if type(g.of) ~= "table" or #g.of == 0 then return what .. " (all) has no tests" end
+    for _, x in ipairs(g.of) do
+      local bad = badGoal(x, what)
+      if bad then return bad end
+    end
+  end
   return nil
 end
 local function badExtras(v)
@@ -59,6 +65,17 @@ local function badExtras(v)
     bad = e.till ~= nil and badGoal(e.till, format("step %d's end", i)) or nil -- #1239
     if bad then return bad end
     if e.hint ~= nil and type(e.hint) ~= "string" then return format("step %d has a hint that is no text", i) end
+    if e.why ~= nil and type(e.why) ~= "string" then return format("step %d has a reason that is no text", i) end -- #1335
+    if e.after ~= nil and type(e.after) ~= "table" then return format("step %d waits for no list of steps", i) end
+    for _, n in ipairs(e.after or {}) do
+      if type(n) ~= "number" or not v.steps[n] or n == i then return format("step %d waits for step %s, which is no other step", i, tostring(n)) end
+    end
+    if e.bring ~= nil and type(e.bring) ~= "table" then return format("step %d needs with it what is no list", i) end -- #1336
+    for _, b in ipairs(e.bring or {}) do
+      if type(b) ~= "table" or type(b.t) ~= "string" then return format("step %d has an item need that is none", i) end
+      if b.t == "item" and (tonumber(b.item) or 0) <= 0 then return format("step %d needs an item with no id", i) end
+      if (b.t == "gold" or b.n ~= nil) and (tonumber(b.n) or 0) <= 0 then return format("step %d needs none of its %s", i, b.t) end
+    end
     if e.needs ~= nil and type(e.needs) ~= "table" then return format("step %d has needs that are no list", i) end
     for _, n in ipairs(e.needs or {}) do
       if type(n) ~= "table" or type(n.t) ~= "string" or (PC.NEEDS[n.t] and (tonumber(n[PC.NEEDS[n.t]]) or 0) <= 0) then
@@ -77,6 +94,10 @@ function PC.Validate(v)
   for i, e in ipairs(v.steps) do
     if type(e) ~= "table" or type(e.t) ~= "string" then return "payload", format("step %d is not a step", i) end
     if QUEST[e.t] and not tonumber(e.q) then return "payload", format("step %d (%s) has no quest id", i, e.t) end
+    local it = e.t == "fetch" and (type(e.items) == "table" and e.items or {}) -- #1331
+    for k = 1, it and math.max(#it, 1) or 0 do
+      if type(it[k]) ~= "table" or (tonumber(it[k].item) or 0) <= 0 then return "payload", format("step %d (fetch) names no item", i) end
+    end
   end
   local bad = badExtras(v)
   if bad then return "payload", bad end
@@ -116,7 +137,7 @@ local function pos(e, a)
 end
 local function itemName(id, e)
   if e.name then return tostring(e.name) end
-  local n = id and GetItemInfo and GetItemInfo(id)
+  local n = id and DR.ItemInfo(id)
   return n or ("item " .. tostring(id))
 end
 
@@ -177,12 +198,10 @@ end
 function PC.GoalMet(g)
   if type(g) ~= "table" then return false end
   local t = g.t
-  if t == "item" then
-    local id = tonumber(g.item)
-    local n = tonumber(Nav._.itemCount(id)) or 0
-    local worn = (C_Item and C_Item.IsEquippedItem) or IsEquippedItem
-    if n == 0 and worn and id and Nav._.flag(function() return worn(id) end) then n = 1 end
-    return n >= (tonumber(g.n) or 1)
+  if t == "item" then return PC.WithYou(g.item) >= (tonumber(g.n) or 1) -- (#1331: bags, worn, keyring)
+  elseif t == "all" then
+    for _, x in ipairs(type(g.of) == "table" and g.of or {}) do if not PC.GoalMet(x) then return false end end
+    return type(g.of) == "table" and #g.of > 0
   elseif t == "quest" then return Nav._.turnedIn(tonumber(g.q)) and true or false
   elseif t == "skill" and g.prof == "Riding" then -- #1239: a skill line of its own, or a class mount
     local f, src = Nav:MountFactor()
@@ -210,10 +229,22 @@ function PC.GoalMet(g)
   return false -- (a kind this version does not know never ends the plan)
 end
 
+-- #1331: goal g tests kind (an "all" goal: one of its parts does)
+function PC.GoalIs(g, kind)
+  if type(g) ~= "table" then return false end
+  if g.t == kind then return true end
+  for _, x in ipairs(g.t == "all" and type(g.of) == "table" and g.of or {}) do if x.t == kind then return true end end
+  return false
+end
+
 -- Goal g in words: "Drakefire Amulet in your bags", "Mining 300"
 function PC.GoalText(g)
   local t = type(g) == "table" and g.t
-  if t == "item" then
+  if t == "all" then
+    local out = {}
+    for _, x in ipairs(type(g.of) == "table" and g.of or {}) do out[#out + 1] = PC.GoalText(x) end
+    return #out > 0 and table.concat(out, ", ") or nil
+  elseif t == "item" then
     local n = tonumber(g.n) or 1
     return format("%s%s in your bags", n > 1 and (n .. "x ") or "", itemName(tonumber(g.item), g))
   elseif t == "quest" then return tostring(Nav.QuestName(tonumber(g.q)) or ("quest " .. tostring(g.q))) .. " handed in"
@@ -268,6 +299,7 @@ function PC.Def(e)
     local d = dungeon(e.name or e.key) or {}
     local a = { type = "DUNGEON", name = e.name or d.name, key = e.key or d.key, map = d.map, x = d.x, y = d.y,
       quests = PC.RunQuests(e), needs = type(e.needs) == "table" and e.needs or nil, note = e.text or "run it, then leave" }
+    if DR.Sides then DR.Sides.Place(a) end -- #1325
     return pos(e, a)
   elseif t == "craft" then
     local id = tonumber(e.item)
@@ -297,6 +329,7 @@ function PC.Def(e)
       rep = g and { tostring(g.faction), tonumber(g.standing), tonumber(e.each) } or nil, radius = tonumber(e.radius), note = e.text or (lv and format("grind until %d", lv)) or PC.GoalText(e.till) or "grind" })
   elseif t == "note" then
     return { type = "NOTE", name = tostring(e.text or ""), note = tostring(e.text or "") }
+  elseif t == "fetch" then return PC.Fetch.Def(e) -- #1331
   end
   return { type = "NOTE", name = format("unknown step %q", tostring(t)), note = "made by a newer DingRush? update it" }
 end
@@ -314,7 +347,8 @@ function PC.Defs(e, own)
   local hint = type(e.hint) == "string" and e.hint:gsub("%s+", " ") or nil -- #1224: rides on the step itself
   if not mode then
     local a = PC.Def(e)
-    if a.type ~= "NOTE" then a.hint, a.till = hint, type(e.till) == "table" and e.till or nil end
+    if a.type ~= "NOTE" then a.hint, a.till = hint, type(e.till) == "table" and e.till or a.till end
+    if e.bring then DR.PlanPool.Items.Attach(e, { a }) end -- #1336
     return { a }
   end
   local q = tonumber(e.q)
@@ -332,6 +366,7 @@ function PC.Defs(e, own)
       out[#out + 1] = a
     end
   end
+  if e.bring then DR.PlanPool.Items.Attach(e, out) end -- #1336
   return out
 end
 
@@ -350,131 +385,151 @@ function PC.Sync(R)
   return R.at
 end
 
--- #911: the place of the code's first goal from entry i on (a few looked at), where a window's last segment heads
-local function nextPlace(entries, i)
-  for x = i, min(#entries, i + 4) do
-    if not PC.Hint(entries[x]) then
-      for _, a in ipairs(PC.Defs(entries[x])) do if hasPos(a) then return a end end
+-- The route steps of run R, a plan code's: the pool's (#1338); a run saved before that joins the pool first
+function PC.Build(R)
+  if not R.pool then DR.PlanPool.Adopt(R) end
+  return DR.PlanPool.Route(R)
+end
+
+-- #1337: entry e done by its step test (PC.Adapt.EntryDone), read only: what the test latches goes into a throwaway
+-- copy of run R's record (no R: a code that is not running, v)
+function PC.Done(e, R, v)
+  local live, had = DingRushLog.lpOnly, {}
+  for k, v in pairs(R and type(R.had) == "table" and R.had or {}) do had[k] = v end
+  DingRushLog.lpOnly = { had = had }
+  local ok, done = pcall(PC.Adapt.EntryDone, e, v)
+  DingRushLog.lpOnly = live
+  return ok and done and true or false
+end
+
+-- Entry i of run R is behind you: passed by the route, or done ahead by its test
+function PC.StepDone(R, i)
+  local e = R.code.steps[i]
+  return i < (R.at or 1) or (e.over and true) or PC.Done(e, R)
+end
+
+local function qdb(q, field)
+  local D = DR.Data and DR.Data.Quests and DR.Data.Quests()
+  if not (type(D) == "table" and D.Get) then return nil end
+  local ok, v = pcall(D.Get, q, field)
+  return ok and v or nil
+end
+
+-- #1337: why entry e can't be done now, by the game's word, or nil (unknown too). own: the quests the plan hands in
+function PC.WhyNot(e, own)
+  local q = QUEST[e.t] and tonumber(e.q)
+  if q then
+    if Nav._.inLog(q) or Nav._.turnedIn(q) then return nil end
+    local lv = tonumber(qdb(q, "requiredLevel"))
+    if lv and lv > (tonumber(Nav.MyLevel()) or lv) then return format("needs level %d", lv) end
+    local ok, open, least = pcall(Nav.OpenPrereqs, q, own)
+    if ok and (tonumber(least) or 0) > 0 and open[1] then
+      return format("needs %s first", tostring(Nav.QuestName(open[1]) or ("quest " .. open[1])))
     end
+  elseif e.t == "dungeon" then -- (a raid you are not attuned to)
+    local d, D = dungeon(e.name or e.key), _G.DingRushDungeons
+    local m = d and d.kind == "raid" and D.maps[d.key]
+    local k = m and m.key
+    if k and k.word == "Attunement" and PC.WithYou(k.item) == 0 then return "needs " .. k.name end
+  elseif e.t == "craft" and tonumber(e.item) and not e.till and not DR.PlanPool.Items.Known(e.item) then -- #1384
+    local books = type(DingRushLog.recipes) == "table" and DingRushLog.recipes or {}
+    if e.prof and not books[e.prof] then return format("open your %s window once: its recipes were never read", tostring(e.prof)) end
+    return "its recipe is not known"
   end
   return nil
 end
 
--- The route steps of the next window, from R.at (the done entries at its front passed over): the router's order
--- between milestones (#911; the code's with order "given"); a hint before the last entry done, or before a goal done,
--- is passed.
-function PC.Build(R)
-  if R.pool then return DR.PlanPool.Route(R) end -- #1230
-  local code = R.code
-  local entries = code.steps
-  if PC.GoalMet(code.goal) then return {} end -- (#1224: Only.Install then ends the plan, PC.Next)
-  PC.Sync(R)
-  local past = PC.Adapt.LastDone(R)
-  local defs, byKey, pend, skip = {}, {}, {}, type(R.skip) == "table" and R.skip or {}
-  local i, own = R.at or 1, PC.OwnQuests(entries)
-  while i <= #entries and #defs < K.WINDOW do
-    local e = entries[i]
-    local hint = PC.Hint(e)
-    local added, dup = 0, 0
-    for _, a in ipairs((hint and i < past) and {} or PC.Defs(e, own)) do
-      local probe = {}
-      for k, v in pairs(a) do probe[k] = v end
-      local qk = a.q and (tostring(a.type) .. ":" .. tostring(a.q)) or nil
-      if qk and byKey[qk] then dup = dup + 1
-      elseif skip[PC.Adapt.SkipKey(i, a)] then -- (you skipped it: it stays skipped)
-      elseif a.type == "NOTE" or not Nav:Satisfied(probe, false, nil) then
-        if qk then byKey[qk] = true end
-        a.pcI, a.lpOnly, a.pcHint = i, true, hint
-        defs[#defs + 1] = a
-        added = added + 1
-        if hint then pend[#pend + 1] = #defs end
-      end
+-- #1337: a code read against the game, nothing saved: {total, done, left, sec, rows = {{state, e, why}}}
+function PC.Look(v)
+  local own, done, out = PC.OwnQuests(v.steps), {}, { total = #v.steps, done = 0, rows = {} }
+  local need = DR.PlanPool.Items.Look(v) -- #1336
+  out.gold = need.gold
+  for i, e in ipairs(v.steps) do
+    local r = { e = e, state = "left" }
+    if PC.Done(e, nil, v) then
+      r.state, done[i], out.done = "done", true, out.done + 1
+    else
+      r.why = PC.WhyNot(e, own) or need.miss[i]
+      if r.why then r.state = "wait" end
     end
-    if not hint then -- (its hints led to a goal done: passed)
-      if added == 0 and dup == 0 then for _, k in ipairs(pend) do defs[k] = false end end
-      pend = {}
-    end
-    i = i + 1
+    out.rows[i] = r
   end
-  local list = {}
-  for _, a in ipairs(defs) do if a then list[#list + 1] = a end end
-  list = PC.Adapt.Arrange(R, list, PC.Routed(code) and nextPlace(entries, i) or nil)
-  list = DR.PlanGroup.Front(list, R) -- #1233: your group's run first
-  local at
-  for _, a in ipairs(list) do if not at or a.pcI < at then at = a.pcI end end
-  R.at, R.upto = at or i, i - 1
-  return list
+  local ok, est = pcall(PC.Time.Estimate, { code = v, at = 1 }, nil, nil, done)
+  out.left, out.sec = out.total - out.done, ok and est.left or 0
+  return out
 end
 
+-- The steps left of run R, as the import window counts them: a pool's tasks by the lines they come from
 function PC.Left(R)
   PC.Sync(R)
-  return #R.code.steps - (R.at or 1) + 1
+  if R.pool then return DR.PlanPool.LeftLines(R) end
+  local n = 0
+  for i = R.at or 1, #R.code.steps do if not PC.StepDone(R, i) then n = n + 1 end end
+  return n
+end
+
+-- "22 left, about 5 h"
+function PC.LeftText(n, sec)
+  local T = PC.Time
+  return format("%d left%s", n, (sec or 0) >= 30 and (", about " .. T.About(sec)) or "")
+end
+
+local function leftNow(R)
+  PC.Sync(R)
+  local ok, est = pcall(PC.Time.Est, R)
+  return PC.LeftText(PC.Left(R), ok and est.left or 0)
 end
 
 function PC.Line(R)
-  return format("Plan %s: step %d of %d - /dr plan stop to end it", tostring(R.name or "code"),
-    min(R.at or 1, #R.code.steps), #R.code.steps)
+  return format("Plan %s: %s - /dr plan stop to end it", tostring(R.name or "code"), leftNow(R))
 end
 
--- One entry in words: "quest Oi! (84318)", "craft 5x Steel Plate Helm"
+-- One entry in words: "turnin Oi!", "craft 5x Steel Plate Helm"
 function PC.Words(e)
   if QUEST[e.t] then
     local q = tonumber(e.q)
-    return format("%s %s (%d)%s", e.t, tostring(Nav.QuestName(q) or ("quest " .. q)), q, e.milestone and " [milestone]" or "")
+    return format("%s %s", e.t, tostring(Nav.QuestName(q) or ("quest " .. q)))
   end
   local d = PC.Def(e)
+  if d.fetch then return d.name end
   local _, what = Nav:StepTitle(d)
-  return format("%s %s%s", e.t, tostring(what or ""), e.milestone and " [milestone]" or "")
+  return format("%s %s", e.t, tostring(what or ""))
 end
 
 function PC.Status(R)
-  local left = PC.Left(R)
-  say(format("plan %s: %d of %d steps left%s", tostring(R.name or "code"), left, #R.code.steps,
-    PC.Routed(R.code) and " (the router orders them)" or ", in the code's order"))
-  local goal = PC.GoalText(R.code.goal)
-  if goal then say("  goal: " .. goal) end
-  local from = R.at or 1
-  for i = from, min(#R.code.steps, from + 4) do say(format("  %d. %s", i, PC.Words(R.code.steps[i]))) end
-  if from + 4 < #R.code.steps then say(format("  ... %d more", #R.code.steps - from - 4)) end
+  local one, st = DR.PlanPool.Lone(), R.pool and DR.PlanPool.State()
+  say(format("plan %s: %s%s", tostring(R.name or "code"), leftNow(R),
+    PC.Routed(one and one.v or R.code) and " (the router orders them)" or ", in the code's order"))
+  for _, p in ipairs(st and st.plans or { { v = R.code } }) do
+    local goal = PC.GoalText(p.v.goal)
+    if goal then say("  goal: " .. goal) end
+  end
+  local shown, more = 0, 0
+  for i = R.at or 1, #R.code.steps do
+    if not PC.StepDone(R, i) then
+      if shown < 5 then
+        say("  " .. PC.Words(R.code.steps[i]))
+        shown = shown + 1
+      else more = more + 1 end
+    end
+  end
+  if more > 0 then say(format("  ... %d more", more)) end
 end
 
--- Run payload v (name: how it is called): it becomes the route. -> the step count, or nil and why
+-- Run payload v (name: how it is called): saved under its name and ticked (#1338). -> the route steps in now (0: it
+-- waits, or nothing is left), or nil and why
 function PC.Run(v, name)
-  local code, why = PC.Validate(v)
-  if code then return nil, why end
+  local text, why = PC.Encode(v)
+  if not text then return nil, why end
   if PC.GoalMet(v.goal) then return nil, "its goal is reached already: " .. PC.GoalText(v.goal) end
-  DingRushLog.lpOnly = { ids = {}, code = v, name = name or v.name, at = 1, t = time(), pre = PC.Adapt.Pre(v) }
-  local n = DR.Only.Install("plan code")
-  if not DingRushLog.lpOnly then return 0 end
-  local s = Nav:Current()
-  local now = ""
-  if s then
-    local t, w = Nav:StepTitle(s)
-    now = format(" NOW: %s %s", tostring(t), tostring(s.q and Nav.ChatName(s.q, w) or w))
-  end
-  say(format("plan %s: %d steps (%d route steps go in now), %s.%s", tostring(name or v.name or "code"), #v.steps, n,
-    PC.Routed(v) and "the router orders them" or "in the code's order", now))
-  return n
+  return PC.RunText(text, name or v.name)
 end
 
 -- Nav ran out of steps or a quest was done: the next window, or the end. -> true when the plan ended
 function PC.Next(R)
   if R.pool then return DR.PlanPool.Next(R) end -- #1230
-  if PC.GoalMet(R.code.goal) then -- #1224: also with steps left
-    return DR.Only.Finish(format("plan %s: done, %s", tostring(R.name or "code"), PC.GoalText(R.code.goal)))
-  end
-  if PC.Left(R) <= 0 and R.fam then -- #1239: a made plan goes on with the steps that open next
-    local v = DR.Plans.Remade(R.fam, R.code)
-    if v then
-      R.code, R.at, R.upto, R.skip, R.pre = v, 1, nil, nil, PC.Adapt.Pre(v)
-      DR.Only.Install("next part")
-      return false
-    end
-  end
-  if PC.Left(R) <= 0 then return DR.Only.Finish(format("plan %s: all %d steps done", tostring(R.name or "code"),
-    #R.code.steps)) end
-  if not Nav:Current() then DR.Only.Install("next part") end
-  return false
+  DR.Only.Install("next part") -- (saved before #1338: it joins the pool)
+  return DingRushLog.lpOnly ~= R
 end
 
 -- A route's steps as code entries (the plan, /dr only or a custom plan running now): {v, name, order, steps}
@@ -484,6 +539,7 @@ local function routeEntry(s)
   if t == "ACCEPT" then e = { t = "accept", q = s.q }
   elseif t == "COMPLETE" then e = s.q and { t = "objective", q = s.q } or nil
   elseif t == "TURNIN" then e = { t = "turnin", q = s.q }
+  elseif t == "RUN" and s.fetch then e = { t = "fetch", items = s.fetch, text = s.note ~= s.name and s.note or nil } -- #1331
   elseif t == "RUN" or t == "GETFP" then e = { t = "goto", name = s.name }
   elseif t == "DUNGEON" then e = { t = "dungeon", name = s.name, key = s.key, quests = s.quests, needs = s.needs }
   elseif t == "CRAFT" then e = { t = "craft", item = s.item or (type(s.get) == "table" and s.get[1]) or nil,
@@ -499,7 +555,9 @@ local function routeEntry(s)
   end
   if t == "GETFP" and s.till then e.npc = s.npc elseif t == "GRIND" and s.rep and s.till then e.name, e.each = s.name, s.rep[3] end
   if e and t ~= "NOTE" then e.hint, e.till = s.hint, s.till end
-  if e and hasPos(s) and t ~= "HEARTH" and t ~= "NOTE" then e.map, e.x, e.y = s.map, s.x, s.y end
+  if e and s.said ~= nil then e.hint = s.said or nil end -- (#1336: the author's words, not what we added)
+  if e and s.need then e.need, e.feeds = true, s.feeds end
+  if e and hasPos(s) and t ~= "HEARTH" and t ~= "NOTE" and not (s.fetch and not s.fixed) then e.map, e.x, e.y = s.map, s.x, s.y end
   return e
 end
 PC.RouteEntry = routeEntry
@@ -509,8 +567,9 @@ function PC.FromRoute(steps, name)
   for _, s in ipairs(steps or {}) do
     local e = type(s) == "table" and not s.adhoc and routeEntry(s)
     if e and QUEST[e.t] and not tonumber(e.q) then e = nil end
+    if e then e.need, e.feeds = nil, nil end -- (#1336: a step like any other in a plan of its own)
     if e then out[#out + 1] = e end
   end
   if #out == 0 then return nil end
-  return { v = PC.VERSION, name = name, order = "given", steps = out } -- (#911: the planner's order already)
+  return { v = PC.VERSION, name = name, order = "given", exported = true, steps = out } -- (#911: the planner's order already; #1335)
 end

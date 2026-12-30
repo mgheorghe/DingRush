@@ -28,7 +28,7 @@ local function stopName(s)
   local group = (s.group or s.needsGroup) and true or false
   if s.type == "DUNGEON" then
     local e = DR.Dungeon and DR.Dungeon.Entry and s.key and DR.Dungeon.Entry(s.key)
-    return tostring(e and e.name or s.name or "a dungeon"), true
+    return tostring(DR.Sides and DR.Sides.Name(s) or e and e.name or s.name or "a dungeon"), true
   end
   local name = npcName(tonumber(s.npc))
   if not name and s.map and DR.ZoneName then

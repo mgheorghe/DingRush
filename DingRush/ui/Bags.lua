@@ -194,7 +194,7 @@ function UI.TooltipLine(tooltip)
 end
 
 -- At a merchant: after the greys, offer once per visit to sell what Live marked "vendor".
--- {bag, slot, itemID, name, link, quality, icon, count, value (copper, the whole stack), why, full, inSet (a kept set's, #1290)} per slot.
+-- {bag, slot, itemID, name, link, quality, icon, count, value (copper, the whole stack), why, full, inSet (listed unticked: a kept set's #1290, a tank's Defense #1377)} per slot.
 -- new #40: an item you kept at the merchant waits (Live:SellDeclineState: "held" or "never") and isn't listed.
 function UI.VendorAdvised()
   local out = {}
@@ -218,7 +218,8 @@ function UI.VendorAdvised()
         out[#out + 1] = { bag = bag, slot = slot, itemID = id, name = name, count = n, value = price * n,
           link = type(i.hyperlink) == "string" and i.hyperlink or nil, quality = tonumber(i.quality), icon = i.iconFileID,
           why = a.why and tostring(a.why) or "marked as not needed", full = a.full and tostring(a.full) or nil,
-          inSet = L and L.EquipSetKept and L.EquipSetKept(bag, slot) or nil }
+          inSet = L and (L.EquipSetKept and L.EquipSetKept(bag, slot)
+            or L.DefenseKept and L:DefenseKept(bag, slot)) or nil }
       end
     end
   end

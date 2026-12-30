@@ -472,9 +472,16 @@ function M.Compare(char, a, b, ctx)
     weapon = gap(part(a, "weapon"), part(b, "weapon")),
     proc = (proc_worth(a) - proc_worth(b)) / base }
   local delta = (ga - gb) / base
-  local margin = G.kn(ctx).TIE_MARGIN
+  local margin, Ed = G.kn(ctx).TIE_MARGIN, DR.GearEdge
+  if Ed and delta ~= 0 and abs(delta) < margin then -- #1385: a share of what the weaker of the two adds over its place empty
+    local bare, low = wear(char, b, ctx), math.min(ga, gb)
+    for i = #bare.items, 1, -1 do if bare.items[i] == b then table.remove(bare.items, i) break end end
+    margin = Ed.Margin(low ~= 0 and (low - M.Goal(bare, ctx)) / low or 0)
+  end
   local winner = "tie"
-  if abs(delta) >= margin then winner = delta > 0 and (a.name or "a") or (b.name or "b") end
+  if delta ~= 0 and abs(delta) >= margin then winner = delta > 0 and (a.name or "a") or (b.name or "b") end
+  local beats = winner == "tie" and Ed and Ed.Beats(a, b) or 0 -- strictly better wins inside the margin, the model not against it
+  if beats > 0 and delta > -1e-9 then winner = a.name or "a" elseif beats < 0 and delta < 1e-9 then winner = b.name or "b" end
   return { goal_a = ga, goal_b = gb, delta_pct = delta, parts = parts, winner = winner,
     tie = winner == "tie", margin = margin }
 end
@@ -518,6 +525,8 @@ end
 function M.Blend(char, mix, ctx, fn)
   local role = M.RoleOf(char)
   local delta, parts, rows = 0, { stats = 0, weapon = 0, proc = 0 }, {}
+  local cap = (ctx and ctx.k or M.K).TIE_MARGIN
+  local margin, weight, fixed = 0, 0, true -- #1385: the shares' own margins, weighed as their gains are
   for i, m in ipairs(mix) do
     local c = G.copy_char(char)
     c.purpose = M.PriorityPurpose(m.priority, role, char.pvp_type)
@@ -526,9 +535,11 @@ function M.Blend(char, mix, ctx, fn)
     local w = m.w or 1
     rows[i] = { priority = m.priority, purpose = c.purpose, share = w, delta_pct = got.delta_pct }
     delta = delta + w * got.delta_pct
+    local own = tonumber(got.margin) or cap
+    margin, weight, fixed = margin + w * own, weight + w, fixed and own == cap
     for key in pairs(parts) do parts[key] = parts[key] + w * (tonumber((got.parts or {})[key]) or 0) end
   end
-  return { delta_pct = delta, parts = parts, mix = rows, margin = (ctx and ctx.k or M.K).TIE_MARGIN }
+  return { delta_pct = delta, parts = parts, mix = rows, margin = (fixed or weight == 0) and cap or margin / weight }
 end
 function M.MixCompare(char, a, b, mix, ctx)
   return M.Blend(char, mix, ctx, function(c, cx) return M.Compare(c, a, b, cx) end)

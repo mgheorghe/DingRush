@@ -7,7 +7,7 @@ DR.PlanPool = Pool
 local Runs = Pool.Runs
 
 local format, tonumber, tostring, type, next, pairs, ipairs, pcall = string.format, tonumber, tostring, type, next, pairs, ipairs, pcall
-local floor, ceil, max, abs = math.floor, math.ceil, math.max, math.abs
+local floor, ceil, max, min, abs = math.floor, math.ceil, math.max, math.min, math.abs
 local sort = table.sort
 local turnedIn, objectivesDone, inLog = Nav._.turnedIn, Nav._.objectivesDone, Nav._.inLog
 local NONE = {}
@@ -22,6 +22,24 @@ local function qget(q, field) return get(DR.Data and DR.Data.Quests and DR.Data.
 local function list(v) return type(v) == "table" and v or NONE end
 local function met(q) return (turnedIn(q) or objectivesDone(q)) and true or false end
 Runs.Met = met
+
+-- Quest q is complete and not handed in, and all who take it stand in the instance of dungeon e (nil: in any): the run
+-- goes on until it is handed in (#1373)
+function Runs.Stays(q, e)
+  if turnedIn(q) or not objectivesDone(q) then return false end
+  local ends, home, any = list(qget(q, "finishedBy")), e and Nav.AreaInstance(e.area), false
+  local name = home and home.name or e and e.name
+  for kind = 1, 2 do
+    for _, id in pairs(list(ends[kind])) do
+      local at = Nav.InsideOf(kind, id)
+      if not at or name and at.name ~= name then return false end
+      any = true
+    end
+  end
+  return any
+end
+-- Quest q asks no more of a run of dungeon e
+function Runs.Over(q, e) return met(q) and not Runs.Stays(q, e) end
 
 -- What quest q asks for, from the quest data: { creatures = {id}, objects = {id}, items = {id} }
 local function asks(q)
@@ -187,26 +205,27 @@ end
 Runs.Inside = inside
 
 -- The run (1, 2, ...) each quest of set is done in: one, and one more for each quest of the dungeon before it that is
--- handed in outside. at(q): r = run r still on, r + 0.5 = outside after run r, 0 = no run before it
-function Runs.Numbers(set)
+-- handed in outside (where nobody knows: none). at(q): r = run r still on, r + 0.5 = outside after run r, 0 = no run before it.
+-- whole: counted as if nothing were done yet, so a quest's number stays when the runs before it are over; e: the dungeon
+function Runs.Numbers(set, whole, e)
   local num, memo = {}, {}
   local function at(q, depth)
     if memo[q] then return memo[q] end
-    if depth > MAX_DEPTH or turnedIn(q) then return 0 end
+    if depth > MAX_DEPTH or not whole and turnedIn(q) then return 0 end
     memo[q] = 0
     local pr, before = Nav.Prereqs(q), 0
     for _, p in ipairs(list(pr and pr.all)) do before = max(before, at(p, depth + 1)) end
     local any
     for _, p in ipairs(list(pr and pr.any)) do
-      local v = turnedIn(p) and 0 or at(p, depth + 1)
+      local v = not whole and turnedIn(p) and 0 or at(p, depth + 1)
       if not any or v < any then any = v end
     end
     before = max(before, any or 0)
     local r
-    if set[q] and not objectivesDone(q) then
+    if set[q] and (whole or not Runs.Over(q, e)) then
       num[q] = max(1, ceil(before))
-      r = num[q] + (inside(q, true) and 0 or 0.5)
-    elseif before > 0 then r = inside(q, true) and before or floor(before) + 0.5
+      r = num[q] + (inside(q, true) == false and 0.5 or 0)
+    elseif before > 0 then r = inside(q, true) ~= false and before or floor(before) + 0.5
     else r = 0 end
     memo[q] = r
     return r
@@ -254,8 +273,14 @@ local function addNeed(run, n, pid, unsure)
   x.n = x.item and total > 1 and total or n.n
 end
 
--- lines: { { pid, line, e } } of the plans' dungeon steps; extra: { [dungeon key] = { { q, pid, line } } }, objectives
--- of plans done in a dungeon a line names. -> the runs (tasks without after)
+-- The dungeon list's row of a dungeon step's def, else a raid's, else its bare name
+function Runs.Entry(def)
+  local D = DR.Dungeon
+  return D and D.Entry and def.key and D.Entry(def.key) or PC.Dungeon(def.name) or { key = def.key or tostring(def.name):lower(), name = def.name }
+end
+
+-- lines: { { pid, line, e, turn } } of the plans' dungeon steps (turn: which run of it an exported route is at); extra: { [dungeon key] = { { q, pid, line } } }, objectives
+-- of plans done in a dungeon a line names (over: done already). -> the runs (tasks without after)
 function Runs.Build(lines, extra)
   local order, groups = {}, {}
   for _, l in ipairs(lines) do
@@ -266,16 +291,20 @@ function Runs.Build(lines, extra)
   end
   local out = {}
   for _, g in ipairs(order) do
-    local set, D = {}, DR.Dungeon
+    local set, had = {}, {}
     local more = extra and extra[g.key] or NONE
     for _, l in ipairs(g) do
       for _, q in ipairs(list(l.e.quests)) do set[tonumber(q) or 0] = true end
       for _, n in ipairs(list(l.e.needs)) do if tonumber(n.q) then set[tonumber(n.q)] = true end end
     end
-    for _, x in ipairs(more) do set[x.q] = true end
-    set[0] = nil
-    local num, runs, nums = Runs.Numbers(set), {}, {}
-    local entry = D and D.Entry and g.def.key and D.Entry(g.def.key) or PC.Dungeon(g.def.name) or { key = g.key, name = g.def.name }
+    for q in pairs(set) do had[q] = true end
+    for _, x in ipairs(more) do had[x.q] = true; if not x.over then set[x.q] = true end end
+    set[0], had[0] = nil, nil
+    local entry = Runs.Entry(g.def)
+    local num, nth, runs, nums = Runs.Numbers(set, false, entry), Runs.Numbers(had, true), {}, {}
+    for k = #g, 1, -1 do
+      for _, q in ipairs(g[k].turn and PC.RunQuests(g[k].e) or NONE) do num[tonumber(q)], nth[tonumber(q)] = g[k].turn, g[k].turn end
+    end
     local function run(k)
       local r = runs[k]
       if not r then
@@ -290,7 +319,11 @@ function Runs.Build(lines, extra)
       if not t then t = {}; r.lines[l.pid] = t; r.plans[#r.plans + 1] = l.pid end
       if t[#t] ~= l.line then t[#t + 1] = l.line end
       local h = l.e and l.e.hint
-      if h and not r.hints[l.pid] then r.hints[l.pid] = h; r.hint = r.hint or h end
+      local was = r.hints[l.pid] -- (two lines of one plan on one run, as a wing each: both hints)
+      if h and not (was and was:find(h, 1, true)) then
+        r.hints[l.pid] = was and was .. "; " .. h or h
+        if r.hint == nil or r.hint == was then r.hint = r.hints[l.pid] end
+      end
     end
     local function want(q, l)
       local r = num[q] and run(num[q])
@@ -308,7 +341,7 @@ function Runs.Build(lines, extra)
         if k and (not least or k < least) then least = k end
       end
       if not own then -- (only leaving it ends the run)
-        local r = run(1)
+        local r = run(l.turn or 1)
         mark(r, l)
         r.open = true
       end
@@ -317,11 +350,15 @@ function Runs.Build(lines, extra)
         if q then
           want(q, l)
           if num[q] then addNeed(run(num[q]), n, l.pid) end
-        elseif not own or least then addNeed(run(least or 1), n, l.pid) end
+        elseif not own or least then addNeed(run(least or l.turn or 1), n, l.pid) end
       end
       for _, q in ipairs(list(l.e.quests)) do
         q = tonumber(q)
-        if num[q] and not named[q] then for _, n in ipairs(Runs.QuestNeeds(q, entry)) do addNeed(run(num[q]), n, l.pid) end end
+        if num[q] and not named[q] then
+          for _, n in ipairs(Runs.QuestNeeds(q, entry)) do addNeed(run(num[q]), n, l.pid) end
+          local npc = Runs.Stays(q, entry) and tonumber(list(list(qget(q, "finishedBy"))[1])[1]) -- (#1373: complete, its hand-in is left)
+          if npc then addNeed(run(num[q]), { t = "talk", npc = npc, q = q }, l.pid) end
+        end
       end
     end
     for _, x in ipairs(more) do
@@ -331,6 +368,7 @@ function Runs.Build(lines, extra)
       end
     end
     sort(nums)
+    local name = 0 -- (#1338: a run's number in its key is its first quest's of the whole plan: the second run is no new first one)
     for i, k in ipairs(nums) do
       local r, a = runs[k], PC.Def(g[1].e)
       if i == 1 then
@@ -343,11 +381,15 @@ function Runs.Build(lines, extra)
         end
       end
       sort(r.wants)
-      a.pk, a.run = format("DUNGEON:%s#%d", g.key, k), k
+      local own = not r.open and nth[r.wants[1]] or k
+      for _, q in ipairs(r.open and NONE or r.wants) do own = min(own, nth[q]) end
+      name = max(own, name + 1)
+      a.pk, a.run = format("DUNGEON:%s#%d", g.key, name), name
       a.plans, a.lines, a.needs, a.wants, a.logQuests, a.hint = r.plans, r.lines, #r.needs > 0 and r.needs or nil, r.wants, r.logQuests, r.hint
       a.quests = not r.open and #r.wants > 0 and r.wants or nil
       a.open, a.entry = r.open, entry
       if #r.plans > 1 and next(r.hints) then a.hints = r.hints end
+      if DR.Sides then DR.Sides.Place(a) end -- #1325: the door of the side its needs are on
       out[#out + 1] = a
     end
   end

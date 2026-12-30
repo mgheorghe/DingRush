@@ -75,15 +75,14 @@ local function otherDungeons(add, seen, dm)
 end
 
 -- #1161: your side's built-in attunement and key plans (DR.AttunePlans), by the level they open at
-local function attuneRows(add, R)
+local function attuneRows(add)
   local _, _, faction = DR.Plan.CharInfo()
   local f = tostring(faction or ""):sub(1, 1)
   for _, p in ipairs(DR.AttunePlans or {}) do
     if p.side:find(f, 1, true) then
-      local active = R ~= nil and R.code ~= nil and (R.attune == p.id or not R.attune and R.name == p.v.name)
       add({ kind = "attune", id = "attune:" .. p.id, plan = p, name = p.v.name, available = p.available, why = p.why, -- (#1227)
         detail = format("from level %d: %s", p.level, p.unlocks)
-          .. (p.available ~= false and p.why and ". " .. p.why or ""), active = active })
+          .. (p.available ~= false and p.why and ". " .. p.why or "") })
     end
   end
 end
@@ -115,7 +114,7 @@ function Plans.Remade(pid, v)
   end
   return nil
 end
-local function madeRows(add, R)
+local function madeRows(add)
   local _, _, faction = DR.Plan.CharInfo()
   for _, f in ipairs(families) do
     local ok, list = pcall(f.fn, faction)
@@ -123,8 +122,7 @@ local function madeRows(add, R)
     for _, p in ipairs(ok and type(list) == "table" and list or {}) do
       local id = "made:" .. f.id .. ":" .. tostring(p.id)
       add({ kind = "made", id = id, family = f.id, plan = p, name = p.name, available = p.available, why = p.why,
-        detail = tostring(p.detail or "") .. (p.available ~= false and p.why and ". " .. p.why or ""),
-        active = R ~= nil and R.fam == id })
+        detail = tostring(p.detail or "") .. (p.available ~= false and p.why and ". " .. p.why or "") })
     end
   end
 end
@@ -137,7 +135,7 @@ function Plans.List()
   local function add(e)
     e.pid = Plans.Key(e)
     e.on, e.since = Plans.IsOn(e), Plans.Since(e)
-    if DR.PlanPool.Holds(e.pid) then e.active = true end -- #1230
+    if e.kind ~= "builtin" and Plans.Runs(e.pid) then e.active = true end -- #1230
     Plans.LevelMark(e) -- #1240
     out[#out + 1] = e
   end
@@ -150,27 +148,24 @@ function Plans.List()
     add({ kind = "builtin", id = "builtin-dungeons", runs = true, name = "Level 60, with dungeons", variant = runs,
       detail = ownName() .. ", dungeon runs planned in", active = live and runs })
   end
-  local range = R and R.code and R.range or nil
   for lo = floor(DR.Nav.MyLevel() / SPAN) * SPAN, TOP - SPAN, SPAN do
     local from, to = math.max(1, lo), lo + SPAN
     add({ kind = "range", id = format("range:%d-%d", from, to), lo = from, hi = to, name = Plans.RangeName(from, to),
-      detail = "this part of your built-in plan", active = range ~= nil and range.lo == from and range.hi == to })
+      detail = "this part of your built-in plan" })
   end
   for k in pairs(Plans.OnKeys()) do -- (#1229: a ticked part under your level keeps its row)
     local a, b = k:match("^range:(%d+)%-(%d+)$")
     a, b = tonumber(a), tonumber(b)
     if a and floor(a / SPAN) < floor(DR.Nav.MyLevel() / SPAN) then
-      add({ kind = "range", id = k, lo = a, hi = b, name = Plans.RangeName(a, b), detail = "this part of your built-in plan",
-        active = range ~= nil and range.lo == a and range.hi == b })
+      add({ kind = "range", id = k, lo = a, hi = b, name = Plans.RangeName(a, b), detail = "this part of your built-in plan" })
     end
   end
-  local on = DR.PlanCode.Running()
   for i, p in ipairs(DR.PlanCode.Saved()) do
     add({ kind = "custom", id = "code:" .. i, index = i, name = tostring(p.name), custom = true,
-      detail = format("%d steps", tonumber(p.n) or 0), active = on ~= nil and on == p.name })
+      detail = format("%d steps", tonumber(p.n) or 0) })
   end
-  attuneRows(add, R)
-  madeRows(add, R)
+  attuneRows(add)
+  madeRows(add)
   local seen = {}
   local D = DR.Dungeon
   local _, _, faction = DR.Plan.CharInfo()
@@ -194,9 +189,8 @@ function Plans.Now(list)
   for _, e in ipairs(list or Plans.List()) do
     if e.active then return e.name, e.kind == "builtin" end
   end
-  local R, dm = onlyRec(), dungeonOn()
+  local dm = dungeonOn()
   if dm then return tostring(dm.name), false end
-  if R and R.code then return tostring(R.name or "a plan code") .. " (not saved)", false end
   return "a list of quests (/dr only)", false
 end
 
@@ -260,37 +254,8 @@ function Plans.Payload(e, left)
   return PC.FromStays(staysOf(e.runs == true), { name = ownName() .. (e.runs and ", with dungeons" or "") })
 end
 
--- Make the entry the plan that runs (the ticks are Plans.Select's and Plans.Tick's). -> true, or false and why
-function Plans.Run(e)
-  local D, PC = DR.Dungeon, DR.PlanCode
-  if e.kind == "custom" or e.kind == "range" or e.kind == "attune" or e.kind == "made" then
-    local v, why = Plans.Payload(e, true)
-    if not v then return false, tostring(why) end
-    if D and D.Stop then D:Stop("plan chosen") end
-    local n
-    n, why = PC.Run(v, e.name)
-    if not n then return false, tostring(why) end
-    local R = onlyRec()
-    if R and R.code == v then
-      if e.kind == "range" then R.range = { lo = e.lo, hi = e.hi } elseif e.kind == "attune" then R.attune = e.plan.id
-      elseif e.kind == "made" then R.fam = e.id end
-    end
-    return true
-  end
-  if e.kind == "dungeon" then
-    if not (D and D.Start) then return false, "dungeon mode is not loaded" end
-    if onlyRec() then DR.Only.Clear() end
-    local de = D.Entry(e.key)
-    if not de then return false, "no such dungeon" end
-    if not D.Guide(e.key) then -- #1160: no prep guide of yours: the dungeon's own plan holds its quests
-      local n, why = DR.PlanCode.Run(Plans.Payload(e, true), de.name)
-      if not n then return false, tostring(why) end
-      local R = onlyRec()
-      if R then R.dungeon = e.key end
-    end
-    if not D:Start(e.key) then return false, "no such dungeon" end
-    return true
-  end
+-- Built-in plan e is the one the live router plays, nothing else runs. -> true, or false and why
+function Plans.ToLeveling(e)
   local ok, why = Plans.SetRuns(e.runs == true)
   if not ok then return false, why end
   Plans.StopAll()
@@ -417,6 +382,43 @@ function Plans.Command(rest)
     if not ok then say("plans: " .. tostring(why)) end
   end
 end
+-- Ticked plans run now
+function Plans.Running()
+  local R = onlyRec()
+  return R ~= nil and R.code ~= nil
+end
+
+-- #1334: the plans without a chat line, one menu for the step window's icon, its plan line and the minimap button.
+-- -> { {text, fn} }: the list, import a code, export the route, and Stop while a plan runs
+function Plans.MenuEntries()
+  local out = { { "Plans", function() DR.PlansView.Open() end },
+    { "Import a plan code", function() DR.PlanCodeView.Open("paste") end },
+    { "Export my route", function() DR.PlanCode.Command("export") end } }
+  local R = Plans.Running() and onlyRec()
+  if R then
+    local many = #(R.pids or {}) > 1
+    out[#out + 1] = { many and "Stop the plans" or ("Stop " .. tostring(R.name or "the plan")), function()
+      if many then Plans.Back() else DR.Only.Clear() end
+      if DR.PlansView then DR.PlansView.Changed() end
+    end }
+  end
+  return out
+end
+
+-- The menu at owner (MenuUtil: no dropdown template, no popup, #138); none: the Plans page. In a fight: after it.
+function Plans.Menu(owner)
+  if InCombatLockdown and InCombatLockdown() then say("plans: after the fight") return false end
+  if MenuUtil and MenuUtil.CreateContextMenu then
+    local ok = pcall(MenuUtil.CreateContextMenu, owner, function(_, root)
+      root:CreateTitle("DingRush plans")
+      for _, e in ipairs(Plans.MenuEntries()) do root:CreateButton(e[1], DR.Safe("plans menu", e[2])) end
+    end)
+    if ok then return true end
+  end
+  DR.PlansView.Open()
+  return false
+end
+
 DR.commands.plans = function(rest)
   local ok, err = pcall(Plans.Command, rest)
   if not ok then DR:Error("plans command", err) end

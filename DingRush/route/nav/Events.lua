@@ -431,16 +431,6 @@ DR:On("QUEST_PROGRESS", function()
   if Nav:WantTurnIn(q) and IsQuestCompletable and IsQuestCompletable() then CompleteQuest() end
 end)
 
-local function choiceItemID(i)
-  local link = GetQuestItemLink and GetQuestItemLink("choice", i)
-  local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
-  if not id and GetQuestItemInfo then
-    local v = select(6, GetQuestItemInfo("choice", i))
-    if type(v) == "number" then id = v end
-  end
-  return id
-end
-
 DR:On("QUEST_COMPLETE", function()
   if not GetQuestID then return end
   local q = GetQuestID()
@@ -450,31 +440,17 @@ DR:On("QUEST_COMPLETE", function()
     if autoOn() then GetQuestReward(1) end
     return
   end
-  local step = Nav.steps[Nav.turninAt[q]]
-  local want = step and tonumber(step.reward)
-  if want and want > 0 then
-    for i = 1, n do
-      if choiceItemID(i) == want then
-        if autoOn() then GetQuestReward(i) end
-        return
-      end
-    end
-  end
-  -- new #132: the route names no reward (nothing writes step.reward): the gear evaluator picks (an empty slot, an
-  -- upgrade, else the best sale) and says which; it takes the reward itself only on a sure empty-slot or upgrade
-  -- verdict with every choice loaded.
+  -- #1328: 2+ choices are always the player's: name the gear evaluator's pick, never call GetQuestReward.
   local L = DR.Live
   local okP, pick = false, nil
   if L and L.RewardPick and GetQuestItemLink then
     okP, pick = pcall(L.RewardPick, L, n, function(i) return GetQuestItemLink("choice", i) end)
   end
   if okP and type(pick) == "table" then
-    say(format("reward for %s: take %s (%s)%s", Nav.QuestName(q), pick.name, pick.why,
-      (autoOn() and pick.sure) and "" or " - your pick"))
-    if autoOn() and pick.sure then GetQuestReward(pick.index) end
+    say(format("reward for %s: %s looks best (%s) - your pick", Nav.QuestName(q), pick.name, pick.why))
     return
   end
-  if autoOn() then say("pick a reward for " .. Nav.QuestName(q) .. " (the route doesn't name one)") end
+  if autoOn() then say("pick a reward for " .. Nav.QuestName(q)) end
 end)
 
 ---------------------------------------------------------------------------
@@ -488,7 +464,7 @@ local function questLogSnapshot()
     local info = infos[i]
     if info and not info.isHeader and info.questID then
       local parts = {}
-      for k, o in ipairs(C_QuestLog.GetQuestObjectives(info.questID) or {}) do
+      for k, o in ipairs(DR.LogObjectives(info.questID) or {}) do
         parts[k] = (o.numFulfilled or 0) .. "/" .. (o.numRequired or 0)
       end
       log[#log + 1] = {

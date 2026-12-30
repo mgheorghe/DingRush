@@ -232,6 +232,7 @@ function Plan.Current(p) return cur(p or Plan.Get()) end
 
 -- The runtime state (not saved): the hold's quest set, the clocks of the guard and of play. unheld: the hold is off
 -- for the plan being made (Replan:V6Build's last resort when no camp gives XP: never an empty window, new #95).
+-- away: {stay, set}, the hold is on your log and the next stay's quests (#1393, V6.AwayLine).
 Plan.rt = { hold = nil, holdFor = nil, xpT = nil, lastLv = nil, lastT = nil, unheld = nil }
 local rt = Plan.rt
 

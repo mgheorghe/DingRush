@@ -53,8 +53,8 @@ local function search()
   end
   local new, list = {}, {}
   for k, v in pairs(req) do new[k] = v end
-  for _, d in ipairs(req.tasks or req.defs) do if d.pcHint or open[keyOf(d)] then list[#list + 1] = d end end
-  new[req.tasks and "tasks" or "defs"] = list
+  for _, d in ipairs(req.tasks) do if open[keyOf(d)] then list[#list + 1] = d end end
+  new.tasks = list
   Pool.Search.Look(new)
 end
 
@@ -117,8 +117,8 @@ local function onLeg(S, line)
   for _, el in ipairs(line) do
     if el.key == L.key then
       if yards(at, S.from) <= min(K.LEG_YD, yards(at, el.at) / 4) then return nil end -- (still where it began)
-      local now = Pool.Cost.Leg(S, S.from, el.at)
-      return (now == DR.Only.K.FAR_SEC or now <= Pool.Cost.Leg(S, at, el.at) + K.OFF_SEC) and el or nil -- (FAR_SEC: not priced)
+      local now, was, far = Pool.Cost.Leg(S, S.from, el.at), Pool.Cost.Leg(S, at, el.at), DR.Only.K.FAR_SEC
+      return (now == far or was == far or now <= was + K.OFF_SEC) and el or nil -- (far: not priced, as from inside a dungeon)
     end
   end
   return nil
@@ -127,7 +127,7 @@ end
 -- line with what holds in front: the end of the leg you are on, else all you can do where you stand. line itself when
 -- it has them there already
 function H.Front(S, line)
-  if not line or #line < 2 or S.given then return line end
+  if not line or #line < 2 then return line end
   local here, yd, take, got = {}, DR.Search.K.STOP_YD, {}, {}
   local leg = onLeg(S, line)
   for _, el in ipairs(line) do
@@ -149,7 +149,7 @@ end
 
 -- line with every stop finished before it is left: a task at a place the line is at, ready by then, is done on that visit
 function H.Stops(S, line)
-  if not line or S.given then return line end
+  if not line then return line end
   local yd, out, got = DR.Search.K.STOP_YD, {}, {}
   local function ready(el)
     for p in pairs(el.pre) do if not got[p] then return false end end
@@ -178,7 +178,7 @@ H.OnLeg = onLeg
 function H.Hold(S, line, best, sec)
   H.next = nil
   local out = H.Front(S, best)
-  if out ~= best then best, sec = out, Pool.Cost.Play(S, out) end
+  if out ~= best then best, sec = out, (Pool.Search.Price(S, out)) end
   for k, el in ipairs(line) do if best[k] ~= el then return best, sec end end
   return line, sec
 end

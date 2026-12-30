@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: DingRush Use Spots
+## Notes: Where quest items are used (cMaNGOS, VMaNGOS, AllTheThings), for the big quest item button. Loaded on demand. Not part of the MIT core.
+## Author: MirceaDan
+## Dependencies: DingRush
+## Group: DingRush
+## LoadOnDemand: 1
+## X-License: GPL-3.0
+## X-Credits: cMaNGOS classic-db and VMaNGOS contributors (GPL), AllTheThings contributors (MIT)
+
+UseSpotData.lua

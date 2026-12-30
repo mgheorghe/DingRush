@@ -126,6 +126,10 @@ local function insideSpot(q, fb)
     local ins = areaInstance(a) -- #1165: the shared name of an area's entries (Blackrock Spire, not Lower)
     local e = ins and ins.e
     if e and tonumber(e.map) and tonumber(e.x) and tonumber(e.y) then
+      if DR.Sides then -- #1373: a wing's own door
+        local m, x, y = DR.Sides.Door(e.key, npc)
+        if m then return { map = m, x = x, y = y, npc = npc, inside = ins.name } end
+      end
       return { map = tonumber(e.map), x = tonumber(e.x), y = tonumber(e.y), npc = npc, inside = ins.name }
     end
   end
@@ -349,10 +353,11 @@ function Nav:ScanProgress()
     if q then
       local prev = lastObj[q]
       local now, gained = {}, {}
-      for o, obj in ipairs(C_QuestLog.GetQuestObjectives(q) or {}) do
+      for o, obj in ipairs(DR.LogObjectives(q) or {}) do
         local have = DR.Plain(obj.numFulfilled) or (obj.finished and 1 or 0)
         now[o] = have
-        if prev and prev[o] and have > prev[o] then gained[#gained + 1] = o end
+        -- (#1394: a skill-up is made anywhere: only the one that completes the quest moves the route)
+        if prev and prev[o] and have > prev[o] and (not obj.skill or objectivesDone(q)) then gained[#gained + 1] = o end
       end
       lastObj[q] = now
       if Nav.nearDone[q] and not objectivesDone(q) then Nav.nearDone[q] = nil end -- new #129: not finished any more

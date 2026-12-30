@@ -269,7 +269,8 @@ local PARTS = {
       local setup = key:find("^setup") ~= nil
       local dq = key:find("^dq%d") ~= nil -- #175: a quests tile row
       local dc = key:find("^dc%d") ~= nil -- #1233: the stop card's "I have a group"
-      local h = CreateFrame((key == "title" or key == "buff" or key == "dungeon" or setup or dq or dc) and "Button" or "Frame", nil, f)
+      local step = key:find("^next%d*$") ~= nil
+      local h = CreateFrame((key == "title" or key == "buff" or key == "dungeon" or setup or dq or dc or step) and "Button" or "Frame", nil, f)
       if key == "what" then -- the lure button (Fishing.lua) sits at the start of this row: leave it the clicks
         h:SetPoint("TOPLEFT", self.rows[key], "TOPLEFT", 20, 0)
         h:SetPoint("BOTTOMRIGHT", self.rows[key], "BOTTOMRIGHT", 0, 0)
@@ -290,8 +291,14 @@ local PARTS = {
         h:SetScript("OnClick", DR.Safe("nav dungeon click", function() UI:DungeonClick() end))
       end
       if dq then -- #175: a click opens the row's quest in the quest log (a plain call)
-        if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp") end
-        h:SetScript("OnClick", DR.Safe("nav quest row click", function() UI:QuestRowClick(key) end))
+        if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+        h:SetScript("OnClick", DR.Safe("nav quest row click", function(self, button)
+          if button == "RightButton" then UI:StepRowMenu(key, self) else UI:QuestRowClick(key) end
+        end))
+      end
+      if step then -- #1397: right-click: "Focus this quest"
+        if h.RegisterForClicks then h:RegisterForClicks("RightButtonUp") end
+        h:SetScript("OnClick", DR.Safe("nav step menu", function(self) UI:StepRowMenu(key, self) end))
       end
       if dc then
         if h.RegisterForClicks then h:RegisterForClicks("LeftButtonUp") end
@@ -373,6 +380,9 @@ local PARTS = {
         Nav:MailNext()
       elseif UI.tipIsAnswer and Nav then
         Nav.answer = nil
+      elseif DR.Plans.Running() then -- #1334: the plan's line is the way to the plans
+        DR.Plans.Menu(tb)
+        return
       end
       UI:Refresh()
     end))
@@ -517,7 +527,12 @@ local PARTS = {
     -- #86: clean up the quest log; the badge is the count of quests worth dropping
     local clean = iconButton(UI.ICONS.clean, "Clean up quest log (/dr cleanup)",
       function() if DR.Waste then DR.Waste.CleanupOpen(DR.Nav) end end)
-    clean:SetPoint("RIGHT", prof, "LEFT", -2, 0)
+    -- #1334: the plans without a chat line: the list, import a code, export, stop
+    local plans = iconButton(UI.ICONS.plans, "Plans: the list, import a plan code (/dr plans)",
+      function(btn) DR.Plans.Menu(btn) end)
+    plans:SetPoint("RIGHT", prof, "LEFT", -2, 0)
+    self.plansBtn = plans
+    clean:SetPoint("RIGHT", plans, "LEFT", -2, 0)
     clean:SetScript("OnEnter", DR.Safe("nav cleanup tip", function(self)
       if GameTooltip and DR.Waste then
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -535,14 +550,15 @@ local PARTS = {
     -- hover-only icons: it stays while an override is active.
     local chip = CreateFrame("Button", nil, f)
     chip:SetHeight(14)
-    chip:RegisterForClicks("RightButtonUp")
+    chip:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     local chipBg = chip:CreateTexture(nil, "BACKGROUND")
     chipBg:SetAllPoints(chip)
     chipBg:SetColorTexture(0, 0, 0, 0.6)
     local chipFs = chip:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     chipFs:SetPoint("CENTER", chip, "CENTER", 0, 0)
     chip:SetScript("OnClick", DR.Safe("override chip click", function(_, button)
-      if button == "RightButton" and DR.Overrides then DR.Overrides.ClearFirst() end
+      local l = UI.overrideChipList
+      if button == "RightButton" or (l and l[1].kind == "focus") then DR.Overrides.ClearFirst() end -- #1397: any click
     end))
     chip:SetScript("OnEnter", DR.Safe("override chip tip", function(btn)
       if GameTooltip and DR.Overrides then

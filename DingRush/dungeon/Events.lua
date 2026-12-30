@@ -252,6 +252,7 @@ do
         D.zonePending = nil
       end
     end
+    D.SeeSide(r, e.key, npc, guid) -- #1374: the side you are on, for the next boss
     if unit and type(r.killed) == "table" and r.killed[npc] and not (zone and r.zone and zone == r.zone) then
       local okD, dead = pcall(UnitIsDead, unit)
       local okH, hp = pcall(UnitHealth, unit)

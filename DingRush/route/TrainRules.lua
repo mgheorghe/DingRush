@@ -39,7 +39,6 @@ T.RULES = {
       { "Redemption", from = 2, normal = RAISE_RANK, price = "sec", sec = 2 },
       tank = {
         { "Righteous Fury", high = "the threat a tank holds" },
-        { "Blessing of Sanctuary", high = "a tank's blessing: less damage taken, damage back" },
         { "Blessing of Salvation", skip = "it sheds threat, the tank's job" },
       },
       healer = {
@@ -52,14 +51,14 @@ T.RULES = {
     },
     -- a shield tank (Forever): Righteousness, Consecration and Holy Shield; Devotion or Retribution Aura
     Protection = {
-      { "Exorcism", "Hammer of Wrath", skip = "a tank's mana goes to the seal and Consecration" },
+      { "Exorcism", normal = "undead and demons: over twice Consecration's damage for the mana on one target" },
+      { "Hammer of Wrath", normal = "a ranged finisher; twice Consecration's damage for the mana on one target" },
       { "Blessing of Salvation", skip = "it sheds threat, the tank's job" },
       { "Blessing of Light", "Seal of Light", skip = "a solo tank heals with Holy Light; Wisdom's mana is worth more" },
       { "Concentration Aura", skip = "a caster's aura; the tank keeps Devotion or Retribution" },
       { "Seal of the Crusader", from = 2, skip = "Righteousness is the tank's seal; rank 1 judges the debuff" },
       { "Holy Shield", high = "the tank's block and threat" },
       { "Righteous Fury", high = "the threat a tank holds" },
-      { "Blessing of Sanctuary", high = "a tank's blessing: less damage taken, damage back" },
       { "Devotion Aura", normal = "the tank's armor aura in a group" },
     },
     -- two-hander: Command or Righteousness, the Crusader judgement, Retribution Aura, Exorcism on undead
@@ -67,7 +66,6 @@ T.RULES = {
       { "Seal of Command", high = "Retribution's seal for a slow two-hander" },
       { "Blessing of Light", "Seal of Light", skip = "Wisdom's mana is worth more to a melee leveler" },
       { "Concentration Aura", skip = "a caster's aura; Retribution keeps its own" },
-      { "Blessing of Sanctuary", skip = "a tank's blessing" },
       { "Seal of the Crusader", normal = "the opener's judgement" },
     },
     -- the healer: Holy Light, Flash of Light, Holy Shock; Concentration in groups
@@ -77,7 +75,6 @@ T.RULES = {
       { "Cleanse", normal = "removes poisons, diseases and magic in groups" },
       { "Concentration Aura", normal = "casting without pushback in a group" },
       { "Blessing of Light", "Seal of Light", normal = "more healing, a Holy paladin's own" },
-      { "Blessing of Sanctuary", skip = "a tank's blessing" },
     },
   },
 
@@ -139,16 +136,16 @@ T.RULES = {
       { "Multi-Shot", normal = "a second shot and dungeon pulls" },
     },
     ["Beast Mastery"] = {
-      { "Immolation Trap", "Explosive Trap", from = 2, skip = "the pet tanks; trap ranks are Survival's" },
+      { "Immolation Trap", "Explosive Trap", from = 2, normal = "usable in combat, and more damage for the mana than a shot", low = true },
       { "Disengage", from = 2, skip = "the pet holds aggro" },
     },
     Marksmanship = {
       { "Aimed Shot", "Multi-Shot", high = "Marksmanship's shots" },
-      { "Immolation Trap", "Explosive Trap", from = 2, skip = "the pet tanks; trap ranks are Survival's" },
+      { "Immolation Trap", "Explosive Trap", from = 2, normal = "usable in combat, and more damage for the mana than a shot", low = true },
     },
     Survival = {
-      { "Raptor Strike", "Mongoose Bite", high = "Survival's melee" },
-      { "Counterattack", "Wyvern Sting", "Immolation Trap", "Explosive Trap", normal = "Survival's traps and melee" },
+      { "Raptor Strike", high = "Survival's melee" },
+      { "Mongoose Bite", "Counterattack", "Wyvern Sting", "Immolation Trap", "Explosive Trap", normal = "Survival's traps and melee" },
     },
   },
 
@@ -160,7 +157,7 @@ T.RULES = {
       { "Expose Armor", skip = "combo points a leveler spends on Eviscerate" },
       { "Sap", from = 2, skip = "rank 1 saps as well; later ranks only last longer" },
       { "Feint", from = 2, skip = "threat off for a raid; rank 1 for a group" },
-      { "Slice and Dice", high = "the leveling finisher: attack speed" },
+      { "Slice and Dice", normal = "attack speed for a long fight; most mobs die before it pays" },
       { "Pick Pocket", normal = "coins and lockboxes from humanoids", price = "copper", copper = 150 },
       { "Pick Lock", normal = "lockboxes, locked chests and doors: gold and the Lockpicking quests",
         price = "copper", copper = 300 },
@@ -205,7 +202,7 @@ T.RULES = {
     Shadow = {
       { "Smite", from = 2, skip = "Shadow casts Mind Blast and Mind Flay" },
       { "Holy Fire", skip = "a Holy nuke with no Shadow talent behind it" },
-      { "Shackle Undead", skip = "a Shadow priest kills the undead; shackling is a healer's dungeon job" },
+      { "Shackle Undead", normal = "dungeon crowd control on undead", low = true },
       { "Prayer of Healing", "Greater Heal", skip = "a healer's heals; Shadow shields and drains" },
       { "Devouring Plague", "Touch of Weakness", "Vampiric Embrace", high = "Shadow's damage and drain" },
     },
@@ -227,7 +224,9 @@ T.RULES = {
     _ = {
       { "Frost Resistance Totem", "Fire Resistance Totem", "Nature Resistance Totem",
         skip = "a resistance totem: no use while leveling" },
-      { "Windwall Totem", "Grounding Totem", "Sentry Totem", "Tranquil Air Totem", skip = "a PvP or raid totem" },
+      { "Windwall Totem", "Sentry Totem", "Tranquil Air Totem", skip = "a PvP or raid totem" },
+      { "Grounding Totem", normal = "takes a harmful spell off the party every 10 seconds", low = true },
+      { "Tremor Totem", normal = "dungeon fears", low = true },
       { "Disease Cleansing Totem", skip = "few diseases while leveling; Cure Disease does it" },
       { "Far Sight", skip = "scouting only" },
       { "Frostbrand Weapon", skip = "Rockbiter, Flametongue and Windfury hit harder" },
@@ -237,18 +236,14 @@ T.RULES = {
       { "Astral Recall", normal = "a second Hearthstone", price = "sec", sec = 400 },
       healer = {
         { "Healing Wave", "Lesser Healing Wave", "Chain Heal", "Mana Spring Totem", high = "a healer's heals and mana" },
-        { "Tremor Totem", normal = "dungeon fears" },
-      },
-      dps = {
-        { "Tremor Totem", skip = "breaks fears in dungeons: a healer's totem" },
       },
     },
-    -- melee: Rockbiter then Windfury, Earth and Flame Shock, Strength of Earth and Grace of Air
+    -- melee: Rockbiter then Windfury, Earth and Flame Shock, Strength of Earth and Windfury Totem
     Enhancement = {
-      { "Windfury Weapon", "Stormstrike", "Strength of Earth Totem", "Grace of Air Totem",
+      { "Windfury Weapon", "Stormstrike", "Strength of Earth Totem", "Windfury Totem",
         high = "Enhancement's melee" },
       { "Chain Lightning", skip = "Enhancement melees; its mana goes to shocks" },
-      { "Lightning Bolt", from = 5, skip = "Enhancement pulls with a low rank and melees" },
+      { "Lightning Bolt", from = 5, normal = "Maelstrom Weapon's free bolt (from 37) wants the top rank" },
     },
     Elemental = {
       { "Chain Lightning", "Flame Shock", "Searing Totem", high = "Elemental's damage" },
@@ -316,9 +311,9 @@ T.RULES = {
         skip = "no invisible mobs while leveling" },
       { "Sense Demons", skip = "tracking demons finds nothing a quest needs" },
       { "Eye of Kilrogg", skip = "scouting only" },
-      { "Curse of Tongues", "Curse of the Elements", "Curse of Shadow", "Curse of Recklessness",
-        skip = "a raid or PvP curse; Curse of Agony is the leveling one" },
-      { "Curse of Weakness", from = 2, skip = "Curse of Agony is the leveling curse" },
+      { "Curse of Tongues", "Curse of Shadow", "Curse of Recklessness", skip = "a raid or PvP curse" },
+      { "Curse of the Elements", normal = "10% more magic damage for 5 minutes, beside your Bane" },
+      { "Curse of Weakness", from = 2, skip = "Bane of Agony and Curse of the Elements do more" },
       { "Drain Mana", skip = "a mana drain: PvP" },
       { "Ritual of Doom", "Inferno", skip = "a raid summon" },
       { "Create Firestone", skip = "less than a Spellstone for the soul shard" },
@@ -329,11 +324,11 @@ T.RULES = {
       { "Ritual of Summoning", normal = "brings a party member to the dungeon", price = "sec", sec = 15 },
       { "Unending Breath", normal = "underwater quests", price = "sec", sec = 10 },
     },
-    -- Corruption, Curse of Agony, Drain Life, Shadow Bolt; Drain Soul as the execute
+    -- Corruption, Bane of Agony, Drain Life, Shadow Bolt; Drain Soul as the execute
     Affliction = {
       { "Siphon Life", high = "Affliction's drain" },
+      { "Immolate", from = 6, skip = "from 40 Wrack does more for less mana" },
       { "Drain Soul", normal = "Affliction's execute" },
-      { "Immolate", from = 3, skip = "Affliction's damage is its DoTs and drains" },
       { "Searing Pain", "Soul Fire", skip = "a fire nuke for Destruction" },
     },
     -- the Voidwalker tanks: Health Funnel, Demon Armor
@@ -345,6 +340,7 @@ T.RULES = {
     Destruction = {
       { "Searing Pain", "Immolate", "Conflagrate", "Shadowburn", high = "Destruction's nukes" },
       { "Soul Fire", normal = "a big opener for a soul shard" },
+      { "Create Firestone", normal = "2% spell crits and more Fire damage on your weapon" },
     },
   },
 
@@ -360,7 +356,7 @@ T.RULES = {
       tank = {
         { "Bear Form", "Dire Bear Form", "Growl", "Maul", "Swipe", "Demoralizing Roar", high = "a bear tank's tools" },
         { "Challenging Roar", "Frenzied Regeneration", "Bash", "Enrage", normal = "a bear's emergency tools" },
-        { "Shred", "Rake", "Ravage", "Pounce", "Ferocious Bite", "Tiger's Fury", "Claw", "Rip", from = 2,
+        { "Shred", "Rake", "Ravage", "Pounce", "Ferocious Bite", "Claw", "Rip", from = 2,
           skip = "a bear tank's ranks are Maul and Swipe" },
       },
       healer = {
@@ -374,7 +370,8 @@ T.RULES = {
       { "Tranquility", skip = "a healer's channel" },
       { "Hibernate", skip = "a Feral druid kills the beast" },
       dps = {
-        { "Cat Form", "Ferocious Bite", "Shred", "Tiger's Fury", high = "a cat's damage" },
+        { "Cat Form", "Ferocious Bite", "Shred", high = "a cat's damage" },
+        { "Cower", upto = 1, normal = "threat off in a group; rank 1 is enough", low = true },
         { "Rake", "Ravage", "Pounce", "Prowl", normal = "a cat's openers and bleeds" },
         { "Challenging Roar", skip = "an AoE taunt for a tank" },
         { "Swipe", from = 2, skip = "a bear's AoE; a cat fights one target" },
@@ -384,7 +381,7 @@ T.RULES = {
       { "Starfire", "Moonfire", "Insect Swarm", "Wrath", high = "Balance's nukes" },
       { "Hurricane", normal = "AoE" },
       { "Hibernate", normal = "dungeon crowd control on beasts and dragonkin" },
-      { "Claw", "Rip", "Shred", "Rake", "Ravage", "Pounce", "Ferocious Bite", "Tiger's Fury", "Maul", "Swipe",
+      { "Claw", "Rip", "Shred", "Rake", "Ravage", "Pounce", "Ferocious Bite", "Maul", "Swipe",
         from = 2, skip = "Balance casts; the form ranks are Feral's" },
     },
     -- the healer; solo it casts Wrath and Moonfire and fights in bear or cat form with low ranks
@@ -393,8 +390,8 @@ T.RULES = {
       { "Tranquility", normal = "the party heal" },
       { "Starfire", from = 2, skip = "a healer's mana goes to heals" },
       { "Hurricane", skip = "Balance's AoE" },
-      { "Shred", "Rake", "Ravage", "Pounce", "Ferocious Bite", "Tiger's Fury", "Rip", from = 2,
-        skip = "Restoration heals; Claw and Maul cover the form fights" },
+      { "Rip", "Ferocious Bite", normal = "the finishers of the cat you quest in" },
+      { "Shred", "Rake", "Ravage", "Pounce", from = 2, skip = "Restoration heals; Claw and Maul cover the form fights" },
     },
   },
 }

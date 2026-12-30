@@ -218,7 +218,7 @@ do
   -- Step s's objectives need only a few minutes more (by its minutes), or a few kills or items without them.
   function Nav:FewLeft(s)
     if not (s and s.type == "COMPLETE" and s.q and C_QuestLog and C_QuestLog.GetQuestObjectives) then return false end
-    local objs = C_QuestLog.GetQuestObjectives(s.q)
+    local objs = DR.LogObjectives(s.q)
     if type(objs) ~= "table" then return false end
     local want
     if type(s.obj) == "table" and #s.obj > 0 then
@@ -435,7 +435,7 @@ do
   function Nav:BindPull(n, map)
     local i = n.step
     local cur = self.steps[i]
-    if not cur or cur.type == "BIND" or cur.type == "HEARTH" or cur.type == "DUNGEON" then return false end
+    if not cur or cur.type == "BIND" or cur.type == "HEARTH" or cur.type == "DUNGEON" or cur.lpGoto then return false end
     for j = i + 1, min(#self.steps, i + K.BIND_LOOK) do
       local s = self.steps[j]
       if s.type == "HEARTH" then return false end
@@ -477,7 +477,7 @@ do
     self.bindText = text
     -- new #115 (item 15): an advised bind is a step you do now: the route's BIND step, further down than the
     -- next one, moves up in front, once per inn visit (a re-route would push it out of sight)
-    if text and self.bindPulled ~= inn.npc then
+    if text and self.bindPulled ~= inn.npc and not (cur and cur.lpGoto) then
       local i = n.step
       for j = i + 2, min(#self.steps, i + K.BIND_LOOK) do
         local s = self.steps[j]

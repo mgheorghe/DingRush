@@ -8,6 +8,8 @@ local tconcat, tsort = table.concat, table.sort
 local DOT, say, num, myLevel, classFile = D._.DOT, D._.say, D._.num, D._.myLevel, D._.classFile
 local slotLabel, invType, equippedSet, owned = D._.slotLabel, D._.invType, D._.equippedSet, D._.owned
 local armorOf, questDone, questInLog = D._.armorOf, D._.questDone, D._.questInLog
+-- The run, its kills and the next boss: Loot.lua (#1374)
+local run, questBossDown, needsBoss = D._.run, D._.questBossDown, D._.needsBoss
 -- Inside
 -- The dungeon you're in (an entry of the list), or nil.
 function D:Here()
@@ -31,90 +33,6 @@ function D:Here()
   if first then return first end
   if type(name) == "string" then return D.Find(name) end
   return nil
-end
-
--- The run in progress: dungeon mode's (DingRushLog.dungeon.run), else D.free (this session), so the boss
--- advice follows the kills without dungeon mode too.
-local function run()
-  local s = D:State()
-  if not s then return D.free, nil end
-  s.run = type(s.run) == "table" and s.run or nil
-  return s.run, s
-end
-
-function D:Killed(npc)
-  npc = tonumber(npc)
-  local r = run()
-  if r and npc then r.killed = r.killed or {}; r.killed[npc] = true end
-end
-
--- A quest boss counts as down once its quest objectives are done.
-local function questBossDown(b)
-  local N = DR.Nav
-  for _, q in ipairs(type(b.quests) == "table" and b.quests or {}) do
-    if questInLog(q) and N and N.ObjectivesDone and N.ObjectivesDone(q) then return true end
-  end
-  return false
-end
-
-local function needsBoss(b)
-  for _, q in ipairs(type(b.quests) == "table" and b.quests or {}) do
-    if questInLog(q) then return q end
-  end
-  return nil
-end
-D.NeedsBoss = needsBoss -- #902: the map's run list tags these
-
--- #901: one-of rows (b.one: the Ring of Law's announcer and its six bosses): one of a group down marks all of it down.
-function D.OneDown(list, killed)
-  local grp
-  for _, b in ipairs(list) do
-    if b.one and b.npc and killed[b.npc] then grp = grp or {}; grp[b.one] = true end
-  end
-  if not grp then return killed end
-  local out = {}
-  for k, v in pairs(killed) do out[k] = v end
-  for _, b in ipairs(list) do if b.one and b.npc and grp[b.one] then out[b.npc] = true end end
-  return out
-end
-
--- #901: whether D:NextBoss names boss b (index i, from = D.LastDown) once it is the first alive; the route's bosses.
-function D.WillName(b, i, from)
-  if b.trash or b.rare or questBossDown(b) then return false end
-  local need = needsBoss(b) ~= nil
-  return (not b.optional or need) and (i > (from or 0) or need)
-end
-
--- The index of the last plain boss you killed (0 when none): the ones before it that are still alive were skipped.
-function D.LastDown(list, killed)
-  local from = 0
-  for i, b in ipairs(list) do
-    if not b.trash and not b.rare and not b.optional and b.npc and killed[b.npc] then from = i end
-  end
-  return from
-end
-
--- The next boss in kill order that isn't down: required bosses, plus optional ones a quest in your log needs.
-function D:NextBoss(e)
-  e = e or self:Here() or self:Active()
-  if not e then return nil end
-  local list = type(e.bosses) == "table" and e.bosses or {}
-  local killed = D.OneDown(list, D.RunKilled(e))
-  -- new #115: a later boss down means the ones before it were skipped (a fast group), unless a quest of yours
-  -- still needs them
-  local from = D.LastDown(list, killed)
-  for i, b in ipairs(list) do
-    if not (b.npc and killed[b.npc]) and D.WillName(b, i, from) then
-      return b, i
-    end
-  end
-  return nil
-end
-
--- The run's kills for dungeon e ([npc] = true), the set D:NextBoss reads (#783: the map window and the Live line).
-function D.RunKilled(e)
-  local r = run()
-  return (r and type(e) == "table" and (r.key == nil or r.key == e.key) and r.killed) or {}
 end
 
 -- Inside the current DUNGEON step's dungeon, NOW is the first quest you will finish there, in kill order (#43).
@@ -247,7 +165,7 @@ do
     if not (e and type(e.bosses) == "table") then return nil end
     local nextB, nextI = D:NextBoss(e)
     local killed = killedSet(e)
-    local lastDown = D.LastDown(e.bosses, killed)
+    local _, lastDown = D.LastDown(e.bosses, killed)
     local title = tostring(e.name)
     if not mode and not D.WingKnown(e) then -- new #115: the wing is a guess: no boss rows until a creature or boss tells
       return { title = (title:gsub(" %- .*$", "")) .. DOT .. "which wing?", mode = false, key = e.key, bosses = {}, guess = true }
@@ -293,8 +211,7 @@ do
         local skipped = plain and not killed[b.npc or 0] and i < lastDown
         -- a quest boss whose quest is complete but not handed in is not killed: open, unless it lies before the next
         -- boss (or none is left)
-        local down = (b.npc and killed[b.npc]) or (plain and not skipped and ((nextI and i < nextI) or not nextB))
-          or (plain and questBossDown(b) and i < lastDown)
+        local down = (b.npc and killed[b.npc]) or (plain and questBossDown(b) and (not nextB or i < nextI or i < lastDown))
         local state = down and "done" or ((nextB ~= nil and nextB == b) and "next" or "")
         local name = b.trash and "Trash" or tostring(b.name)
         local mark = b.rare and "rare" or (b.optional and "optional" or nil)
@@ -849,4 +766,4 @@ do
 end
 
 -- #153: the locals the later parts use (each re-localizes them from D._)
-D._.run, D._.bossLine = run, bossLine
+D._.bossLine = bossLine

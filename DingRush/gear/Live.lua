@@ -49,7 +49,7 @@ local function statName(key)
 end
 
 function M.ClearCache()
-  G.linkCache = {}
+  G.linkCache, G.addsMemo = {}, nil
   G.scanCursor = nil
 end
 
@@ -590,9 +590,18 @@ function GM:Compare(spec, item, wornItem, mix, quick, pause)
   if not (E.Rides(item) and E.Rides(wornItem)) then -- mount speed is ride-only: no combat worth (#775)
     item, wornItem = E.Unmounted(item), wornItem and E.Unmounted(wornItem)
   end
-  return blended(char, mix, function(c, ctx)
+  local got = blended(char, mix, function(c, ctx)
     return verdict(c, wearOr(c, item), wearOr(c, wornItem), item, wornItem, ctx, quick, pause)
   end)
+  -- #1385: the margin is a share of what the worn piece adds, asked only inside the fixed one; an empty slot has none
+  local Ed, d = DR.GearEdge, got and tonumber(got.delta_pct)
+  if Ed and d and not quick and math.abs(d) < M.K.TIE_MARGIN then
+    if wornItem == nil then got.margin = 0
+    elseif wornItem.inv and d ~= 0 then -- (an equal piece needs no margin: strictly better or the same)
+      got.margin = Ed.Margin(self:AddsNow(spec, wornItem.inv), Ed.Enchanted(wornItem.link))
+    end
+  end
+  return got
 end
 
 -- #1047: what the piece worn in an inventory slot adds over that slot empty, as a share of the goal now; nil: none there
@@ -612,6 +621,18 @@ function GM:Adds(spec, inv)
     return { delta_pct = (now - M.GoalOn(c, without, ctx, s0)) / (now ~= 0 and now or 1) }
   end)
   return got and got.delta_pct or nil
+end
+
+-- GM:Adds, kept while the verdict's inputs stay the same (gear/Tip.lua T.Inputs: level, talents, worn gear, settings)
+function GM:AddsNow(spec, inv)
+  local T, name = DR.GearTip, type(spec) == "table" and (spec.key or spec.name) or spec
+  if not (T and T.Inputs) then return self:Adds(spec, inv) end
+  local t = T.Inputs(name, {})
+  for i = 1, 10 do t[i] = tostring(t[i]) end
+  local sig, key = table.concat(t, ";", 1, 10), tostring(name) .. ":" .. inv
+  if not G.addsMemo or G.addsMemo.sig ~= sig then G.addsMemo = { sig = sig } end
+  if G.addsMemo[key] == nil then G.addsMemo[key] = self:Adds(spec, inv) or false end
+  return G.addsMemo[key] or nil
 end
 
 -- #684: each item's gain as /api/gear/rank scores it (percent of the goal, one sheet), and the goal now.

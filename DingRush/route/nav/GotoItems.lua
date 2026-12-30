@@ -100,7 +100,7 @@ local function stepWants(s)
   local label = type(memo.label[tonumber(s.q)]) == "string" and memo.label[tonumber(s.q)]:lower()
   if not (label and type(s.obj) == "table" and s.obj[1]) then return true end
   local QL = _G.C_QuestLog
-  local ok, objs = pcall(function() return QL.GetQuestObjectives(s.q) end)
+  local ok, objs = pcall(function() return DR.LogObjectives(s.q) end)
   if not (ok and type(objs) == "table" and objs[1]) then return true end
   for _, i in ipairs(s.obj) do
     local o = objs[tonumber(i)]

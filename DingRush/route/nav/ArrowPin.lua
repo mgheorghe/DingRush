@@ -274,7 +274,7 @@ function Nav:HoldLive(a)
   if turnedIn(q) or not inLog(q) or objectivesDone(q) then return false end
   local oq, oi = tonumber(a.oq), tonumber(a.oi)
   if oq and oi and C_QuestLog and C_QuestLog.GetQuestObjectives then
-    local ok, list = pcall(C_QuestLog.GetQuestObjectives, oq)
+    local ok, list = pcall(DR.LogObjectives, oq)
     local o = ok and type(list) == "table" and list[oi] or nil
     if type(o) == "table" then
       local fin = DR.Plain(o.finished)
@@ -478,7 +478,7 @@ function Nav:Progress(s)
     return ((s.q and Nav.CraftDone(s.q, { s.craft.name })) and "|cff40ff40" or "|cffffffff") .. line .. "|r"
   end
   if not s or s.type ~= "COMPLETE" or not s.q or not inLog(s.q) then return nil end
-  local objs = C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(s.q)
+  local objs = DR.LogObjectives(s.q)
   if type(objs) ~= "table" then return nil end
   local want
   if type(s.obj) == "table" and #s.obj > 0 then

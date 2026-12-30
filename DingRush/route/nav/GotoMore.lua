@@ -29,8 +29,8 @@ local function areaUi(area)
   return ok and tonumber(ui) or nil
 end
 
--- The nearest spawn of the ids (NpcDB or ObjectDB) to ref (any one without ref or on another continent):
--- {map, x, y, id} or nil
+-- The nearest spawn of the ids (NpcDB or ObjectDB) to ref (any one without ref or on another continent, that one is
+-- away: true): {map, x, y, id} or nil
 local function nearestSpawn(db, ids, ref)
   local best, bestD, any
   for _, id in pairs(type(ids) == "table" and ids or {}) do
@@ -48,6 +48,7 @@ local function nearestSpawn(db, ids, ref)
       end
     end
   end
+  if any and not best then any.away = true end
   return best or any
 end
 Goto.NearestSpawn = nearestSpawn
@@ -204,7 +205,7 @@ end
 
 -- Steps the data places nowhere. An ACCEPT of a quest an item starts: where the item drops (or nothing to walk to: it
 -- is in your bags). Else, objectives or a giver with no spawn: the quest's zone, else near its hand-in. Fills a (a
--- goto def) in place.
+-- goto def) in place; nospot: the place is a guess.
 function Goto.NoPos(a)
   local q = tonumber(a.q)
   if not q then return end
@@ -225,7 +226,7 @@ function Goto.NoPos(a)
         src = p and dbGet(_G.ObjectDB, p.id, "name")
       end
       if p then
-        a.map, a.x, a.y, a.radius = p.map, p.x, p.y, HUNT_YD
+        a.map, a.x, a.y, a.radius, a.away = p.map, p.x, p.y, HUNT_YD, p.away
         note(format("%s starts it: it drops from %s", tostring(iname), tostring(src or "here")))
         return
       end
@@ -235,13 +236,13 @@ function Goto.NoPos(a)
   local zone = tonumber(dbGet(DR.Data.Quests(), q, "zoneOrSort"))
   local ui = zone and zone > 0 and areaUi(zone)
   if ui then
-    a.map, a.x, a.y, a.radius = ui, 50, 50, ZONE_YD
+    a.map, a.x, a.y, a.radius, a.nospot = ui, 50, 50, ZONE_YD, true
     note(format("no spot known: somewhere in %s", DR.ZoneName(ui)))
     return
   end
   local t = Nav.QuestieTurnin and Nav.QuestieTurnin(q)
   if t and hasPos(t) then
-    a.map, a.x, a.y, a.radius = t.map, t.x, t.y, HUNT_YD
+    a.map, a.x, a.y, a.radius, a.nospot = t.map, t.x, t.y, HUNT_YD, true
     note("no spot known: near its hand-in")
   end
 end
@@ -251,7 +252,7 @@ end
 local function pending()
   local R = type(DingRushLog) == "table" and DingRushLog.lpGoto
   if not (type(R) == "table" and type(R.defs) == "table") then return nil end
-  if time() - (tonumber(R.t) or 0) > Goto.K.TTL then return nil end
+  if Goto.Expired(R) then return nil end
   local out = {}
   for _, a in ipairs(R.defs) do
     if not a.done then

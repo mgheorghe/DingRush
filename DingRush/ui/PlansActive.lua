@@ -1,6 +1,6 @@
 -- PlansPage, part 1b (#1229): the character's active set of plans, DingRushLog.lpPlans: which are ticked, since when.
--- All ticked plans are equal and run as one: several share the task pool (#1230, DR.PlanPool), one alone runs as its own
--- code. A plan started elsewhere (/dr plan run) joins them; a quest list (/dr only) runs first, the ticked plans after it.
+-- All ticked plans are equal and run as one, in the task pool (#1230, DR.PlanPool), one alone too (#1338). Run on a plan
+-- code saves and ticks it; a quest list (/dr only) runs first, the ticked plans after it.
 local _, DR = ...
 local Plans = DR.Plans
 
@@ -36,7 +36,7 @@ function Plans.Key(e)
   return e.id
 end
 
--- The key of a plan record (DingRushLog.lpOnly); nil for a quest list and a code that is not saved
+-- The key of a run saved before #1338 (one code alone); nil for the pool, a quest list and a code that was never saved
 local function keyOf(R)
   if not (R and R.code) or R.pool then return nil end
   if type(R.range) == "table" then return "range:" .. tostring(R.range.lo) .. "-" .. tostring(R.range.hi) end
@@ -52,22 +52,32 @@ local function keyOf(R)
   return nil
 end
 
-Plans.KeyOf = keyOf
+-- The key and name such a run R goes on under in the pool; a code never saved is saved first, under a free name
+function Plans.Own(R)
+  local key, PC = keyOf(R), DR.PlanCode
+  for _, e in ipairs(key and Plans.List() or {}) do if e.pid == key then return key, e.name end end
+  local base = tostring(R.name or R.code.name or "my plan")
+  local name, n = base, 1
+  while PC.Find(name) or tonumber(name) do n = n + 1; name = base .. " (" .. n .. ")" end
+  local text = PC.Encode(R.code)
+  local i = text and PC.Save(name, text)
+  if i then name = PC.Saved()[i].name end
+  return "custom:" .. name, name
+end
 
--- Does plan pid run now: in the pool, as the one code in the route, or as dungeon mode
+-- Does plan pid run now: in the pool, or as dungeon mode
 function Plans.Runs(pid)
   local R = onlyRec()
   if R and R.pool then return DR.PlanPool.Holds(pid) or dungeonKey() == pid end
   return pid ~= nil and (keyOf(R) == pid or dungeonKey() == pid)
 end
 
--- What runs has its tick, one started elsewhere too
+-- A dungeon's mode started elsewhere has its tick too
 local function sync()
   local S = store()
   if busy then return S end
-  for _, k in pairs({ keyOf(onlyRec()) or false, dungeonKey() or false }) do
-    if k and not S.on[k] then S.on[k] = time(); dirty = true end
-  end
+  local k = dungeonKey()
+  if k and not S.on[k] then S.on[k] = time(); dirty = true end
   S.cur, S.dm = nil, nil -- (#1229's queue)
   if S.off and next(S.on) == nil and not onlyRec() then S.off = nil; dirty = true end -- (your leveling plan is back)
   return S
@@ -133,56 +143,60 @@ local function ticked()
   return out
 end
 
--- The pool's record of entry e: the one it has, the running code's, else a fresh one. -> rec, or nil and why
+-- The pool's record of entry e: the one it has, else a fresh one. -> rec, or nil and why
 local function record(e)
-  local Pool, R = DR.PlanPool, onlyRec()
+  local Pool = DR.PlanPool
   local st = Pool.State()
   if st and Pool.Plan(st, e.pid) then return Pool.Plan(st, e.pid) end
-  if R and keyOf(R) == e.pid then return Pool.FromRun(R, e.pid, e.name) end
   local v, why = Plans.Payload(e, true)
   if not v then return nil, tostring(why) end
   if DR.PlanCode.GoalMet(v.goal) then return nil, "its goal is reached already: " .. DR.PlanCode.GoalText(v.goal) end
   return Pool.NewPlan(e.pid, e.name, v)
 end
 
--- One plan left alone, or the first: it runs as it does by itself. -> true, or false and why
-local function alone(e, ended)
-  local R, D, Pool = onlyRec(), DR.Dungeon, DR.PlanPool
-  if Plans.Runs(e.pid) and not (R and R.pool) then return true end
-  local st = Pool.State()
-  if not (st and Pool.Plan(st, e.pid)) then
-    if ended and e.kind == "dungeon" and D.Guide(e.key) then DR.Only.Back("next plan") end -- (its prep goes into your route)
-    return Plans.Run(e)
-  end
-  Pool.Alone(e.pid)
-  if e.kind == "dungeon" and D and D.Start and not D.Guide(e.key) and onlyRec() then D:Start(e.key) end
-  return true
+-- A run saved before #1338 joins the pool now (the login does it after 3 s)
+local function settle()
+  local R = onlyRec()
+  if R and R.code and not R.pool then DR.Only.Install("plans") end
 end
 
--- The route follows the ticks: none, one alone, or the pool of several. ended: what ran just ended.
--- -> true when a ticked plan runs now
+-- Dungeon e alone, with a prep guide of yours: no plan of its own, its prep goes into your route
+local function guided(e, ended)
+  if ended then DR.Only.Back("next plan") end
+  if onlyRec() then DR.Only.Clear() end
+  return DR.Dungeon:Start(e.key)
+end
+
+-- The route follows the ticks: none, or the pool of them. ended: what ran just ended. -> true when a ticked plan runs now
 local function refill(why, ended)
-  local R = onlyRec()
-  if R and not R.pool and not keyOf(R) then return false end -- (a quest list or a code that is not saved: they wait)
+  settle()
+  local R, D, Pool = onlyRec(), DR.Dungeon, DR.PlanPool
+  if R and not R.code then return false end -- (a quest list: they wait)
   local on = ticked()
   if #on == 0 and R and store().side then DingRushLog.lpOnly, store().pool = nil, nil return false end -- (back beside leveling)
   while #on > 0 do
     local recs, bad, no = {}, nil, nil
-    if #on == 1 then
-      local ok, w = guarded("next", alone, on[1], ended)
-      if ok and (onlyRec() or dungeonKey()) then return true end
-      bad, no = 1, not ok and w or nil
+    local lone, st = #on == 1 and on[1].kind == "dungeon" and on[1] or nil, Pool.State()
+    if lone and not onlyRec() and dungeonKey() == lone.pid then return true end -- (its mode runs)
+    if lone and D.Guide(lone.key) and not (st and Pool.Plan(st, lone.pid)) then
+      if guarded("one", guided, lone, ended) then return true end
+      bad, no = 1, "no such dungeon"
     else
       for k, e in ipairs(on) do
         recs[k], no = record(e)
         if not recs[k] then bad = k break end
       end
-      if not bad then
-        local D = DR.Dungeon
-        if dungeonKey() then guarded("stop", D.Stop, D, "its plan joins the others") end
-        if not DR.PlanPool.Same(recs) then guarded("next", DR.PlanPool.Start, recs, why) end
-        return onlyRec() ~= nil
+    end
+    if not bad then
+      local dk = dungeonKey()
+      if dk and not (lone and lone.pid == dk) then guarded("stop", D.Stop, D, #on > 1 and "its plan joins the others" or "plan chosen") end
+      if not Pool.Same(recs) then guarded("next", Pool.Start, recs, why) end
+      if not onlyRec() then -- (none has a step left)
+        for _, e in ipairs(on) do drop(e.pid) end
+        return false
       end
+      if lone and lone.pid ~= dk and D.Start then guarded("next", D.Start, D, lone.key) end
+      return true
     end
     if no then say("plans: " .. on[bad].name .. " is off: " .. tostring(no)) end
     drop(on[bad].pid)
@@ -221,13 +235,13 @@ function Plans.PoolEnded(pids)
   return went
 end
 
--- Only's list or plan code ended (R, no longer in DingRushLog.lpOnly). -> true when a ticked plan took over
+-- Only's list or the pool ended (R, no longer in DingRushLog.lpOnly). -> true when a ticked plan took over
 function Plans.Ended(R)
   if busy then return busy == "next" end
-  local D, k, dk = DR.Dungeon, keyOf(R), dungeonKey()
+  local D, dk = DR.Dungeon, dungeonKey()
   local st = R and R.pool and DR.PlanPool.State()
-  while st and st.plans[1] do drop(st.plans[1].pid) end
-  if k then
+  while st and st.plans[1] do
+    local k = st.plans[1].pid
     drop(k)
     if k == dk and next(store().on) then guarded("stop", D.Stop, D, "its plan is done") end
   end
@@ -247,18 +261,27 @@ function Plans.Stopped(key)
   fire("ended")
 end
 
--- Plans ticked that wait for what runs (a quest list or a code that is not saved)
+-- Plans ticked that wait for what runs (a quest list)
 function Plans.Waiting()
   local S, n = sync(), 0
   for k in pairs(S.on) do if not Plans.Runs(k) and not Plans.Beside(k) then n = n + 1 end end
   return n
 end
 
+-- Why entry e can't start: nothing to run, or its goal is reached; nil when it can
+local function unfit(e)
+  local st = DR.PlanPool.State()
+  if st and DR.PlanPool.Plan(st, e.pid) then return nil end
+  local v, why = Plans.Payload(e, true)
+  if not v then return tostring(why) end
+  return DR.PlanCode.GoalMet(v.goal) and "its goal is reached already: " .. DR.PlanCode.GoalText(v.goal) or nil
+end
+
 local function refuse(e)
   if e.available == false then return tostring(e.why or "it can't be done now") end
 end
 
--- Tick a plan: alone it starts, else it joins the others. -> true, or false and why
+-- Tick a plan: it joins the ticked ones, one route for all. -> true, or false and why
 function Plans.Tick(e)
   if type(e) ~= "table" then return false, "no such plan" end
   if Plans.LevelTakes(e) then return Plans.LevelTick(e) end -- #1240: a goal of leveling, or beside it
@@ -275,17 +298,11 @@ function Plans.Tick(e)
     return true
   end
   if S.on[e.pid] then return true end
-  if onlyRec() or dungeonKey() then
-    local v, why = Plans.Payload(e, true)
-    if not v then return false, tostring(why) end
-    if DR.PlanCode.GoalMet(v.goal) then return false, "its goal is reached already: " .. DR.PlanCode.GoalText(v.goal) end
-    S.on[e.pid], dirty = time(), true
-    follow("plan ticked")
-  else
-    local ok, why = guarded("one", Plans.Run, e)
-    if not ok then return false, why end
-    sync()
-  end
+  no = unfit(e)
+  if no then return false, no end
+  S.on[e.pid], dirty = time(), true
+  follow("plan ticked")
+  sync()
   fire("on")
   return true
 end
@@ -301,9 +318,10 @@ function Plans.Untick(e)
     if S.side then follow("leveling unticked") end
   elseif not S.on[e.pid] then return Plans.LevelUntick(e)
   else
-    local D, R = DR.Dungeon, onlyRec()
+    settle()
+    local D, one = DR.Dungeon, DR.PlanPool.Lone()
     if dungeonKey() == e.pid then guarded("stop", D.Stop, D, "unticked") end
-    if R and keyOf(R) == e.pid then DR.Only.Clear()
+    if one and one.pid == e.pid then DR.Only.Clear()
     else
       if Plans.Beside(e.pid) then Plans.Replan("a plan beside leveling is off") end
       drop(e.pid)
@@ -315,21 +333,35 @@ function Plans.Untick(e)
   return true
 end
 
--- Only this plan (and your leveling plan after it), as Select always did. -> true, or false and why
+-- Only this plan (and your leveling plan after it): every other tick goes, a quest list and another dungeon's mode end; what
+-- it did already stays (#1338). -> true, or false and why
 function Plans.Select(e)
   if type(e) ~= "table" then return false, "no such plan" end
   local no = refuse(e)
   if no then return false, no end
-  local S = sync()
-  local ok, why = guarded("one", Plans.Run, e)
-  if ok then
-    local since = S.on[e.pid]
-    S.on, S.off, S.pool, S.side, dirty = {}, nil, nil, nil, true
-    if since and (onlyRec() or dungeonKey()) then S.on[e.pid] = since end
+  if e.kind == "builtin" then
+    local S = sync()
+    local ok, why = guarded("one", Plans.ToLeveling, e)
+    if ok then S.on, S.off, S.pool, S.side, dirty = {}, nil, nil, nil, true end
+    sync()
+    fire("select")
+    return ok, why
   end
+  settle()
+  no = unfit(e)
+  if no then return false, no end
+  local S, D, R = sync(), DR.Dungeon, onlyRec()
+  if dungeonKey() and dungeonKey() ~= e.pid then guarded("stop", D.Stop, D, "plan chosen") end
+  local others = {}
+  for k in pairs(S.on) do if k ~= e.pid then others[#others + 1] = k end end
+  for _, k in ipairs(others) do drop(k) end
+  S.off, S.side, dirty = nil, nil, true
+  S.on[e.pid] = S.on[e.pid] or time()
+  if R and not R.code then DingRushLog.lpOnly = nil end
+  if not refill("plan chosen") and R and not onlyRec() then DR.Only.Back("plan chosen") end
   sync()
   fire("select")
-  return ok, why
+  return true
 end
 
 -- Every tick off, back to the built-in plan the live router plays
@@ -341,8 +373,21 @@ function Plans.Back()
   fire("back")
 end
 
+-- Own plan `from` was saved again as `to` (the same name, maybe in other capitals) with payload v: ticked, it goes on with
+-- the new steps from where it was (#1338)
+function Plans.NewVersion(from, to, v)
+  settle()
+  if from ~= to then Plans.Moved(from, to) end
+  if not store().on["custom:" .. to] then return end
+  DR.PlanPool.Update("custom:" .. to, v)
+  dirty = true
+  sync()
+  fire("new version")
+end
+
 -- An own plan was renamed (to: its new name) or deleted (nil)
 function Plans.Moved(from, to)
+  settle()
   local S = store()
   local a, b = "custom:" .. tostring(from), to and "custom:" .. tostring(to) or nil
   if not S.on[a] or a == b then return end

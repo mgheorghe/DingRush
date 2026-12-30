@@ -500,6 +500,9 @@ function Caves:State(Nav, s, base)
   return info
 end
 
+-- "the Grizzled Den", but "Vulgara's Lair": a name with an owner takes no article
+function Caves.The(nm) return (nm:find("^[Tt]he ") or nm:find("'s ")) and nm or "the " .. nm end
+
 local function shortName(name) return (tostring(name or "a cave"):gsub("^[Tt]he ", "")) end
 
 -- "42.2, 53.2"
@@ -606,7 +609,7 @@ function Caves:Tip(Nav, s, q)
       .. " yet: look for a cave mouth near it, the arrow points at the target through the rock" } }
   end
   local nm = tostring(st.name)
-  local line = "Inside " .. (nm:find("^[Tt]he ") and "" or "the ") .. nm .. " (cave): "
+  local line = "Inside " .. Caves.The(nm) .. " (cave): "
     .. (st.entrance and "go in by the entrance" or "find the entrance")
   local ent = type(st.entrance) == "table" and st.entrance.x and st.entrance.y and st.entrance or nil
   local more = st.entrance and ("The target is underground: the arrow leads to the entrance"

@@ -160,6 +160,7 @@ end
 
 -- Recipes that can be part of the plan: learned, or learnable from a trainer or a vendor of your faction.
 local function plannable(r)
+  for _, t in ipairs(r.tools or {}) do if t == "Master Forge" then return false end end -- #1381: placed only at 300
   if r.learned then return true end
   local e = r.entry
   if not e then return false end

@@ -139,7 +139,7 @@ local function plan(spell, item)
   if not r then return false, name end
   local PC = DR.PlanCode
   local _, had = saved(r.id)
-  if had and PC.Running() == had.name then return true, "already your plan: " .. text end
+  if had and DR.Plans.Runs("custom:" .. had.name) then return true, "already your plan: " .. text end
   if had then name = had.name
   elseif PC.Find(name) then name = format("%s (%d)", name, r.id) end -- (never over a plan of the player's own)
   local v = { v = PC.VERSION, name = name, order = "router", steps = { step } }
@@ -150,7 +150,7 @@ local function plan(spell, item)
   PC.Saved()[i].recipe = r.id
   if busy() then return true, format("saved as %s, another plan is on: choose it in DingRush's Plans. %s", name, text) end
   local n
-  n, why = PC.Run(v, name)
+  n, why = PC.RunSaved(i)
   if not n then return false, tostring(why) end
   return true, "plan started: " .. text
 end

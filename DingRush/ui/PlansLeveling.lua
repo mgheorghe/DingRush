@@ -170,7 +170,7 @@ end
 function B.DungeonDue(key)
   for _, p in ipairs(B.Plans()) do
     for _, s in ipairs(p.v.steps) do
-      if not (passing(s) or PC.Adapt.EntryDone(s)) then
+      if not (passing(s) or PC.Adapt.EntryDone(s, p.v)) then
         if s.t == "dungeon" and (s.key or (PC.Dungeon(s.name) or NONE).key) == key then return true end
         break
       end
@@ -186,7 +186,7 @@ function B.Check()
     local done = PC.GoalMet(p.v.goal)
     if not done and p.v.goal == nil then
       done = true
-      for _, s in ipairs(p.v.steps) do if not (passing(s) or PC.Adapt.EntryDone(s)) then done = false break end end
+      for _, s in ipairs(p.v.steps) do if not (passing(s) or PC.Adapt.EntryDone(s, p.v)) then done = false break end end
     end
     if done then over[#over + 1] = p end
   end

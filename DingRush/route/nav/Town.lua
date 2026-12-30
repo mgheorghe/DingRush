@@ -597,7 +597,7 @@ DR:On("PLAYER_EQUIPMENT_CHANGED", function() if DR.UI then DR.UI:Soon() end end)
 local NO_NOTE = {}
 local function useText(s, q)
   if s.note and s.note ~= "" then return s.note end
-  for _, o in ipairs(C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(q) or {}) do
+  for _, o in ipairs(DR.LogObjectives(q) or {}) do
     if not o.finished and o.text and o.text ~= "" then return o.text end
   end
   local QD = DR.Data.Quests()
@@ -623,7 +623,8 @@ local function stepItem(s)
     if ok and link then
       local name = type(link) == "string" and link:match("%[(.-)%]") or tostring(link)
       local id = type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
-      return { id = id, name = name, link = link, icon = icon, text = useText(s, q) }
+      local lacks = id and DR.Actions and DR.Actions.Lacks and DR.Actions.Lacks(id) -- #1326
+      if not lacks then return { id = id, name = name, link = link, icon = icon, text = useText(s, q) } end
     end
   end
   local A = DR.Actions
@@ -645,7 +646,8 @@ function Nav:QuestItem()
     if it then return it end
   end
   local A, K = DR.Actions, DR.UI and DR.UI.BigItemK
-  local a = A and A.NearUse and K and A.NearUse(K.SHOW_YD, A.NowQuest(s))
+  local a = A and A.ReadyUse and A.ReadyUse() or A and A.SpotUse and K and A.SpotUse(K.SHOW_YD, A.NowQuest(s))
+  a = a or A and A.DungeonUse and A.DungeonUse() -- #1327
   return a and itemRec(a.item, NO_NOTE, a.q) or nil
 end
 

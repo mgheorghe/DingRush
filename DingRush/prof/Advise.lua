@@ -13,7 +13,8 @@ local adviseRank, aheadKey -- set and used only in this part
 -- The session review (#43) records the row's advice: an ad when it appears or changes.
 local function shown(p, adv)
   if type(adv) == "table" and adv.text and adv.kind ~= "noscan" and DR.Advice then
-    DR:Advice("craft", "craft:" .. tostring(p.name), adv.text, adv.recipe and { recipe = adv.recipe } or nil)
+    DR:Advice("craft", "craft:" .. tostring(p.name), adv.text, adv.recipe and { recipe = adv.recipe } or nil,
+      not Craft.ROW_KIND[adv.kind])
   end
   return adv
 end
@@ -200,6 +201,7 @@ function Craft:Note(p, side, ahead, myLevel, fallback)
     if fallback and fallback ~= "" then return adv.text .. DOT .. fallback end
     return adv.text
   end
+  if Craft.ROW_KIND[adv.kind] and DR.CraftLineHeld and DR.CraftLineHeld("craft:" .. tostring(p.name), adv.text) then return nil end -- #1400
   if Craft.ROW_KIND[adv.kind] then -- #109: the head, the why, the step (what fits the tile's two lines)
     return Craft.Row(adv, Craft.MATS and Craft.MATS.ROW_CHARS) or adv.text
   end

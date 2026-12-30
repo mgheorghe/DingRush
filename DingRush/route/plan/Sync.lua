@@ -746,11 +746,9 @@ Plan.OnStay(function(p, i, old, quiet) Plan.AnnounceStay(p, i, old, quiet) end)
 
 -- #654: the objective progress of stay c's quests in the log rose since the last look (a count, an objective done)
 local function objRose(c)
-  local f = C_QuestLog and C_QuestLog.GetQuestObjectives
-  if not f then return false end
   local n = 0
   for _, q in ipairs(c.quests or NO_LIST) do
-    local ok, objs = pcall(f, q)
+    local ok, objs = pcall(DR.LogObjectives, q)
     for _, o in ipairs(ok and type(objs) == "table" and objs or NO_LIST) do
       if type(o) == "table" then n = n + (tonumber(o.numFulfilled) or 0) + (o.finished and 1 or 0) end
     end

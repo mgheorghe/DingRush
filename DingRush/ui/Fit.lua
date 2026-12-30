@@ -4,8 +4,8 @@ local UI = DR.UI
 local format, floor, max, min = string.format, math.floor, math.max, math.min
 -- #153: the earlier parts' locals (UI._)
 local INNER, DOT, EM, EN, fmtK, refusedKey = UI._.INNER, UI._.DOT, UI._.EM, UI._.EN, UI._.fmtK, UI._.refusedKey
--- Fitting a row (#47). A row never wraps or resizes: the first form that fits its width at the
--- row's font size; else the shortest form at a smaller size, a point at a time down to the
+-- Fitting a row (#47; the grouped step rows are UI.NextFit's). It never wraps or resizes: the first form that fits its
+-- width at the row's font size; else the shortest form at a smaller size, a point at a time down to the
 -- row's floor; else that form cut with an ellipsis. The full text goes in the row's tooltip.
 local ELLIPSIS = "\226\128\166"
 local FIT_FLOOR = { what = 12, title = 12 } -- the objective 14 to 12, the title 15 to 12 (#142); the others 2 points down, never under 9

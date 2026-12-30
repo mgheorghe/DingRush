@@ -328,19 +328,7 @@ do
       local sum, src, known = 0, nil, 0
       for k, id in ipairs(ids) do
         if k > HUNT.RATE_SRC then break end
-        local v = rates and tonumber(rates[id])
-        local s = v and "plugin"
-        if v then
-          v = v / 1000
-        else
-          local fn = L.QD and L.QD.GetItemDroprate
-          if type(fn) == "function" then
-            local ok, r = pcall(fn, item, id)
-            if ok and type(r) == "table" then r = r[1] end
-            r = ok and tonumber(r)
-            if r and r > 0 then v, s = r / 100, "questie" end
-          end
-        end
+        local v, s = HUNT.RateOf(rates, item, id)
         local wt = (w and tonumber(w[id])) or 1
         if v then sum, known, src = sum + min(1, v) * wt, known + wt, src or s end
       end
@@ -818,7 +806,7 @@ do
     function CRAFT.Step(c)
       local s = { item = c.item, n = c.n, name = c.name, prof = c.prof, verb = c.verb, learned = c.learned, rank = c.rank,
         ups = floor((c.ups or 0) * 10 + 0.5) / 10, colour = c.colour, station = c.station, can = c.can, mats = {}, shop = {},
-        cost = floor((c.cost or 0) + 0.5), skill = c.skill, spell = c.spell,
+        cost = floor((c.cost or 0) + 0.5), skill = c.skill, spell = c.spell, skillTo = c.skillTo,
         buy = c.buy and { each = c.buy.each, from = c.buy.from } or nil }
       for _, m in ipairs(c.mats or NO_LIST) do s.mats[#s.mats + 1] = { item = m.item, name = m.name, need = m.need, have = m.have } end
       for _, b in ipairs(c.shop or NO_LIST) do

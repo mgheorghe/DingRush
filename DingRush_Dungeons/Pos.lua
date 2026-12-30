@@ -197,7 +197,7 @@ end
 -- Pos.Follow(map, e, st, dt, speed, cap) -> true when it moved st (#880): no facing but moving, the estimate walks
 -- Pos.Leg (a new one when its boss changes, #1088) by the distance run, stops at its end and carries the height (#1004);
 -- the radius grows ROUTE_DRIFT per yard up to cap. A fix is a new st: a new leg.
-function Pos.Follow(map, e, st, dt, speed, cap, zone)
+function Pos.Follow(map, e, st, dt, speed, cap, zone, reach)
   if not (st and dt and dt > 0 and speed and speed > 0) or st.r > K.ROUTE_MAX or st.src == "area" then return false end
   local _, nb = Pos.Goal(map, e)
   local who = nb and nb.name
@@ -213,13 +213,34 @@ function Pos.Follow(map, e, st, dt, speed, cap, zone)
     if st.src == "route" then st.src, st.who = "reckon", nil end
     return false
   end
-  local d = min(speed * min(dt, K.DT_MAX), f.len - f.at)
-  if zone and Pos.Room then d = Pos.Room.Hold(map, f, zone, f.at, f.at + d) - f.at end -- #1098: not out of the room you are in
+  local step = min(dt, K.DT_MAX)
+  local d = min(speed * step, f.len - f.at)
+  -- #1375: f.far, how far the yards run can have carried you (reach: the game's speed outside a fight), from a fix's f.at anew
+  local far = ((f.farAt == f.at and f.far) or f.at) + max(reach or speed, speed) * step
+  if zone and Pos.Room then -- #1098: not out of the room you are in
+    far = Pos.Room.Hold(map, f, zone, f.at, far)
+    d = Pos.Room.Hold(map, f, zone, f.at, f.at + d) - f.at
+  end
   f.at = f.at + d
+  f.far, f.farAt = min(f.len, max(far, f.at)), f.at
   st.x, st.y, st.z = along(f, f.at)
   st.src, st.who = "route", f.who
   st.r = max(st.r, min(st.r + d * K.ROUTE_DRIFT, cap or huge))
   return true
+end
+
+-- Pos.Ahead(st) -> the walk nodes of st's leg from the estimate to the farthest the yards run can have carried you
+-- (#1375); nil off a route, or with none in between.
+function Pos.Ahead(st)
+  local f = st and st.src == "route" and st.follow
+  if type(f) ~= "table" or not f.far or f.farAt ~= f.at or f.far <= f.at then return nil end
+  local out, s, pts = {}, 0, f.pts
+  for q = 1, #f.nodes do
+    s = s + dist(pts[2 * q - 1], pts[2 * q], pts[2 * q + 1], pts[2 * q + 2])
+    if s > f.far then break end
+    if s >= f.at then out[#out + 1] = f.nodes[q] end
+  end
+  return out[1] and out or nil
 end
 
 ---------------------------------------------------------------------------------------------------- runtime
@@ -580,8 +601,10 @@ function Pos.Tick(now)
   local areaR = boxes and Pos.AreaR(boxes)
   if not areaR then boxes = nil end
   local speed, cap = DR.Speed and DR.Speed(), areaR or Pos.MapR(map)
+  local reach = speed -- #1375: outside a fight every yard run can be a yard of the route
   if Pos.Fight then speed = Pos.Fight.Run(speed, dt) end -- #1091: a yard run in a fight is not a yard of progress
-  if state.st and not (not facing and Pos.Follow(map, e, state.st, dt, speed, cap, boxes and zone)) then
+  if Pos.Fight and Pos.Fight.on then reach = speed end
+  if state.st and not (not facing and Pos.Follow(map, e, state.st, dt, speed, cap, boxes and zone, reach)) then
     Pos.Reckon(state.st, dt, facing, speed, cap)
   end
   local zb = sv and sv.zones[zone]

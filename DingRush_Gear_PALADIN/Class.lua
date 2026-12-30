@@ -1157,7 +1157,7 @@ DR.GearMath.Register("PALADIN", {
               w = 0.25,
               wm = 0.0469,
               wp = 0,
-              wr = 0.025,
+              wr = 0.0625,
             },
           },
           src = "client",

@@ -148,7 +148,7 @@ Hints.CompassTo = compassTo
 -- "Underground in the Grizzled Den" and, with a learned entrance, ", entrance to the NW" (from the target).
 local function caveText(name, ent, x, y)
   local nm = tostring(name):gsub("^[Tt]he ", "")
-  local short = "Underground in the " .. nm
+  local short = "Underground in " .. DR.Caves.The(nm)
   local dir = ent and x and y and ent.x and ent.y and compassTo(x, y, ent.x, ent.y)
   -- #134: a reviewed entrance (CaveData.lua) is named by its spot
   if type(ent) == "table" and ent.seeded and ent.x and ent.y then
@@ -220,7 +220,7 @@ local function actLine(s, errand)
     if type(e) == "table" and e.q == q and type(e[1]) == "string" and count and (tonumber(count(id)) or 0) > 0 then
       local open = true
       if e.obj and C_QuestLog and C_QuestLog.GetQuestObjectives then
-        local ok, objs = pcall(C_QuestLog.GetQuestObjectives, q)
+        local ok, objs = pcall(DR.LogObjectives, q)
         local o = ok and type(objs) == "table" and objs[e.obj] or nil
         if type(o) == "table" and (DR.Plain(o.finished) or (tonumber(DR.Plain(o.numFulfilled)) or 0) >= (tonumber(DR.Plain(o.numRequired)) or 1)) then
           open = false
@@ -551,7 +551,7 @@ function Hints:CheckProgress()
   local s = Nav and Nav.Current and Nav:Current()
   if not (type(s) == "table" and (s.type == "COMPLETE" or s.type == "GRIND") and s.q) then return end
   if not (C_QuestLog and C_QuestLog.GetQuestObjectives) then return end
-  local ok, objs = pcall(C_QuestLog.GetQuestObjectives, s.q)
+  local ok, objs = pcall(DR.LogObjectives, s.q)
   if not (ok and type(objs) == "table") then return end
   local sum = 0
   for _, o in ipairs(objs) do sum = sum + (tonumber(type(o) == "table" and DR.Plain(o.numFulfilled)) or 0) end

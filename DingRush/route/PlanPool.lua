@@ -6,7 +6,7 @@ local Nav, PC, Pool = DR.Nav, DR.PlanCode, DR.PlanPool
 local Runs = Pool.Runs
 
 local format, tonumber, tostring, type, next, pairs, ipairs = string.format, tonumber, tostring, type, next, pairs, ipairs
-local min = math.min
+local min, max = math.min, math.max
 local hasPos, itemCount, turnedIn, inLog = Nav._.hasPos, Nav._.itemCount, Nav._.turnedIn, Nav._.inLog
 local NONE = {}
 local QUESTY = { ACCEPT = true, COMPLETE = true, TURNIN = true }
@@ -29,6 +29,7 @@ function Pool.Key(a)
 end
 
 local function satisfied(a)
+  if a.want and PC.Fetch.Got({ t = a.type:lower(), item = a.item, n = a.count }) then return true end -- (had in this run, #1336)
   local probe = {}
   for k, v in pairs(a) do probe[k] = v end
   return Nav:Satisfied(probe, false, nil) and true or false
@@ -46,6 +47,7 @@ local function wanted(P, key, a, p, i)
     P.tasks[#P.tasks + 1] = x
   elseif not hasPos(x) and hasPos(a) then x.map, x.x, x.y, x.npc = a.map, a.x, a.y, a.npc or x.npc end
   if a.hint and not x.hint then x.hint = a.hint end
+  if x ~= a and a.bring then Pool.Items.Merge(x, a.bring) end -- #1336
   local l = x.lines[p.pid]
   if not l then l = {}; x.lines[p.pid] = l; x.plans[#x.plans + 1] = p.pid end
   if l[#l] ~= i then l[#l + 1] = i end
@@ -58,7 +60,7 @@ local function count(P, x)
   for _, k in pairs(x.want) do n = n + k end
   local held = min(tonumber(P.held[x.pk]) or 0, tonumber(itemCount(x.item)) or 0)
   P.held[x.pk] = held > 0 and held or nil
-  n = n + held
+  n = min(n + held, P.most[x.pk] or n + held) -- (#1373: a quest two plans hand in takes its items once)
   local e = {}
   for k, v in pairs(x.entry) do e[k] = v end
   e.n = n
@@ -67,36 +69,55 @@ local function count(P, x)
   if x.get then x.getN = n end
 end
 
--- The plans' open lines as raw tasks. seqs[k]: plan k's tasks in line order, { pk, line, hold }; runs: the dungeon lines
+-- The one of a line's defs its own seconds (sec) are for: the quest's objective, else its hand-in, else the last
+local function timed(e, defs)
+  local best = defs[#defs]
+  for _, a in ipairs(PC.QUEST[e.t] and defs or NONE) do
+    if a.q == tonumber(e.q) and (a.type == "COMPLETE" or a.type == "TURNIN" and best.type ~= "COMPLETE") then best = a end
+  end
+  return best
+end
+
+-- The plans' open lines as raw tasks. seqs[k]: plan k's tasks in line order, { pk, line }; runs: the dungeon lines
 local function gather(P, skip)
   local seqs, lines, own = {}, {}, {}
   for _, p in ipairs(P.plans) do PC.OwnQuests(p.v.steps, own) end
+  local shares = Pool.Items.Shares(P) -- #1373
   for k, p in ipairs(P.plans) do
     local seq, lead = {}, {}
+    local again = not PC.Routed(p.v) and {} or nil -- (#1338: an exported route goes to a place, shop or run as often as it says)
+    local function nth(key) if again then again[key] = (again[key] or 0) + 1; return again[key] end end
     seqs[k] = seq
     local steps = PC.GoalMet(p.v.goal) and NONE or p.v.steps -- (a goal reached ends the plan's tasks)
     for i, e in ipairs(steps) do
       local hint = PC.Hint(e)
-      local mark = e.milestone == true or e.milestone == 1 or (e.t == "dungeon" and not PC.RunQuests(e))
-      if p.done[i] then lead = {}
+      if p.done[i] then
+        lead = {}
+        if e.t == "dungeon" then nth("DUNGEON:" .. tostring(PC.Def(e).key)) end -- (the next run of it is still the second)
       elseif hint then
         for _, a in ipairs(PC.Defs(e)) do a.pcHint = hint; lead[#lead + 1] = a end
       elseif e.t == "dungeon" then
-        lines[#lines + 1] = { pid = p.pid, line = i, e = e, lead = lead, seq = seq, at = #seq + 1 }
-        seq[#seq + 1] = { line = i, hold = mark }
+        lines[#lines + 1] = { pid = p.pid, line = i, e = e, lead = lead, seq = seq, at = #seq + 1, turn = nth("DUNGEON:" .. tostring(PC.Def(e).key)) }
+        seq[#seq + 1] = { line = i }
         lead = {}
       else
-        for _, a in ipairs(PC.Defs(e, own)) do
+        local defs = PC.Defs(e, own)
+        for _, a in ipairs(defs) do
           local key = Pool.Key(a)
+          local n = not QUESTY[a.type] and nth(key) or 1
+          if n > 1 then key = key .. "#" .. n end
           if not skip[key] then
-            a.sec = e.sec
+            a.sec = a == timed(e, defs) and e.sec or nil
             local x = wanted(P, key, a, p, i)
             if (a.type == "BUY" or a.type == "CRAFT") and a.item and not a.till then
               x.want, x.entry = x.want or {}, x.entry or e
               x.want[p.pid] = (x.want[p.pid] or 0) + (tonumber(e.n) or 1)
+              local s = shares[p.pid .. key]
+              if s then x.want[p.pid] = min(x.want[p.pid], s.n) end
+              x.takes = Pool.Items.Takes(x, s)
             end
             if #lead > 0 and not x.lead then x.lead, lead = lead, {} end
-            seq[#seq + 1] = { pk = key, line = i, hold = mark }
+            seq[#seq + 1] = { pk = key, line = i }
           end
         end
         lead = {}
@@ -116,10 +137,11 @@ local function runs(P, lines, skip)
   end
   if #lines > 0 then
     for _, x in ipairs(P.tasks) do
-      local e = x.type == "COMPLETE" and not satisfied(x) and Runs.DungeonOf(x.q)
+      -- (work the data places outside is no work of the run, whatever zone the quest is filed under: #1338)
+      local e = x.type == "COMPLETE" and (x.nospot or not hasPos(x)) and Runs.DungeonOf(x.q)
       if e and named[e.key] then
         extra[e.key] = extra[e.key] or {}
-        for _, pid in ipairs(x.plans) do extra[e.key][#extra[e.key] + 1] = { q = x.q, pid = pid, line = x.lines[pid][1] } end
+        for _, pid in ipairs(x.plans) do extra[e.key][#extra[e.key] + 1] = { q = x.q, pid = pid, line = x.lines[pid][1], over = satisfied(x) or nil } end
       end
     end
   end
@@ -141,10 +163,34 @@ local function runs(P, lines, skip)
       if mine then
         if not l.seq[l.at].pk then l.seq[l.at].pk = a.pk else l.seq[l.at].more = a.pk end
         if #l.lead > 0 and not a.lead then a.lead = l.lead end
+        if l.e.bring and l.seq[l.at].pk == a.pk then Pool.Items.Attach(l.e, { a }) end -- #1336
       end
     end
   end
   return alias
+end
+
+-- The next line from i on (d: 1 or -1) that is a step, no hint
+local function beside(steps, i, d)
+  i = i + d
+  while steps[i] and PC.Hint(steps[i]) do i = i + d end
+  return i
+end
+
+-- Standing at place task x does not end it while a step its author puts before it is open (#1338)
+local function early(P, x)
+  if x.type ~= "RUN" or x.till or x.fetch or x.get then return false end
+  for pid, lines in pairs(x.lines) do
+    local p = plan(P, pid)
+    local steps = p.v.steps
+    local function open(j) local e = steps[j]; return e and not PC.Hint(e) and not p.done[j] and not PC.Adapt.EntryDone(e, p.v) end
+    for _, i in ipairs(lines) do
+      if not PC.Routed(p.v) then for j = 1, i - 1 do if open(j) then return true end end end
+      for _, j in ipairs(list(steps[i].after)) do if open(tonumber(j)) then return true end end
+      if PC.Marked(steps[i]) and open(beside(steps, i, -1)) then return true end
+    end
+  end
+  return false
 end
 
 -- Drop what is done: a task the game calls done; a buy, craft or place then marks its lines done for good
@@ -152,8 +198,10 @@ local function sweep(P, alias)
   local kept = {}
   for _, x in ipairs(P.tasks) do
     if x.want then count(P, x) end
-    if alias[x.pk] or satisfied(x) then
+    if alias[x.pk] or satisfied(x) and not early(P, x) then
       P.byKey[x.pk] = nil
+      local r = x.bring and P.byKey[alias[x.pk] or ""]
+      if r and not satisfied(x) then Pool.Items.Merge(r, x.bring) end -- (#1336: the run does it, the run needs it)
       if not alias[x.pk] and not QUESTY[x.type] and x.type ~= "DUNGEON" then Pool.LineDone(P, x) end
     else kept[#kept + 1] = x end
   end
@@ -162,18 +210,19 @@ end
 
 -- Task x is done: no line of a plan asks for it again (P: a pool or its record)
 function Pool.LineDone(P, x)
+  if x.need then return end -- (#1336: made for a need, no line of its own)
   for pid, lines in pairs(x.lines) do
     local p = plan(P, pid)
-    for _, i in ipairs(p and lines or NONE) do -- (a dungeon line that names quests is done with them)
+    for _, i in ipairs(p and lines or NONE) do -- (a quest line, or a dungeon line that names quests, is done with them)
       local e = p.v.steps[i]
-      if not (e and e.t == "dungeon" and PC.RunQuests(e)) then p.done[i] = true end
+      if not (e and (PC.QUEST[e.t] or e.t == "dungeon" and PC.RunQuests(e))) then p.done[i] = true end
     end
   end
   for _, n in pairs(x.want or NONE) do P.held[x.pk] = (P.held[x.pk] or 0) + n end
 end
 
 -- What a craft uses: item made -> { [item] = n }, from your recipe books
-local function reagents(item)
+function Pool.Reagents(item)
   for _, book in pairs(type(DingRushLog) == "table" and list(DingRushLog.recipes) or NONE) do
     for _, r in pairs(type(book) == "table" and list(book.recipes) or NONE) do
       if type(r) == "table" and r.product == item and type(r.reagents) == "table" then return r.reagents end
@@ -182,14 +231,80 @@ local function reagents(item)
   return NONE
 end
 
--- The edges the game's facts give: put(before, after), both keys
-local function facts(P, seqs, alias, put)
+-- The items a task brings: bought, made, taken out of the bank, dropped in the run (for no quest: one a quest wants is
+-- that quest's run), or what its end tests
+local function brings(x)
+  local out = {}
+  local function add(it) if tonumber(it) then out[tonumber(it)] = true end end
+  if x.type == "BUY" or x.type == "CRAFT" then add(x.item) end
+  for _, it in ipairs(list(x.fetch)) do add(it.item) end
+  for _, m in ipairs(x.type == "DUNGEON" and list(x.needs) or NONE) do
+    local asked = tonumber(m.q)
+    for _, w in ipairs(list(m.who)) do asked = asked or tonumber(w.q) end
+    if not asked then add(m.item) end
+  end
+  local t = list(x.till)
+  for _, g in ipairs(t.t == "all" and list(t.of) or { t }) do if g.t == "item" then add(g.item) end end
+  return out
+end
+
+-- A task that raises something to a value: what it raises and the value (grind to 40 before grind to 45, #1335)
+local function rung(x)
+  local t = list(x.till)
+  if t.t == "skill" and not t.cap then return "skill:" .. tostring(t.prof), tonumber(t.rank) end
+  if t.t == "rep" then return "rep:" .. tostring(t.faction), tonumber(t.standing) end
+  if x.type == "GRIND" then return "level", tonumber(x.level or t.t == "level" and t.level) end
+end
+
+-- The lookups the edges share. has(t, q): the task of that stage, or the run that does it; ended(q, fn): fn on what ends
+-- quest q; a quest no task ends hands on what comes before it
+local function lookups(P, alias)
   local function has(t, q) local k = t .. ":" .. tostring(q); return P.byKey[k] and k or alias[k] end
-  local grinds, level = {}, tonumber(Nav.MyLevel()) or 0
-  for _, x in ipairs(P.tasks) do if x.type == "GRIND" and tonumber(x.level) then grinds[#grinds + 1] = x end end
-  table.sort(grinds, function(a, b) return a.level < b.level end)
-  for i = 2, #grinds do put(grinds[i - 1].pk, grinds[i].pk) end
+  local function ended(q, fn, seen)
+    if seen[q] or turnedIn(q) then return false end
+    seen[q] = true
+    local k = has("TURNIN", q) or has("COMPLETE", q)
+    if k then fn(k) return true end
+    local pr, got = Nav.Prereqs(q), false
+    for _, p in ipairs(pr and pr.all or NONE) do got = ended(p, fn, seen) or got end
+    local any = pr and pr.any or NONE
+    for _, p in ipairs(any) do if turnedIn(p) then return got end end
+    for _, p in ipairs(any) do if ended(p, fn, seen) then return true end end
+    return got
+  end
+  return has, ended
+end
+
+-- The edges the game's facts give: put(before, after), both keys. What a step needs, and nothing else (#1335)
+local function facts(P, seqs, alias, put)
+  local has, ended = lookups(P, alias)
+  local rungs, gives, level = {}, {}, tonumber(Nav.MyLevel()) or 0
+  for _, x in ipairs(P.tasks) do
+    local what, v = rung(x)
+    if v then
+      rungs[what] = rungs[what] or {}
+      table.insert(rungs[what], { pk = x.pk, v = v })
+    end
+    for it in pairs(brings(x)) do
+      gives[it] = gives[it] or {}
+      table.insert(gives[it], x.pk)
+    end
+  end
+  for _, r in pairs(rungs) do
+    table.sort(r, function(a, b) if a.v ~= b.v then return a.v < b.v end return a.pk < b.pk end)
+    for i = 2, #r do if r[i].v > r[i - 1].v then put(r[i - 1].pk, r[i].pk) end end
+  end
+  local grinds = rungs.level or NONE
   local D = DR.Data and DR.Data.Quests and DR.Data.Quests()
+  local function opens(q)
+    local ok, need = pcall(function() return tonumber(D and D.Get and D.Get(q, "requiredLevel")) end)
+    return ok and need or 0
+  end
+  local function reach(need, k) -- (the first grind that gets there, else the last)
+    if need <= level then return end
+    for i, g in ipairs(grinds) do if g.v >= need or i == #grinds then put(g.pk, k) break end end
+  end
+  local function item(it, k) for _, b in ipairs(gives[it] or NONE) do put(b, k) end end
   for _, x in ipairs(P.tasks) do
     local t, q, k = x.type, x.q, x.pk
     if t == "COMPLETE" then put(has("ACCEPT", q), k)
@@ -198,23 +313,32 @@ local function facts(P, seqs, alias, put)
       put(has("COMPLETE", q), k)
     elseif t == "ACCEPT" then
       local pr = Nav.Prereqs(q)
-      for _, p in ipairs(pr and pr.all or NONE) do put(has("TURNIN", p), k) end
-      local any, open = nil, false
-      for _, p in ipairs(pr and pr.any or NONE) do
-        if turnedIn(p) then open = true end
-        any = any or has("TURNIN", p)
+      for _, p in ipairs(pr and pr.all or NONE) do ended(p, function(b) put(b, k) end, { [q] = true }) end
+      local open = false
+      for _, p in ipairs(pr and pr.any or NONE) do open = open or turnedIn(p) end
+      for _, p in ipairs(open and NONE or pr and pr.any or NONE) do
+        if ended(p, function(b) put(b, k) end, { [q] = true }) then break end
       end
-      if not open then put(any, k) end
-      local ok, need = pcall(function() return tonumber(D and D.Get and D.Get(q, "requiredLevel")) end)
-      for _, g in ipairs(ok and need and need > level and grinds or NONE) do
-        if g.level >= need then put(g.pk, k) break end
-      end
+      reach(opens(q), k)
     elseif t == "DUNGEON" then
+      local own, need = {}, 0
+      for _, w in ipairs(x.wants or NONE) do own[w] = true end
       for _, w in ipairs(x.wants or NONE) do
         if not inLog(w) then
           if Runs.TakenOutside(w, P.plans) then put(has("ACCEPT", w), k) else put(k, has("ACCEPT", w)) end
+          need = max(need, opens(w))
+          local pr = Nav.Prereqs(w)
+          for _, l in ipairs(pr and { pr.all or NONE, pr.any or NONE } or NONE) do
+            for _, p in ipairs(l) do -- (what ends outside before a quest of this run; its own chain goes on inside)
+              if not own[p] and ended(p, function(b) put(b, k) end, { [w] = true }) and l == pr.any then break end
+            end
+          end
         end
+        put(k, has("COMPLETE", w))
+        put(k, has("TURNIN", w))
+        if not has("TURNIN", w) then for _, it in ipairs(Runs.Asks(w).items) do item(it, k) end end -- (handed in there)
       end
+      reach(need, k)
       for _, dq in ipairs(Runs.DoorQuests(x.entry)) do put(has("TURNIN", dq), k) end
       if x.run > 1 then
         for r = 1, x.run - 1 do
@@ -222,19 +346,22 @@ local function facts(P, seqs, alias, put)
           put(P.byKey[b] and b, k)
         end
       end
-    elseif t == "CRAFT" and x.item then
-      for it in pairs(reagents(x.item)) do put(has("BUY", it), k); put(has("CRAFT", it), k) end
-      for _, y in ipairs(P.tasks) do if y.type == "TRAIN" and y.prof and y.prof == x.prof then put(y.pk, k) end end
+    elseif t == "CRAFT" and x.item then for it in pairs(Pool.Reagents(x.item)) do item(it, k) end
+    end
+    for _, b in ipairs(list(x.bring)) do if b.item then item(b.item, k) end end -- #1336
+    if x.need and x.item then -- (what the bank has first, the rest is bought or made)
+      for _, y in ipairs(P.tasks) do if y.fetch and brings(y)[tonumber(x.item)] then put(y.pk, k) end end
     end
     if q and (t == "COMPLETE" or t == "TURNIN") then
-      for _, it in ipairs(Runs.Asks(q).items) do put(has("BUY", it), k); put(has("CRAFT", it), k) end
+      for _, it in ipairs(Runs.Asks(q).items) do item(it, k) end
     end
   end
-  for _, seq in ipairs(seqs) do -- (one line's own steps: the chain before a quest, an item before its use)
-    local last, line
+  for n, seq in ipairs(seqs) do -- (one line's own steps: the chain before a quest, an item before its use)
+    local last, line, first = nil, nil, {} -- first: the line that brought a task (a later quest names the chain again, #1338)
     for _, s in ipairs(seq) do
       local k = s.pk and (alias[s.pk] or s.pk)
-      if k and P.byKey[k] then
+      if k and P.byKey[k] and not first[k] then first[k] = s.line end
+      if k and P.byKey[k] and first[k] == s.line and not P.byKey[k].need then
         if last and line == s.line and not s.more then put(last, k) end
         last, line = k, s.line
       end
@@ -242,28 +369,71 @@ local function facts(P, seqs, alias, put)
   end
 end
 
--- The edges a plan's own rules give, inside that plan: a held line after all before it, all after it later; a code
--- marked "given" holds every line
+-- The edges a plan's author gives, inside that plan (#1335): `after` (the numbers of the steps it waits for), a `!` line
+-- between its two neighbours, and an exported route, which holds every line
 local function rules(P, seqs, alias, put)
   for n, seq in ipairs(seqs) do
-    local given = P.plans[n].v.order == "given"
-    local since, hold, i = {}, nil, 1
-    while i <= #seq do
-      local line, group = seq[i].line, {}
-      local held = given or seq[i].hold
-      while seq[i] and seq[i].line == line do
-        for _, k in ipairs({ seq[i].pk or false, seq[i].more or false }) do
-          k = k and (alias[k] or k)
-          if k and P.byKey[k] then group[#group + 1] = k end
+    local v, by, order = P.plans[n].v, {}, {}
+    for _, s in ipairs(seq) do
+      for _, k in ipairs({ s.pk or false, s.more or false }) do
+        k = k and (alias[k] or k)
+        if k and P.byKey[k] and not P.byKey[k].need then
+          if not by[s.line] then by[s.line] = {}; order[#order + 1] = s.line end
+          table.insert(by[s.line], k)
         end
-        i = i + 1
       end
-      for _, k in ipairs(group) do
-        for _, h in ipairs(hold or NONE) do put(h, k) end
-        if held then for _, b in ipairs(since) do put(b, k) end end
+    end
+    local function wait(a, b)
+      for _, k in ipairs(by[a] or NONE) do for _, l in ipairs(by[b] or NONE) do put(k, l) end end
+    end
+    if not PC.Routed(v) then for i = 2, #order do wait(order[i - 1], order[i]) end
+    else
+      for _, i in ipairs(order) do
+        for _, j in ipairs(list(v.steps[i].after)) do wait(tonumber(j), i) end
       end
-      if held and #group > 0 then since, hold = {}, group
-      else for _, k in ipairs(group) do since[#since + 1] = k end end
+      for i, e in ipairs(v.steps) do
+        if PC.Marked(e) then
+          wait(beside(v.steps, i, -1), i)
+          wait(i, beside(v.steps, i, 1))
+        end
+      end
+    end
+  end
+end
+
+-- The edges that are only likely, put last so that the author's word or a fact wins: a trainer before the crafts of its
+-- profession; a quest whose work the data puts in a run's dungeon; one a plan takes before and ends after a run that
+-- names no quest
+local function likely(P, seqs, alias, put)
+  local has, run = lookups(P, alias), {}
+  for _, x in ipairs(P.tasks) do
+    if x.type == "DUNGEON" and not run[x.key or ""] then run[x.key or ""] = x.pk end
+    if x.type == "TRAIN" and x.prof then
+      for _, y in ipairs(P.tasks) do if y.type == "CRAFT" and y.prof == x.prof then put(x.pk, y.pk) end end
+    end
+  end
+  if not next(run) then return end
+  for _, x in ipairs(P.tasks) do
+    local q = x.q
+    if (x.type == "ACCEPT" or x.type == "TURNIN") and not has("COMPLETE", q) and not satisfied({ type = "COMPLETE", q = q }) then
+      local e = Runs.DungeonOf(q)
+      local k = e and run[e.key]
+      if k and x.type == "TURNIN" then put(k, x.pk)
+      elseif k and Runs.TakenOutside(q, P.plans) then put(x.pk, k) end
+    end
+  end
+  for n, seq in ipairs(seqs) do
+    local taken = {}
+    for i, s in ipairs(seq) do
+      local x = s.pk and P.byKey[s.pk]
+      if x and x.type == "ACCEPT" then taken[x.q] = x.pk
+      elseif x and x.type == "DUNGEON" and not PC.RunQuests(P.plans[n].v.steps[s.line]) then
+        for j = i + 1, #seq do
+          local q = tostring(seq[j].pk):match("^TURNIN:(%d+)$")
+          local a = q and taken[tonumber(q)]
+          if a and not has("COMPLETE", q) then put(a, s.pk); put(s.pk, seq[j].pk) end
+        end
+      end
     end
   end
 end
@@ -344,24 +514,81 @@ end
 -- The pool of plan records { pid, name, v, done }. held, skip: the run record's (docs/PLANPOOL.md). -> { plans, tasks
 -- (an order that keeps after, every plan in front), byKey, held, tails (the hints after a plan's last task) }
 function Pool.Build(plans, held, skip)
-  local P = { plans = plans, tasks = {}, byKey = {}, held = held or {}, tails = {} }
+  local P = { plans = plans, tasks = {}, byKey = {}, held = held or {}, tails = {}, most = {} }
   skip = skip or NONE
   for _, p in ipairs(plans) do p.done = p.done or {} end
   local seqs, lines = gather(P, skip)
   local alias = runs(P, lines, skip)
   sweep(P, alias)
+  Pool.Items.Add(P, skip) -- #1336
+  edges(P, function(put) rules(P, seqs, alias, put) end) -- (first: the author's word wins over a fact it contradicts)
   edges(P, function(put) facts(P, seqs, alias, put) end)
-  P.tasks = edges(P, function(put) rules(P, seqs, alias, put) end)
+  P.tasks = edges(P, function(put) likely(P, seqs, alias, put) end)
   return P
 end
 
+local function oneStop(a, b)
+  if hasPos(a) and hasPos(b) then return a.map == b.map and a.x == b.x and a.y == b.y end
+  return a.ah and b.ah and not hasPos(a) and not hasPos(b)
+end
+
+-- The items with no place go into the order out: right in front of the first that needs it, else of the next one its plan
+-- names, else last; the auction house buys then join its first visit (#1335). def(v): v's task; needs(y, v)
+function Pool.Loose(out, loose, def, needs)
+  local free = {}
+  for _, v in ipairs(loose) do free[v] = true end
+  local function low(v) -- the place in out of the last one v waits for, through others with no place
+    local lo, stack, seen = 0, { v }, { [v] = true }
+    while #stack > 0 do
+      local a = table.remove(stack)
+      for j, y in ipairs(out) do if needs(a, y) then lo = max(lo, j) end end
+      for _, y in ipairs(loose) do if not seen[y] and needs(a, y) then seen[y] = true; stack[#stack + 1] = y end end
+    end
+    return lo
+  end
+  for i = #loose, 1, -1 do
+    local v, to = loose[i], nil
+    for j, y in ipairs(out) do if needs(y, v) then to = j break end end
+    if not to then
+      local best
+      for j, y in ipairs(out) do
+        local l = Pool.Later(def(y), def(v))
+        if l and (not best or l < best) then best, to = l, j end
+      end
+      to = max(to or #out + 1, low(v) + 1)
+      while out[to] and out[to - 1] and oneStop(def(out[to - 1]), def(out[to])) do to = to + 1 end -- (never in the middle of a stop)
+    end
+    table.insert(out, to, v)
+  end
+  local at
+  for j = 1, #out do
+    if def(out[j]).ah then
+      if not at then at = j
+      elseif free[out[j]] and low(out[j]) <= at then
+        at = at + 1
+        table.insert(out, at, table.remove(out, j))
+      end
+    end
+  end
+  return out
+end
+
+-- How many lines after b a comes in a plan that wants both; nil when in none
+function Pool.Later(a, b)
+  local best
+  for pid, l in pairs(b.lines or NONE) do
+    local d = a.lines and a.lines[pid] and a.lines[pid][1] - l[1]
+    if d and d > 0 and (not best or d < best) then best = d end
+  end
+  return best
+end
+
 -- An order's first draft, nearest stop first, then 2-opt and or-opt; Pool.Order (route/PlanPoolSearch.lua, #1231) goes on
--- from it. req: as there. -> the tasks or defs in order
+-- from it. req: as there. -> the tasks in order
 function Pool.FirstOrder(req)
-  if not req.tasks then return PC.Adapt.Order(req.R, req.defs, req.nextPt) end
-  local placed, at, floating = {}, {}, {}
+  local placed, at, floating, loose = {}, {}, {}, {}
   for _, x in ipairs(req.tasks) do
-    if hasPos(x) then placed[#placed + 1] = x; at[x.pk] = #placed else floating[x.pk] = x end
+    if hasPos(x) then placed[#placed + 1] = x; at[x.pk] = #placed else floating[x.pk], loose[#loose + 1] = x, x end
   end
   local preds = {}
   for i, x in ipairs(placed) do -- (a task with no place hands on what it waits for)
@@ -374,16 +601,8 @@ function Pool.FirstOrder(req)
     preds[i] = p
   end
   local out = {}
-  for _, i in ipairs(DR.Only.OrderDefs(placed, preds, req.from)) do out[#out + 1] = placed[i] end
-  for k = #req.tasks, 1, -1 do -- (it goes right in front of the first task that needs it, else last)
-    local x = req.tasks[k]
-    if floating[x.pk] then
-      local to = #out + 1
-      for j, y in ipairs(out) do if y.after[x.pk] then to = j break end end
-      table.insert(out, to, x)
-    end
-  end
-  return out
+  for _, i in ipairs(DR.Only.OrderDefs(placed, preds, req.from, req.to)) do out[#out + 1] = placed[i] end
+  return Pool.Loose(out, loose, function(x) return x end, function(y, x) return y.after[x.pk] end)
 end
 
 -- The names of the plans a task or a route step is for, in list order ("for Onyxia attunement")

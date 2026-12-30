@@ -16,6 +16,7 @@ do
     -- MS, FIGHT_MS: the plan's slice in ms per frame (out of, in a fight)
     local K = { MS = 4, FIGHT_MS = 1, AHEAD = 3, GRAY = 5, RED = 2, NEAR_MAX = 40, HUB_YD = 350, REACH_YD = 900,
       MAX_NEW = 10, MAX_LOG = 12, LOW = 2, KILLS = 8, USES = 5, USE_SEC = 12, ITEMS = 6,
+      UNKNOWN_SEC = 120,  -- #1398: a quest's objectives with no known source: their time
       ATT_SEC = 90,       -- new #115: an objective ATT places (no spawn data): its time at the place
       TALK_SEC = DR.Model.K.TALK_SEC, HANDIN_SEC = DR.Model.K.HANDIN_SEC, RADIUS = 80, EMPTY_RETRY = 60, DONE_RETRY = 60, MAP_GAP = 30,
       LOW_GAP = 20, SAME_GAP = 120, MIN_GAP = 3, CACHE_SEC = 43200, WAIT_SEC = 15, SRC_MAX = 6, CHAIN_PASSES = 3,
@@ -450,7 +451,7 @@ do
     function Replan.EnderIsPlace(q)
       q = tonumber(q)
       local f = q and facts(q)
-      if not (f and PEN.WorkOutside(f) and f.noObj) then return false end
+      if not (f and PEN.WorkOutside(f) and f.noObj) or DR.SkillObjective(q) then return false end
       local QL = C_QuestLog
       local ok, objs = false, nil
       if QL and QL.GetQuestObjectives then ok, objs = pcall(QL.GetQuestObjectives, q) end

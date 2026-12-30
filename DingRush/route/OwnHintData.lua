@@ -915,7 +915,7 @@ DR.OwnHints = {
   [5763] = { turnin = "Hemet is in Stranglethorn, north of Grom'gol Base Camp." },
   [5801] = { objective = "Forge the key at the lava lake on Fire Plume Ridge, in front of Blazerunner's cave." },
   [5846] = { objective = "Artist Renfray is on the island of Caer Darrow, in the central Plaguelands." },
-  [5848] = { objective = "The painting hangs behind the twin-moons painting, in the Scarlet Bastion in Stratholme." },
+  [5848] = { objective = "In Archivist Galford's room in the Scarlet Bastion, behind the painting of the twin moons." },
   [5861] = { objective = "Myranda lives at Uther's Tomb, south in the Plaguelands." },
   [5862] = { objective = "Taelan is inside Mardenholde Keep, north at Hearthglen." },
   [5863] = { objective = "The Dunemaul ogre compound lies south of Andi Lynn." },

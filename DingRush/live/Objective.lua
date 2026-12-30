@@ -336,8 +336,11 @@ function Live:DropInfo(q, ob, mobId)
     local spec = type(qi) == "table" and type(qi.obj) == "table" and qi.obj[ob.i]
     ek, ed = DR.DropCounts(spec, { kills = r.k, drops = r.d, k0 = r.k0, d0 = r.d0 })
   end
+  local sole = self:SoleSource(ob)
+  if sole then prior, pn, src, npc, est, ek, ed = nil end -- #1401: only your own count
   local e = Live.DropEstimate(prior, pn, r.k, r.d, ob.need - ob.have, r.z, ek, ed)
-  e.src, e.npc, e.pn = src, npc, pn
+  e.src, e.npc, e.pn, e.sole = src, npc, pn, sole
+  if sole and not e.p then e.dry, e.odds = nil, nil end
   -- an estimate until your own kills outweigh it and one of them dropped it
   e.est = est and e.p and not (e.drops > 0 and e.kills > (pn or K.PRIOR_N)) or nil
   return e
@@ -399,6 +402,8 @@ function Live:ObjectiveLine(q, ob, mob)
       tip[#tip + 1] = { "Seen", format("%d drop%s in %d kill%s", e.drops, e.drops == 1 and "" or "s", e.kills,
         e.kills == 1 and "" or "s") }
       tip[#tip + 1] = { "Kills left", format("~%d \194\183 %d or fewer 4 in 5", e.killsLeft, e.p80 or e.killsLeft) }
+    elseif e.sole then
+      forms[1] = head
     else
       forms[1] = format("%s - %d more%s", head, left, dry)
       tip[#tip + 1] = { "Drop rate", "not known yet" }
@@ -411,7 +416,7 @@ function Live:ObjectiveLine(q, ob, mob)
   else
     -- new #132: places visited or used one by one are 0/1 objectives each: say how many of the quest's are left
     local lo = type(self.logOpen) == "table" and self.logOpen[q] or nil
-    local okT, all = pcall(C_QuestLog.GetQuestObjectives, q)
+    local okT, all = pcall(DR.LogObjectives, q)
     -- (only objectives of this kind that need one each: "Named Mob slain 0/1" beside "Some Item 0/8" is not "2 of 2")
     local nOpen, total = 0, 0
     for _, o in ipairs(type(lo) == "table" and lo or {}) do
@@ -441,7 +446,7 @@ end
 
 -- Open objectives of quest q, each with its source mobs; notes progress and drops on the way.
 function Live:OpenObjectives(q, now)
-  local objs = C_QuestLog.GetQuestObjectives(q)
+  local objs = DR.LogObjectives(q)
   if type(objs) ~= "table" or #objs == 0 then return {} end
   local s = self.step
   local sources = self:QuestSources(q)
@@ -496,7 +501,7 @@ function Live:ScanLog(now)
   -- #182: one scan per quest log change (DR.Gen.quest), step and number of entries; again after Live.MEMO_SEC
   local QL = C_QuestLog
   local nE = DR.QuestLogInfos().n -- #186
-  local mkey = DR.Gen.Key("quest", "step") .. ":" .. nE .. (inCombat() and ":c" or "") -- (secret objectives in combat)
+  local mkey = DR.Gen.Key("quest", "step", "skills") .. ":" .. nE .. (inCombat() and ":c" or "") -- (secret objectives in combat)
   local m = Live.MemoHit("scanlog", mkey, now)
   if m and m.v == QL.GetQuestObjectives and m.log then self.logOpen = m.log return end
   local log = {}
@@ -602,6 +607,7 @@ function Live:TickObjective(out, map, px, py)
   local okG, ground = true, false
   if aq and N and N.OnStepGround then okG, ground = pcall(N.OnStepGround, N, s) end
   if not okG then DR:Error("live step ground", ground) ground = false end
+  if aq and not ground and s and s.q ~= aq then ground = self:SharedGround(s, map, px, py) end -- #1395
   if aq and not ground and not (s and s.q == aq and (s.type == "COMPLETE" or s.type == "GRIND")) then
     local ob = findOpen(self.logOpen[aq], ai)
     if ob then
@@ -818,7 +824,7 @@ function Live:HuntPoints(ob, map)
       end
     end
   end
-  huntPts[ck] = pts
+  if #pts > 0 or (DR.Data and DR.Data.ZonesReady and DR.Data.ZonesReady()) then huntPts[ck] = pts end
   return pts
 end
 

@@ -491,7 +491,7 @@ function D:Start(key, mode)
       .. "after the turn-ins)", nq, nq == 1 and "" or "s", fmtK(qxp))
   elseif not (DR.Nav and DR.Nav.route) then
     msg = msg .. "; no route loaded, so no prep steps (the boss and roll advice still work)"
-  elseif not g and type(DingRushLog.lpOnly) == "table" and DingRushLog.lpOnly.dungeon == e.key then
+  elseif not g and DR.PlanPool and DR.PlanPool.Holds("dungeon:" .. tostring(e.key)) then
     msg = msg .. "; its quests, the run and the hand-ins run as its plan (Plan library)"
   elseif not g then
     msg = msg .. "; no prep guide for it yet (re-run the planner)"

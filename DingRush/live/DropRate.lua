@@ -31,6 +31,23 @@ local function mobRate(item, npc, rates, est)
   if v then return min(1, v / 1000), "own", true end
 end
 
+-- #1401: one item whose only known source is one creature with one spawn, or a rare or boss: no rate to guess.
+function Live:SoleSource(ob)
+  if not (ob.item and ob.need == 1) then return false end
+  local drops = qdb("ItemDB", ob.item, "npcDrops")
+  if type(drops) ~= "table" or #drops ~= 1 then return false end
+  for _, f in ipairs({ "objectDrops", "itemDrops", "vendors" }) do
+    local other = qdb("ItemDB", ob.item, f)
+    if type(other) == "table" and next(other) ~= nil then return false end
+  end
+  if (tonumber(qdb("NpcDB", drops[1], "rank")) or 0) >= 2 then return true end -- (rare elite, boss, rare)
+  local spawns, n = qdb("NpcDB", drops[1], "spawns"), 0
+  for _, list in pairs(type(spawns) == "table" and spawns or {}) do
+    n = n + (type(list) == "table" and #list or 0)
+  end
+  return n == 1
+end
+
 -- The prior for objective ob of quest q: the route's p (quests[q].obj[i]), else the rate of the mob you're fighting, the
 -- hunt's or the first that has one, else an estimate. npc: that mob's rate, then the route's. -> p, pn, source ("route" /
 -- "own" / "questie" / "default"), npc, estimate
@@ -87,7 +104,7 @@ function Live:MobDrops(npc)
         for _, id in ipairs(ob.npcs or {}) do
           if id == npc then
             local e = self:DropInfo(q, ob, npc)
-            if e.p then out[#out + 1] = { q = q, i = ob.i, name = ob.label, count = ob.have .. "/" .. ob.need, e = e } end
+            if e.p or e.sole then out[#out + 1] = { q = q, i = ob.i, name = ob.label, count = ob.have .. "/" .. ob.need, e = e } end
             break
           end
         end
@@ -117,6 +134,10 @@ end
 -- One drop's line, without the count and the rate that the game's or Questie's line about the item already shows.
 function Live.MobDropLine(d, texts)
   local e, parts = d.e, {}
+  if not e.p then -- (a sole source: the count alone, nothing when a line says it already)
+    if countShown(texts, d.name, d.count) then return nil end
+    return d.name .. " " .. d.count
+  end
   local rate = fmtRate(e)
   if not rateShown(texts, d.name, rate) then parts[1] = rate end
   parts[#parts + 1] = format("~%d kill%s left", e.killsLeft, e.killsLeft == 1 and "" or "s")
@@ -148,7 +169,10 @@ function Live:OnUnitTooltip(tt, data)
   local drops = self:MobDrops(npc)
   if #drops == 0 then return end
   local texts = tipTexts(tt)
-  for _, d in ipairs(drops) do DR.Tip.Line(tt, Live.MobDropLine(d, texts)) end
+  for _, d in ipairs(drops) do
+    local line = Live.MobDropLine(d, texts)
+    if line then DR.Tip.Line(tt, line) end
+  end
 end
 
 -- Hooked after Questie's own (it hooks late in its start), so its lines are there to read.

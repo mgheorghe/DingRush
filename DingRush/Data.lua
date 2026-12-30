@@ -216,7 +216,7 @@ end
 
 -- The UiMap of a QuestieDB area ID (the zone of a spawn) through Data.Questie("ZoneDB"); nil when nothing knows it.
 -- cache: an optional table the caller keeps ({[area] = ui | false}); nothing is cached while there is no ZoneDB at
--- all (Questie or the plugin may still come).
+-- all (Questie or the plugin may still come) or while it can't answer yet (#1326: before Questie's own start it errors).
 function Data.AreaUi(area, cache)
   if area == nil then return nil end
   local u = cache and cache[area]
@@ -225,8 +225,16 @@ function Data.AreaUi(area, cache)
   if not (type(Z) == "table" and Z.GetUiMapIdByAreaId) then return nil end
   local ok, v = pcall(Z.GetUiMapIdByAreaId, Z, area)
   local ui = ok and type(v) == "number" and v > 0 and v or nil
-  if cache then cache[area] = ui or false end
+  if cache and ok then cache[area] = ui or false end
   return ui
+end
+-- #1326: can areas be mapped now? A "no spawn on this map" worked out before that must not be kept.
+local zonesOf
+function Data.ZonesReady()
+  local Z = Data.Questie("ZoneDB")
+  if not (type(Z) == "table" and Z.GetUiMapIdByAreaId) then return false end
+  if zonesOf ~= Z and pcall(Z.GetUiMapIdByAreaId, Z, 12) then zonesOf = Z end
+  return zonesOf == Z
 end
 
 local GLOBALS = { "QuestDB", "NpcDB", "ObjectDB", "ItemDB" }
@@ -272,7 +280,7 @@ local function ovField(row, field)
   end
   return v
 end
-local FIX = { requiredClasses = true, zoneOrSort = true, objectives = true }
+local FIX = { requiredClasses = true, zoneOrSort = true, objectives = true, startedBy = true }
 local DEP = { preQuestSingle = true, preQuestGroup = true, exclusiveTo = true, nextQuestInChain = true,
   breadcrumbForQuestId = true, childQuests = true, inGroupWith = true, gates = true, chain = true }
 local function depVal(d, field)

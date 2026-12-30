@@ -248,6 +248,8 @@ function Live:GreyAdvice(bag, slot)
   local info = bagInfo(bag, slot)
   if not (info and info.quality == 0 and not info.hasNoValue and info.itemID) then return nil end
   if itemInstant(info.itemID) == 12 or classReagent(info.itemID) then return nil end
+  local ge = self.gearEval and self.gearEval[bag .. ":" .. slot]
+  if ge and ge.unsure then return nil end -- #1385: gear without a verdict yet is not junk
   return { kind = "vendor", why = "grey junk, sold at the next vendor", grey = true }
 end
 

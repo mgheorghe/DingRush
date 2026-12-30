@@ -19,14 +19,13 @@ function Plans.Minutes(sec)
 end
 local function runsText(n) return n .. (n == 1 and " run" or " runs") end
 
--- The steps of payload v not done yet, from entry `from` on: { stops, runs, sec (nil: not priced) }
-function Plans.Count(v, from)
+-- The steps of payload v not done yet: { stops, runs, sec (nil: not priced) }
+function Plans.Count(v)
   local PC, N = DR.PlanCode, DR.Nav
   local seen, places, runs, sec = {}, {}, 0, 0
   local last
   local own = PC.OwnQuests(v.steps)
-  for i = tonumber(from) or 1, #v.steps do
-    local e = v.steps[i]
+  for _, e in ipairs(v.steps) do
     for _, a in ipairs(PC.Hint(e) and {} or PC.Defs(e, own)) do
       local key = a.q and tostring(a.type) .. ":" .. tostring(a.q)
       local probe = {}
@@ -76,8 +75,8 @@ function Plans.Left(e, cached)
   if cached then return nil end
   local ok, left = pcall(function()
     if R and R.pool then return Plans.Count({ steps = DR.PlanPool.LeftSteps(e.pid ~= "pool" and e.pid or nil) }) end -- #1230: its own tasks
-    local v = R and R.code or Plans.Payload(e, true)
-    return v and Plans.Count(v, R and R.at) or { stops = 0, runs = 0, sec = 0 }
+    local v = Plans.Payload(e, true)
+    return v and Plans.Count(v) or { stops = 0, runs = 0, sec = 0 }
   end)
   if not ok then DR:Error("plans left", left); left = nil end
   cache[e.pid] = { sig = s, left = left }

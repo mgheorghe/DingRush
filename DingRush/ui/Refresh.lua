@@ -11,6 +11,7 @@ UI.ICONS = {
   skip  = { atlas = "common-icon-redx", tex = "Interface\\Buttons\\UI-GroupLoot-Pass-Up", legacy = true },
   back  = { atlas = "common-icon-backarrow", tex = "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-Up", legacy = true },
   prof  = { tex = "Interface\\Icons\\INV_Misc_Book_09" },
+  plans = { tex = "Interface\\Icons\\INV_Misc_Map_01" }, -- #1334: the plans menu
   wrong = { tex = "Interface\\Icons\\INV_Misc_QuestionMark" }, -- #646, #782: "this step is wrong"
   -- grow: the bag sort atlas has empty margins; drawn this many px past each edge it matches the arrows in the same
   -- 16 px button (the button and its click area stay 16 px)
@@ -204,12 +205,14 @@ local function fitHead(self, rows)
 end
 UI._.fitHead = fitHead
 local function fitRows(self, rows)
+  self:DrawNext(rows) -- #1343: the step rows grouped by zone
+  local grouped = self.nextFit and self.nextFit.rows or {}
   for _, l in ipairs(LAYOUT) do
     local key = l[1]
     local text = rows[key] or ""
     if key == "head" then
       fitHead(self, rows)
-    else
+    elseif not grouped[key] then
       local forms = { text }
       for _, f in ipairs(rows.short and rows.short[key] or {}) do forms[#forms + 1] = f end
       if key == "tip" and text ~= "" then

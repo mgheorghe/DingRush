@@ -1,4 +1,4 @@
--- DingRush: the tunables registry's fourth part: the per-spec table's, Fishing's and the version check's; same doc format as TunablesReg.lua.
+-- DingRush: the tunables registry's fourth part: the per-spec table's, Fishing's, the version check's and the quest actions'; same doc format as TunablesReg.lua.
 local DR = DingRush
 local R = DR.Tunables.Register
 
@@ -150,6 +150,12 @@ R("VersionCheck", DR.VersionCheck.K, {
   BLOCK_SEC = "s|a blocked action this soon after a channel call is that call|",
 })
 
+-- data/Stream.lua (#1323): Go live's other constants are in TunablesRegB.lua.
+R("Stream", DR.Stream.K, {
+  FLUSH_SEC = "s|this long after a line the chat log is closed and opened, so the game writes it|#1323",
+  HOLD_SEC = "s|no lines after the game blocked one out of a fight|#1323",
+})
+
 -- data/RecorderConfusion.lua (#1223): when a leg marks a spot, and what a jump is.
 R("RecorderConfusion", DR.Recorder.ConfK, {
   SLOW_X = "x|a route step's leg over this many times its estimate marks the spot (sl, #1223)|",
@@ -171,4 +177,10 @@ R("Ways", DR.Ways.K, {
   PASS_YD = "yd|a place link (inside, walk, door) this close is passed|ESTIMATE",
   STEP_YD = "yd|a jump counts as the rune's when the position a second before was this close to it|ESTIMATE",
   LAND_YD = "yd|... and the position after it this close to the landing|ESTIMATE",
+})
+
+-- route/Actions.lua (#115, #1347)
+R("Actions", DR.Actions.K, {
+  GO_YD = "yd|a quest's place farther than this makes Go the first action (a COMPLETE's radius 80 plus 30 of hysteresis)|",
+  SPOT_SEC = "s|a use action's nearest use spot is looked up at most this often (#1347)|",
 })

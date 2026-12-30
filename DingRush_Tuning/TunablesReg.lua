@@ -181,6 +181,7 @@ R("Search", DR.Search.K, {
   DEPTH = "actions|macro-actions at most|",
   SIDE_RATE = "x|a new quest is worth doing when its rate is at least this times the XP a second|measured",
   PHI_LOG = "x|the log's potential at the line's end|measured",
+  GATE_GRIND = "switch|1: a step below its level costs the line at most the grind of the XP it lacks (the best until item's price), not the whole level penalty|",
   KEEP_SEC = "s|the route's own line is kept while the best line beats it by less than this|",
   LOOP_FIX = "switch|the hub batch of the line|",
   LOOP_SLACK = "s|the seconds a batched stop may add (one visit per hub)|",
@@ -290,9 +291,10 @@ R("Live", DR.Replan.LIVE, {
   REACH_YD = "yd|a place this close to the anchor or to you is in reach|",
   SAME_GAP = "s|a plan that came out the same: the wait before the next (doubling)|",
   SAME_MAX = "count|a plan that came out the same doubles the next wait this many times|",
-  SRC_MAX = "count|the sources of an item looked at, at most|",
+  SRC_MAX = "count|the sources of an item looked at, the cheapest by walk and kills, at most (#1398)|",
   SRC_YD = "yd|the sources of an objective within this of its places|",
   TALK_SEC = "s|a talk's seconds|",
+  UNKNOWN_SEC = "s|objectives the data names no source for: their time|ESTIMATE",
   USES = "count|a use objective's count when the text names none|",
   USE_SEC = "s|a use objective's time|",
   VISIT_GAP = "s|a visit (vendor, trainer): a new plan this long after|",
@@ -403,6 +405,11 @@ R("Pen", DR.Replan.PEN, {
   DUNGEON_WAIT = "s|a dungeon run's wait for a group|ESTIMATE",
   DUNGEON_PARTY_OFF = "s|a dungeon run's wait inside a party|",
 })
+R("CraftLine", DR.CRAFT_LINE, {
+  GAP = "s|the same craft line starts showing at most this often (#1400)|",
+  TRIES = "count|a craft line gone unfollowed this often waits for its mailbox or town|",
+  MAIL_SEC = "s|after the mailbox closed a mail line still counts as at it|",
+})
 R("Settle", DR.Replan.SETTLE, {
   QUIET = "s|a plan's settle holds the route this long|",
   HUB_YD = "yd|the settle's hub radius|",
@@ -428,6 +435,16 @@ R("TownRules", DR.Live.TOWN_RULES, {
   holdYd = "yd|an errand once NOW stays NOW until done or dismissed while its NPC is within this|",
   nearYd = "yd|an errand's NPC within this of you is near|",
   laterSaveSec = "s|a soft errand waits for a later leg of the line that saves more than this (#809)|",
+})
+
+-- One NOW errand at a time (live/ErrandHold.lua, #1395).
+R("ErrandHold", DR.Live.ERRAND_HOLD, {
+  ignoreSec = "s|the errand on NOW gives it up when you got no nearer to its NPC for this long|",
+  ignoreYd = "yd|... nearer counts from this many yards|",
+  restSec = "s|an errand left undone is not NOW again for this long, twice as long each time after|",
+  restMaxSec = "s|... at most this long; not left again for this long after a rest, it starts over|",
+  shareYd = "yd|a fight for another quest with a spawn of the step's own quest this close to you: the step stays NOW|",
+  shareOutYd = "yd|... and stays so up to this|",
 })
 
 -- /dr rep (route/nav/Rep.lua, #841): the estimate of a reputation focus list.

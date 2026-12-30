@@ -533,11 +533,7 @@ R("GearMath", DR.GearMath.K, {
   DUNGEON60_BOSS_SWING = "damage|one swing of a level 60-62 dungeon boss before armor: the median of 38 cMaNGOS bosses, 2.0 s apart (#904)|classic",
 })
 
--- #261: the rest of the file locals that decide (Actions, drop chances, gear margin, profession pick, nav rules and events)
-R("Actions", DR.Actions.K, {
-  GO_YD = "yd|a quest's place farther than this makes Go the first action (a COMPLETE's radius 80 plus 30 of hysteresis)|",
-})
-
+-- #261: the rest of the file locals that decide (drop chances, gear margin, profession pick, nav rules and events)
 R("DropK", DR.DropK, {
   DEFAULT_P = "share|an item's drop chance when nothing is known (the world's, tools/spawndrops.py)|measured",
   PRIOR_N = "kills|that default is worth this many kills in the posterior|",

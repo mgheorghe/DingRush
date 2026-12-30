@@ -96,7 +96,8 @@ function Plan.Hold(q)
     if K.holdRoots and p.source == "atlas" then addRoots(set, c.handins, p, p.cur or 0) end -- #232
     rt.hold, rt.holdFor = set, c
   end
-  local f = rt.hold[q]
+  local f, aw = rt.hold[q], rt.away
+  if aw and aw.stay == c then f = (aw.set[q] or (DR.Nav and DR.Nav.InLog(q))) and 7 or nil end -- #1393 (V6.AwayLine)
   if not f and Plan.Carried(q, p, c) then return nil end
   if not f and K.itemBonus and bonus(q, p) then return nil end -- #232
   if not f then

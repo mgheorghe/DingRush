@@ -95,7 +95,8 @@ local function make(p)
   end
   if rank and not due then steps[#steps + 1] = rank end
   if #steps == 0 then return nil, why or type(adv) == "table" and adv.text or "no step gives skill now" end
-  return { v = PC.VERSION, name = format("%s to %d", p.name, TOP), order = "given", goal = skill(p.name, TOP), steps = steps }
+  for i = 2, #steps do steps[i].after = { i - 1 } end -- (each needs the skill the one before it gives, #1335)
+  return { v = PC.VERSION, name = format("%s to %d", p.name, TOP), order = "router", goal = skill(p.name, TOP), steps = steps }
 end
 Goals.ProfPlan = make
 

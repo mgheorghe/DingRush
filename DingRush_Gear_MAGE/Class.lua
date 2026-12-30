@@ -1222,7 +1222,7 @@ DR.GearMath.Register("MAGE", {
               w = 0.05,
               wm = 0.0723,
               wp = 0,
-              wr = 0.005,
+              wr = 0.155,
             },
           },
           src = "client",

@@ -54,11 +54,9 @@ local function kindLine(m, e, step)
   return { text = concat(t, DOT), short = { concat(t, DOT, 1, m.size and 2 or 1), t[1] } }
 end
 
-local function keyLine(m)
+-- where the dungeon's key is, and what to know when it is not with you
+local function keyPlace(m)
   local k = m.key
-  if not k then return nil end
-  local short = (k.word or "Key") .. ": " .. k.name
-  local head = short .. (k.part and (", " .. k.part) or "")
   local where, tip
   if count(k.item) > 0 then where = "in your bags"
   elseif count(k.item, true) > 0 then where = "in your bank"
@@ -69,6 +67,39 @@ local function keyLine(m)
       if done(q) then tip = "You handed in its quest, but the key is not with you." end
     end
   end
+  return where, tip
+end
+
+-- #1325: the side or wing to enter by, its gate and its key; a side the data can't tell names them all
+local function sideLine(key, m, at)
+  local d = DR.Sides.Of(key)
+  local list, words, brief, locked = {}, {}, {}, false
+  for _, i in ipairs(at or {}) do list[#list + 1] = d.sides[i] end
+  local known = #list > 0
+  if not known then list = d.sides end
+  for i, s in ipairs(list) do
+    words[i], brief[i] = s.name .. " by the " .. s.gate, s.name
+    locked = locked or s.key ~= nil
+  end
+  local where, tip
+  if locked then where, tip = keyPlace(m) end
+  local tail = DOT .. (locked and (m.key.name .. " " .. where) or "no key needed")
+  local head = known and "Enter: " or "Either way in: "
+  local tips = { { title = known and "Where to go in" or "Its ways in" } }
+  for i, s in ipairs(list) do
+    tips[#tips + 1] = format("%s (%.1f, %.1f)%s", words[i], s.x, s.y, s.key and (", needs the " .. m.key.name) or ", no key")
+  end
+  tips[#tips + 1] = tip
+  local sep = known and ", then " or ", "
+  return { text = head .. concat(words, sep) .. tail, short = { head .. concat(brief, sep) .. tail, head .. concat(brief, sep) }, tip = tips }
+end
+
+local function keyLine(m)
+  local k = m.key
+  if not k then return nil end
+  local short = (k.word or "Key") .. ": " .. k.name
+  local head = short .. (k.part and (", " .. k.part) or "")
+  local where, tip = keyPlace(m)
   return { text = head .. DOT .. where, short = { short .. DOT .. where, short },
     tip = { { title = head }, where, tip } }
 end
@@ -108,7 +139,7 @@ local function logOnly(need)
   return true
 end
 
-local function needLines(out, e, m, need, plan)
+local function needLines(out, e, m, need, plan, key, alone)
   local who, place
   local npc, object = tonumber(need.npc), tonumber(need.object)
   if npc then
@@ -131,7 +162,14 @@ local function needLines(out, e, m, need, plan)
   end
   out[#out + 1] = { text = head .. (what and (": " .. what) or ""), short = what and { who .. ": " .. what, what } or { who },
     tip = { { title = head }, what } }
-  local sub = {}
+  local side = DR.Sides.NeedText(key, need)
+  local q = tonumber(need.q)
+  local hint = q and DR.Hints.Own({ type = "COMPLETE", q = q })
+  local tip = out[#out].tip
+  tip[#tip + 1] = side
+  tip[#tip + 1] = hint
+  if hint and alone then out[#out + 1] = { text = hint, tip = tip } end -- (what to do there, when there is room)
+  local sub = { side }
   if DR.PlanGroup.NeedDone(need) then sub[#sub + 1] = "done" end
   local name = need.plan or planNames(need) or plan
   if type(name) == "string" and name ~= "" then sub[#sub + 1] = "for " .. name end
@@ -166,7 +204,10 @@ local function logLine(Nav, key, needs)
   for _, n in ipairs(needs) do if tonumber(n.q) then planned[tonumber(n.q)] = true end end
   local ok, list = pcall(D.LogQuestsFor, key)
   for _, q in ipairs(ok and list or {}) do
-    if not planned[q] then names[#names + 1] = tostring(Nav.QuestName(q) or ("quest " .. q)) end
+    if not planned[q] then
+      local side = DR.Sides.QuestText(key, q)
+      names[#names + 1] = tostring(Nav.QuestName(q) or ("quest " .. q)) .. (side and (" (" .. side .. ")") or "")
+    end
   end
   if #names == 0 then return nil end
   local tip = { { title = "Also in your log here" } }
@@ -223,7 +264,8 @@ function UI.DungeonCardLines(Nav, step, at, plan)
     if not logOnly(n) then needs[#needs + 1] = n end
   end
   local lines = {}
-  local k = keyLine(m)
+  local sides = DR.Sides.Of(key) and DR.Sides.Step(key, needs)
+  local k = DR.Sides.Of(key) and sideLine(key, m, sides) or keyLine(m)
   if k then lines[#lines + 1] = k end
   if step.lpOnly then groupLines(lines, key, m) end
   if #needs > 0 then
@@ -233,7 +275,7 @@ function UI.DungeonCardLines(Nav, step, at, plan)
         lines[#lines + 1] = { text = GREY .. format("+%d more", #needs - K.NEEDS) .. "|r" }
         break
       end
-      needLines(lines, e, m, n, plan)
+      needLines(lines, e, m, n, plan, key, #needs == 1)
     end
   end
   local log = logLine(Nav, key, needs)
@@ -246,7 +288,7 @@ function UI.DungeonCardLines(Nav, step, at, plan)
     lines[#lines + 1] = { text = HEAD .. "AFTER|r" }
     lines[#lines + 1] = after
   end
-  return { key = key, name = step.name or m.name, kind = m.kind, where = kindLine(m, e, step), lines = lines }
+  return { key = key, name = (step.name or m.name) .. DR.Sides.Title(key, sides), kind = m.kind, where = kindLine(m, e, step), lines = lines }
 end
 
 -- The hook of UI.BuildRows: the card's rows on the NOW card while NOW is a dungeon step (a ride keeps its title).

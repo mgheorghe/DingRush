@@ -26,7 +26,7 @@ function G.Who()
   local who = { side = tostring(faction or ""):sub(1, 1), race = mask > 0 and mask or nil, class = DR.GearClassUse.BIT[class],
     level = DR.Nav.MyLevel(), done = G.Done, have = function(id) return tonumber(DR.Nav._.itemCount(id)) or 0 end,
     knows = DR.Craft._.knownSpell, profs = {}, reps = {} }
-  for _, p in ipairs(PROFS) do who.profs[p] = tonumber(DR.Craft.ProfRank(p)) or 0 end
+  for _, p in ipairs(PROFS) do who.profs[p] = tonumber((DR.Craft.ProfRank(p))) or 0 end -- (it returns the max too)
   for id, r in pairs(DR.Rep and DR.Rep.Standings() or {}) do who.reps[id] = tonumber(r.value) end
   return who
 end

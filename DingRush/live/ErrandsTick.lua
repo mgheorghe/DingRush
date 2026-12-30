@@ -182,7 +182,7 @@ do
     end
     local plans, nowKeys = self.townPlans, self.townNow
     local present = {}
-    for _, g in ipairs(groups) do present[g.kind] = true end
+    for _, g in ipairs(groups) do present[g.kind] = g end
     for kind in pairs(plans) do if not present[kind] then plans[kind] = nil end end
     for kind in pairs(nowKeys) do if not present[kind] then nowKeys[kind] = nil end end
     for kind in pairs(latches) do if not present[kind] then latches[kind] = nil end end
@@ -191,6 +191,7 @@ do
       local okR, rl = pcall(GRb.ReadyLine, self)
       if okR and rl then out[#out + 1] = { text = rl, c = COLOR.gate, prio = 20, kind = "bank-pending" } end
     end
+    if #groups == 0 then self:ErrandHoldEnd(now, "done") end
     if #groups == 0 or not (map and px) then return end
 
     local here = pt(map, px, py)
@@ -209,6 +210,8 @@ do
     -- #66: a break (idle or AFK for a minute, out of combat) is the time for a pending errand
     local idle = not quiet and N and N.IdleSec and N:IdleSec() >= TR.idleSec or false
     self.townIdle = idle
+    local hold1 = self:ErrandHeld(present, roomNeed, map, px, py, now, idle) -- #1395: the errand that has NOW
+    local made = N and N.route and N.route.made
 
     local nowG, later = {}, {}
     for _, g in ipairs(groups) do
@@ -239,7 +242,14 @@ do
         latches[g.kind], lat = nil, nil
       end
       local pick, pickD, pickSec
-      if g.urgent then
+      local mine = hold1 ~= nil and hold1.kind == g.kind
+      g.kept, g.rests = nil, not mine and self:ErrandRests(g.kind, now) or nil
+      if mine then -- #1395: it keeps its NPC (a nearer one, a slot more or a dearer detour does not swap it)
+        pick, g.kept = hold1.npc, true
+        pickSec, pickD = self:DetourSec(here, pick, map, target)
+      elseif g.rests then
+        pick = nil
+      elseif g.urgent then
         pick, pickD, pickSec = best, bestD, bestSec
       elseif not g.early and keep and (hold or keepSec <= K.SOFT_KEEP_SEC) then
         pick, pickD, pickSec, g.kept = keep, keepD, keepSec, hold
@@ -255,7 +265,7 @@ do
       g.best, g.bestD, g.bestSec = best, bestD, bestSec
       -- #128: a bag errand already shown stays (through a fight, a loot that moves the slot count) until served,
       -- done, you are off or LATCH_SEC passed without it being picked
-      if (g.bagsy or g.latch) and lat and not pick then
+      if (g.bagsy or g.latch) and lat and not pick and not g.rests then
         for _, n in ipairs(g.listOn and g.listOn(map) or list) do
           if npcKey(n) == lat.key then
             local sec, d = self:DetourSec(here, n, map, target)
@@ -265,9 +275,13 @@ do
         end
       end
       -- #809: a soft errand a later leg of the line passes for less waits for it (a step 30 yd off goes first)
-      if pick and pickSec and not g.urgent and not g.bagsy and g.kind ~= "bag" then
+      -- (#1395: the one that has NOW is asked again only on a new route)
+      if pick and pickSec and not g.urgent and not g.bagsy and g.kind ~= "bag" and not (mine and hold1.made == made) then
         local ls = self:LaterSec(here, pick, map)
-        if ls and ls + TR.laterSaveSec < pickSec then g.held, g.latched, pick = true, nil, nil; latches[g.kind] = nil end
+        if ls and ls + TR.laterSaveSec < pickSec then
+          g.held, g.latched, pick = true, nil, nil; latches[g.kind] = nil
+          if mine then self:ErrandHoldEnd(now, "moved"); hold1 = nil end
+        elseif mine then hold1.made = made end
       end
       -- #128: inside the area of the kill or collect step the mobs are right here: a bag errand takes NOW only when
       -- the bags are full (1 slot) and the vendor is close or on the way; else a tip (and the make-room line below)
@@ -285,7 +299,8 @@ do
       end
       -- #160: a bag is no NOW inside the objective, nor with no slot to put it in (make room first)
       if pick and g.kind == "bag" and (objective or free == 0) then g.held, pick = true, nil end
-      if pick and (g.bagsy or g.latch) and not g.latched then -- (a latched pick does not renew its own latch)
+      if mine and hold1 and not pick then self:ErrandHoldEnd(now, "left"); hold1, g.rests = nil, true end -- #1395
+      if pick and (g.bagsy or g.latch) and not g.latched and not mine then -- (a latched pick does not renew its own latch)
         latches[g.kind] = { key = npcKey(pick), t = now, map = map, x = px, y = py }
       end
       if pick then
@@ -382,11 +397,11 @@ do
             and ((g.bestD or math.huge) <= Live.TownK.TOWN_NEAR_YD or (g.bestSec or math.huge) <= TR.onWaySec)))
             or (g.latch and objective) -- (#125: class training, as its pick)
             or (g.kind == "bag" and (objective or free == 0)) -- (#160: as its pick)
-          if g.best and not g.held and not g.early and not blockFar and not objBlock then
+          if g.best and not g.held and not g.rests and not g.early and not blockFar and not objBlock then
             g.npc, g.d, g.sec = g.best, g.bestD, g.bestSec
             if g.whatFor then g.what = g.whatFor(g.best) end
             nowG[#nowG + 1] = g
-          elseif g.best and g.bagsy and (g.held or blockFar or objBlock) then
+          elseif g.best and (g.rests or g.bagsy and (g.held or blockFar or objBlock)) then
             out[#out + 1] = { text = format("%s soon: %s %d yd", g.what, g.best.name or "vendor", floor((g.bestD or 0) + 0.5)),
               c = g.urgent and COLOR.urgent or COLOR.gate, prio = 40, kind = "town-soon" }
           end
@@ -416,11 +431,19 @@ do
     -- #160: no slot left and the step needs one (loot, an accept that hands you an item): the cheapest way to make
     -- room takes NOW whatever the objective hold, priced in seconds: a destroy (its seconds and the item's worth) or
     -- the detour to the vendor or the mailbox. Text only: the player destroys it, nothing is destroyed from here.
-    local roomWp = roomNeed and not busy() and self:RoomNow(out, groups, nowG, deferred, scan, roomNeed, level, map, px, py)
-      or nil
+    local roomWp
+    if roomNeed and not busy() then
+      -- #1395: another errand has NOW, or the last destroy is just done: the destroy is a line, not the card
+      local roomHeld = hold1 ~= nil and hold1.kind == "room"
+      if (hold1 and not roomHeld) or self:ErrandRests("room", now) then self:RoomTip(out, scan)
+      else
+        roomWp = self:RoomNow(out, groups, nowG, deferred, scan, roomNeed, level, map, px, py, roomHeld)
+        if roomHeld and not roomWp and inCombat() then nowG = {} end -- (it is back when the fight ends)
+      end
+    end
     -- #128: full bags on the objective: the vendor is not taken now, so say what to throw away (text only: the
     -- player deletes it, nothing is destroyed from here)
-    if objective and free and self.bagUrgent and not roomWp then
+    if objective and free and self.bagUrgent and not roomWp and not self.makeRoom then
       local taken
       for _, g in ipairs(nowG) do if g.bagsy then taken = true end end
       if not taken then
@@ -432,7 +455,12 @@ do
       end
     end
     for k, g in ipairs(nowG) do g.order = k end
-    tsort(nowG, function(a, b) if a.rank ~= b.rank then return a.rank < b.rank end return a.order < b.order end)
+    local first = hold1 and hold1.kind -- #1395
+    tsort(nowG, function(a, b)
+      if (a.kind == first) ~= (b.kind == first) then return a.kind == first end
+      if a.rank ~= b.rank then return a.rank < b.rank end
+      return a.order < b.order
+    end)
     for k, g in ipairs(nowG) do
       if g.prof then self.trainShown[g.prof] = true end
       out[#out + 1] = { text = format("%s: %s %d yd", g.what, g.npc.name or "vendor", floor(g.d + 0.5))
@@ -481,6 +509,10 @@ do
         title = format("%s: %s", g.what, who), key = format("town:%s:%.1f:%.1f", tostring(g.npc.id), g.npc.x, g.npc.y),
         head = g.what, who = who, act = act, actShort = actShort, why = why, whyShort = why and g.whyShort or nil }
     end
+    -- #1395: what has NOW holds it; one that lost it (the objective, no slot for a bag) rests. A fight or a flight only hides it.
+    local kind = roomWp and "room" or self.townWp and g and g.kind or nil
+    if self.townHold and self.townHold.kind ~= kind and not quiet then self:ErrandHoldEnd(now, "left") end
+    if kind and not self.townHold then self:ErrandHoldStart(kind, g and g.npc, map, now, g and g.d) end
   end
 
   -- #182: the town stop is worked out again only when what it reads changed (any DR.Gen counter, durability, slots,

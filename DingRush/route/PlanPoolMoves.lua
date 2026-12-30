@@ -35,7 +35,8 @@ local function bindIn(S, line, sec)
   for k = 1, #line do
     local a, b = line[k - 1] and line[k - 1].at or S.from, line[k].at
     local gap = k == 1 or apart(a, b, DR.Search.K.STOP_YD) -- (a stop is not left for the inn before it is done)
-    for _, p in ipairs(gap and not line[k].inn and { b, a } or NONE) do -- (never a bind in front of a bind)
+    local bound = line[k].inn or line[k - 1] and line[k - 1].inn
+    for _, p in ipairs(gap and not bound and { b, a } or NONE) do -- (never a bind next to a bind)
       local inn = p and innBy(p)
       local id = inn and tostring(inn.npc) .. ":" .. k
       if id and not tried[id] then
@@ -72,15 +73,23 @@ local function flight(a, b)
     map = r.from.map, x = r.from.x, y = r.from.y, dest = { map = r.to.map, x = r.to.x, y = r.to.y } }
 end
 
+-- line (sec) with the binds that pay in it, sec
+local function binds(S, line, sec)
+  for _ = 1, S.stone and K.BINDS or 0 do
+    local new, s = bindIn(S, line, sec)
+    if not new then break end
+    line, sec = new, s
+  end
+  return line, sec
+end
+Mv.Binds = binds
+-- Can a bind of ours go in
+function Mv.Pays(S) return K.MOVES ~= 0 and S.stone and not S.own and K.BINDS > 0 end
+
 -- The moves of line, in order. own: the code has its own bind or Hearthstone lines, so no bind of ours
 function Mv.Find(S, line, own)
   if K.MOVES == 0 then return {} end
-  local play, sec = line, Cost.Play(S, line)
-  for _ = 1, S.stone and not own and K.BINDS or 0 do
-    local new, s = bindIn(S, play, sec)
-    if not new then break end
-    play, sec = new, s
-  end
+  local play = own and line or binds(S, line, Cost.Play(S, line))
   local out, prev, last = {}, S.from, nil
   local function put(m, el)
     m.before, m.prev = el.key, last
@@ -155,20 +164,6 @@ function Mv.Before(d, lead)
     local own = false
     for _, h in ipairs(lead or NONE) do own = own or h.type == s.type end
     if not own then out[#out + 1] = s end
-  end
-  return out
-end
-
--- One code's route steps with the moves in front of their goals
-function Mv.Into(list)
-  local out, lead = {}, {}
-  for _, d in ipairs(list) do
-    if d.pcHint then lead[#lead + 1] = d
-    else
-      for _, s in ipairs(Mv.Before(d, lead)) do s.pcI = d.pcI; out[#out + 1] = s end
-      lead = {}
-    end
-    out[#out + 1] = d
   end
   return out
 end

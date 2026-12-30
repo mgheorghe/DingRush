@@ -778,21 +778,22 @@ do
   end
 end
 
--- #186: DR.Bags(last) is every filled slot of bags 0..last (default 4) as {bag, slot, info} (info: the table of
+-- #186: DR.Bags(last, first) is every filled slot of bags first..last (default 0..4) as {bag, slot, info} (info: the table of
 -- C_Container.GetContainerItemInfo), in bag and slot order, kept while DR.Gen.bag stays. Picking up or locking an item
 -- changes info.isLocked without a bag event: a feature needing the lock (selling) reads the slot itself. Read only.
 do
   local kept = {}
-  function DR.Bags(last)
+  function DR.Bags(last, first)
     last = last or 4
+    local key = first and (first .. ":" .. last) or last
     local CC = C_Container
     local getN = (CC and CC.GetContainerNumSlots) or GetContainerNumSlots
     local getInfo = CC and CC.GetContainerItemInfo
-    local k = kept[last]
+    local k = kept[key]
     if k and k.gen == DR.Gen.bag and k.getN == getN and k.getInfo == getInfo then return k.list end
     local list = {}
     if getN and getInfo then
-      for bag = 0, last do
+      for bag = first or 0, last do
         local ok, n = pcall(getN, bag)
         n = ok and tonumber(DR.Plain(n)) or 0
         for slot = 1, n do
@@ -804,7 +805,7 @@ do
         end
       end
     end
-    kept[last] = { gen = DR.Gen.bag, getN = getN, getInfo = getInfo, list = list }
+    kept[key] = { gen = DR.Gen.bag, getN = getN, getInfo = getInfo, list = list }
     return list
   end
 end

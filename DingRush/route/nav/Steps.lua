@@ -66,7 +66,7 @@ end
 -- COMPLETE.obj = { 1, 3 }: those objectives of GetQuestObjectives(q) are finished.
 local function objectivesSubsetDone(q, idx)
   if not inLog(q) or not C_QuestLog.GetQuestObjectives then return false end
-  local objs = C_QuestLog.GetQuestObjectives(q)
+  local objs = DR.LogObjectives(q)
   if type(objs) ~= "table" then return false end
   for _, k in ipairs(idx) do
     local o = objs[k]
@@ -89,14 +89,15 @@ local function condFails(c)
 end
 
 -- #139: the first step after i still to do -> step, index or nil: a quest step whose quest failed, or was turned
--- in, taken or finished meanwhile, is passed over, so "Next" never names a quest you just handed in.
+-- in, taken or finished meanwhile, is passed over, so "Next" never names a quest you just handed in. #1392: so is a
+-- grind whose target you have reached ("Grind 0 XP").
 function Nav:NextOpen(i)
   local failed = DingRushLog and DingRushLog.nav and DingRushLog.nav.failed or nil
   for j = (tonumber(i) or 0) + 1, #self.steps do
     local s = self.steps[j]
     local t = s.type
     local quest = t == "ACCEPT" or t == "COMPLETE" or t == "TURNIN"
-    if s.v6 ~= "killmore" -- (#463: decided when you leave its camp, so never a step ahead)
+    if s.v6 ~= "killmore" and not (t == "GRIND" and self:Satisfied(s, false, j)) -- (#463: decided when you leave its camp)
       and not (quest and s.q and ((type(failed) == "table" and failed[s.q]) or self:Satisfied(s, false, j))) then return s, j end
   end
   return nil
@@ -116,7 +117,9 @@ end
 function Nav:Satisfied(s, isCurrent, i)
   if not s then return false end
   local t, q = s.type, s.q
+  if s.fetch then return DR.PlanCode.Fetch.Have(s.fetch, s.need) end -- (#1331: only its items end a fetch, never the place)
   if s.till and DR.PlanCode.GoalMet(s.till) then return true end -- (#1239: a plan step with its own end)
+  if s.takes and DR.PlanPool.Items.Spent(s) then return true end -- (#1373: what it brings is handed in)
   if type(s.get) == "table" then -- #747: an item step is done once its item (or what is made from it) is in the bags
     for _, id in ipairs(s.get) do if itemCount(id) >= (tonumber(s.getN) or 1) then return true end end -- (#839: getN of it)
     return false
@@ -201,9 +204,9 @@ function Nav:Satisfied(s, isCurrent, i)
     return isCurrent and s.xp ~= nil and n ~= nil and (n.stepGain or 0) >= s.xp
   elseif t == "DUNGEON" then
     if type(s.quests) == "table" and #s.quests > 0 then
-      local all = true
+      local all, plan, Runs = true, s.lpOnly or s.wants, DR.PlanPool.Runs -- (#1373: a plan's run also hands in who is inside)
       for _, dq in ipairs(s.quests) do
-        if not (turnedIn(dq) or objectivesDone(dq)) then all = false break end
+        if not (turnedIn(dq) or objectivesDone(dq)) or plan and Runs.Stays(dq, Runs.Entry(s)) then all = false break end
       end
       if all then return true end
     end
@@ -362,7 +365,9 @@ function Nav:SkipSatisfied(catchUp, how)
   local start, i = n.step, n.step
   while i <= #self.steps do
     local s = self.steps[i]
-    if not condFails(s.cond) and self:Satisfied(s, i == start, i) then
+    if s.q and DR.ProfGate and DR.ProfGate.Waits(s) then
+      i = i + 1 -- #1394: a skill quest's hand-in before the log says complete, or its crafts with the mats gone
+    elseif not condFails(s.cond) and self:Satisfied(s, i == start, i) then
       if s.type == "NOTE" and s.note then self:AddTip(s.note) end
       if s._focus and s.q then self.doneQuests[s.q] = true end -- (c): its turn-in next, then re-sequence
       i = i + 1

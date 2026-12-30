@@ -203,7 +203,7 @@ function Live:RoomPick(groups, scan, level)
     best, bestSec = "destroy", ROOM.DESTROY_SEC + DR.Plan.CopperSec(scan.cheap.v, level, "room") -- (#262)
   end
   for _, g in ipairs(groups) do
-    if g.bagsy and g.best and g.bestSec and (not bestSec or g.bestSec < bestSec) then best, bestSec = g, g.bestSec end
+    if g.bagsy and not g.rests and g.best and g.bestSec and (not bestSec or g.bestSec < bestSec) then best, bestSec = g, g.bestSec end
   end
   return best, bestSec or huge
 end
@@ -221,23 +221,31 @@ function Live:RoomMailGroup(scan, urgent, early, slots)
     actFor = function(n2) return format("Mailbox by %s", tostring(n2.name or "the inn")) end }
 end
 
--- No slot left and the step needs one: the cheapest way to make room takes NOW whatever the objective hold. A
--- destroy is a waypoint where you stand (returned; its line goes in out); a vendor or mailbox group joins nowG
--- (out of deferred). Text only: the player destroys it, nothing is destroyed from here.
-function Live:RoomNow(out, groups, nowG, deferred, scan, need, level, map, px, py)
-  local pick = self:RoomPick(groups, scan, level)
+-- The line that says what to destroy (self.makeRoom); its money text back, nil with nothing cheap.
+function Live:RoomTip(out, scan)
+  local c = scan and scan.cheap
+  if not c then return nil end
+  local money = DR.Nav and DR.Nav.FmtMoney and DR.Nav.FmtMoney(c.v) or tostring(c.v)
+  self.makeRoom = c.text or format("Make room: destroy %s (%s)", c.name, money)
+  out[#out + 1] = { text = self.makeRoom, c = COLOR.urgent, prio = 66, kind = "makeroom" }
+  return money
+end
+
+-- No slot left and the step needs one: the cheapest way to make room takes NOW whatever the objective hold. A destroy is
+-- a waypoint where you stand (returned, its line in out; the player destroys it); a vendor or mailbox group joins nowG
+-- (out of deferred). held (#1395): the destroy has NOW already and keeps it, whatever the vendor costs from here.
+function Live:RoomNow(out, groups, nowG, deferred, scan, need, level, map, px, py, held)
+  local pick = held and scan and scan.cheap and "destroy" or self:RoomPick(groups, scan, level)
   if pick == "destroy" then
     local ic = Live._.inCombat
     if ic and ic() then return nil end -- #223: a destroy never takes NOW mid-pull; it comes up when combat ends
     local c = scan.cheap
-    local money = DR.Nav and DR.Nav.FmtMoney and DR.Nav.FmtMoney(c.v) or tostring(c.v)
+    local money = self:RoomTip(out, scan)
     local why = need == "accept" and "the quest hands you an item" or "the loot needs the slot"
     local wp = { map = map, x = px, y = py, prio = 58, kind = "town", room = true,
-      title = c.text or format("Make room: destroy %s (%s)", c.name, money), key = "room:destroy",
+      title = self.makeRoom, key = "room:destroy",
       head = format("Make room: destroy %s", c.name),
       act = format("Destroy %s (%s): the bags are full and %s", c.name, money, why) }
-    out[#out + 1] = { text = wp.title, c = COLOR.urgent, prio = 66, kind = "makeroom" }
-    self.makeRoom = wp.title
     return wp
   end
   if not pick then return nil end

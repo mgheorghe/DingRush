@@ -7,7 +7,7 @@ local Actions = {}
 DR.Actions = Actions
 
 -- Arrived: Nav:InsideArea's rule (a COMPLETE's radius 80 plus its 30 yd of hysteresis). #261: registered as Actions.
-local K = { GO_YD = 80 + 30 }
+local K = { GO_YD = 80 + 30, SPOT_SEC = 1 }
 Actions.K = K
 -- the kinds with no hunt waypoint of Live's: the arrow points at their place
 local POINT = { use = true, click = true, deliver = true }
@@ -306,6 +306,8 @@ local function usable(q, id, QDB)
   return false
 end
 
+Actions.Usable = function(q, id) return usable(q, id, DR.Data.Quests()) end -- (#1344)
+
 -- Quest q's sourceItemId, then its requiredSourceItems: {id, ...}, in your bags or not.
 function Actions.SourceItems(q)
   local QDB = DR.Data.Quests()
@@ -331,17 +333,27 @@ local function logItem(q)
   return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
 end
 
+-- #1326: is something use item id takes (DR.UseTakes: the Mystic Crystal's Fetid Skull) not in your bags?
+function Actions.Lacks(id)
+  local t = DR.UseTakes and DR.UseTakes[id]
+  for i = 1, t and #t or 0, 2 do
+    if itemCount(t[i]) < t[i + 1] then return true end
+  end
+  return false
+end
+
 -- The quest item of quest q to use, in your bags: its sourceItemId, else one of its requiredSourceItems, with a Use
--- spell or named by the quest's text ("Use the Tallstrider Call", #740), else the quest log's own. -> item id or nil
+-- spell or named by the quest's text ("Use the Tallstrider Call", #740), else the quest log's own; never one that
+-- lacks what it takes (#1326). -> item id or nil
 local doneObjItems = {}
 function Actions.UseItem(q)
   local QDB = DR.Data.Quests()
   if not (QDB and QDB.Get) then return nil end
   for _, id in ipairs(Actions.SourceItems(q)) do
-    if itemCount(id) > 0 and usable(q, id, QDB) then return id end
+    if itemCount(id) > 0 and usable(q, id, QDB) and not Actions.Lacks(id) then return id end
   end
   local own = logItem(q)
-  if own and itemCount(own) > 0 then return own end
+  if own and itemCount(own) > 0 and not Actions.Lacks(own) then return own end
   -- #842: a finished objective item with a Use spell (Shay's Bell) is the use item while another objective is open
   local open = DR.Live and DR.Live.logOpen and DR.Live.logOpen[q]
   local QL = C_QuestLog
@@ -359,7 +371,7 @@ function Actions.UseItem(q)
       end
     end
     for _, id in ipairs(c) do
-      if itemCount(id) > 0 and hasSpell(id) then return id end
+      if itemCount(id) > 0 and hasSpell(id) and not Actions.Lacks(id) then return id end
     end
   end
   return nil
@@ -371,6 +383,34 @@ DR:On("GET_ITEM_INFO_RECEIVED", function(_, id)
   if not q then return end
   waiting[id], memo[q] = nil, nil
 end)
+
+-- A use action's words with its place's name at. -> the item's name
+local function useWords(a, at)
+  local nm = itemName(a.item) or "the quest item"
+  a.verb, a.text = "Use", format("Use %s%s", nm, at and (" at " .. at) or "")
+  a.title = format("%s: use %s", (a.place and zoneOf(a.place) and at) or "Use", nm)
+  return nm
+end
+
+-- #1347: the use actions' places follow you to the item's nearest use spot on your map, looked up once per K.SPOT_SEC;
+-- a planned "exact" place and walkPoints' own places stay.
+local function followSpots(list, step)
+  if step.placeKind == "exact" and DR.U.hasPos(step) then return end
+  local now = GetTime()
+  for _, a in ipairs(list) do
+    if a.kind == "use" and a.item and not a.walk and now - (a.spotAt or -K.SPOT_SEC) >= K.SPOT_SEC then
+      a.spotAt = now
+      local map, x, y = Actions.NearSpot(a.q, a.item)
+      local p = a.place
+      if map and not (p and p.spot and p.map == map and p.x == x and p.y == y) then
+        a.place = { map = map, x = x, y = y, spot = true }
+        local at = describe(a.place)
+        useWords(a, at)
+        a.where, a.guess = at or "place not known", nil
+      end
+    end
+  end
+end
 
 -- The actions of quest q, in the log or not: one per open objective (Live's order), the quest item's use first when no
 -- objective takes it. step (optional): its route step, for a place the data lacks. Whether one is done: Actions.Done.
@@ -421,9 +461,7 @@ function Actions.ForQuest(q, step)
     local what = a.label or ""
     local w = a.walk
     if a.kind == "use" then
-      local nm = itemName(a.item) or "the quest item"
-      a.verb, a.text = "Use", format("Use %s%s", nm, at and (" at " .. at) or "")
-      a.title = format("%s: use %s", (a.place and zoneOf(a.place) and at) or "Use", nm)
+      local nm = useWords(a, at)
       -- new #135: a place of several: the objective's label names it ("Darnassus Bank")
       if w then
         w.name, w.thing = a.label or at or "the next place", nm
@@ -495,8 +533,39 @@ function Actions.NowQuest(step)
   return type(step) == "table" and step.type == "COMPLETE" and step.q or nil
 end
 
+-- #1326: the use action of a log quest whose item needs no place and has all it takes in your bags, kept per quest
+-- log and bag change. -> a or nil
+local ready = { a = false }
+local function readyUse(n)
+  for i = 1, n do
+    local q = withUse[i]
+    local ids = Actions.SourceItems(q)
+    ids[#ids + 1] = Actions.UseItem(q)
+    for _, id in ipairs(ids) do
+      local t = DR.UseTakes and DR.UseTakes[id]
+      if t and not t.at and itemCount(id) > 0 and not Actions.Lacks(id) then
+        if ready.a and ready.a.q == q and ready.a.item == id then return ready.a end -- the same table: no redraw
+        local nm = itemName(id)
+        return { q = q, kind = "use", item = id, label = nm, verb = "Use", text = "Use " .. (nm or "the quest item"),
+          where = "place not known" }
+      end
+    end
+  end
+  return false
+end
+function Actions.ReadyUse()
+  local n = useQuests()
+  if n == 0 then return nil end
+  if ready.quest ~= withUse.quest or ready.bag ~= withUse.bag or ready.log ~= withUse.log then
+    ready.a = readyUse(n)
+    ready.quest, ready.bag, ready.log = withUse.quest, withUse.bag, withUse.log
+  end
+  return ready.a or nil
+end
+
 -- #1295: yards from (map, x, y) to the nearest NPC or object use action a's item is for: its open kill or object
--- objectives' spawns, 0 when one of the NPCs is your target. nil: none known here.
+-- objectives' spawns and an item objective's objects (#1326: the tubers a gopher digs up; its mobs are DropUse's),
+-- 0 when one of the NPCs is your target. nil: none known here.
 local entries = {}
 local function targetNpc()
   if not (UnitExists and UnitGUID and UnitExists("target")) then return nil end
@@ -510,12 +579,13 @@ local function targetDist(a, map, x, y)
   local npc = targetNpc()
   for _, ob in ipairs(L.logOpen and L.logOpen[a.q] or {}) do
     local t = type(ob.o) == "table" and DR.Plain(ob.o.type)
-    if (t == "monster" or t == "object") and (not a.idx or a.idx == ob.i) then
-      local key = a.q .. ":" .. ob.i
+    if (t == "monster" or t == "object" or t == "item") and (not a.idx or a.idx == ob.i) then
+      local key = a.q .. ":" .. ob.i .. ":" .. t
       local e = entries[key]
       if not e then
         local ok, objs = pcall(C_QuestLog.GetQuestObjectives, a.q)
         e = L:HereEntry(a.q, ob.i, ob.label, ok and type(objs) == "table" and #objs or 0)
+        if e and t == "item" then e = { key = key .. ":obj", objects = e.objects } end
         entries[key] = e
       end
       for _, id in ipairs(npc and e and e.npcs or {}) do if id == npc then return 0 end end
@@ -534,6 +604,8 @@ function Actions.UseDist(a)
   nearRef.map, nearRef.x, nearRef.y = map, x, y
   local d = a.place and PD(nearRef, a.place)
   local t = targetDist(a, map, x, y)
+  if t and (not d or t < d) then d = t end
+  t = Actions.PlaceDist(a.q, a.item, map, x, y) -- #1344
   if t and (not d or t < d) then d = t end
   return d
 end
@@ -578,6 +650,7 @@ end
 
 function Actions.Pick(step)
   local list = Actions.ForQuest(step.q, step)
+  followSpots(list, step)
   local first
   local live = DR.Live
   local act = live and live.objActive

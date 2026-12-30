@@ -41,6 +41,7 @@ local K = {
   OROPT_NEAR = 6, -- the places a run may go: its nearest, in yards
   OROPT_PLAYS = 12, -- exact plays a polish, at most
   OPT_DROP = 8, -- #657: lines without one of its optional quests tried against the best line, at most (0: off)
+  GATE_GRIND = 1, -- #1391: a step below its level costs at most the grind of the XP it lacks, at the best until item's price (0: off)
   LEVEL_W = 1, -- #736 E5: a kill item's work at the line's level (V6.LevelW's ratios at +1, +2), this x (0: off)
 }
 Search.K = K
@@ -170,6 +171,12 @@ local function packCredit(S, E, nd, i, pk)
   return c, cx
 end
 
+-- #1392: an until item whose XP the line has already: nothing to kill there, so nobody walks to it (half an XP: rounding)
+local function idle(S, nd, i)
+  local u = S.UNT and S.UNT[i]
+  return u and u - nd.XP < 0.5 or false
+end
+
 -- one item onto the line: Replan:Score's step, exactly
 local function apply(S, E, nd, i)
   local v = S.V[i]
@@ -177,8 +184,7 @@ local function apply(S, E, nd, i)
   local w = S.W[i]
   local U, ux = S.UNT, nil
   if U and U[i] then -- (#736: an until item, sized by the line's XP so far)
-    ux = U[i] - nd.XP
-    if ux < 0 then ux = 0 end
+    ux = idle(S, nd, i) and 0 or U[i] - nd.XP
     w = w + ux * S.SPX[i]
   end
   local pk, cx = S.PK and S.PK[i], 0
@@ -191,7 +197,7 @@ local function apply(S, E, nd, i)
   if lr and nd.level > lr[1] then w = w * (nd.level >= lr[1] + 2 and lr[3] or lr[2]) end -- (#736 E5: LEVEL_W)
   if nd.mult < 1 and S.WORK[i] then w = w * nd.mult end
   local ip = S.POS[i]
-  if ip then
+  if ip and ux ~= 0 then -- (#1392: no walk to a grind already paid)
     local pos = nd.pos
     if pos then
       local row = E.tc[pos]
@@ -218,7 +224,15 @@ local function apply(S, E, nd, i)
   end
   local level = nd.level
   local req = S.REQ[i]
-  if req and level < req then nd.viol = nd.viol + 1 end
+  if req and level < req then
+    local v = 1
+    if E.gateSpx then
+      local x = nd.xpLeft
+      for l = level + 1, req - 1 do x = x + E.xpFor(l) end
+      v = min(1, x * E.gateSpx / E.GATE_PEN)
+    end
+    nd.viol = nd.viol + v
+  end
   if E.kappa and S.RANK[i] == 2 then local sw = E.SD_ITEM * w; nd.sd2 = nd.sd2 + sw * sw end
   local dr = S.DTH[i]
   if dr then
@@ -741,4 +755,4 @@ Search._.better, Search._.avail, Search._.leg, Search._.apply = better, avail, l
 Search._.core, Search._.secTerms, Search._.TERMS = core, secTerms, TERMS
 Search._.sumTerms, Search._.endValue, Search._.boundBelow, Search._.forced = sumTerms, endValue, boundBelow, forced
 Search._.actionsOf, Search._.act, Search._.branches, Search._.rollout = actionsOf, act, branches, rollout
-Search._.seedLine, Search._.lineOf = seedLine, lineOf
+Search._.seedLine, Search._.lineOf, Search._.idle = seedLine, lineOf, idle

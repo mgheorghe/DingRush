@@ -171,6 +171,7 @@ R("GearMath", DR.GearMath.K, {
   RAID_FROM = "level|the Raids gear priority scores raid targets (USE_RAID) from this level (#824)|",
   ABSORB_STA_S = "s|seconds alive an absorb a second is worth in the stat-table score: x it / HEALTH_PER_STA = Stamina (#893)|ESTIMATE",
   EFFECT_MARK = "x|share of the goal for a set bonus or item effect the model prices at nothing for the role: a mark, never 0 (#1086)|ESTIMATE",
+  TIE_SHARE = "x|a new piece must beat the worn one by this share of what the worn one adds, TIE_MARGIN at most; in game the Gear setting (#1385)|owner decision",
   TRASH_SHARE = "x|weight of trash pulls in the dungeon and raid scores; the rest is the boss fights (owner, 21 Dec: boss first, #1164)|",
   BOSS_STUN_IMMUNE = "x|share of the level 58-62 dungeon bosses immune to stuns: 13 of 66 (cMaNGOS MechanicImmuneMask, #1164)|classic",
   RAID_STUN_IMMUNE = "x|share of the level-63 raid bosses immune to stuns: 64 of 65 (cMaNGOS MechanicImmuneMask, #1164)|classic",
@@ -180,6 +181,7 @@ R("GearMath", DR.GearMath.K, {
   DUNGEON50_DPS = "x|damage of the enemies in level 50+ dungeons against Classic's: +10% in Forever's 1 Dec 2026 hotfix (Kaivax); raids and lower dungeons unchanged|forever",
   DUNGEON_MIX_FROM = "level|from this character level a dungeon's creature-type effects count at the mix measured on the level 58-62 dungeon bosses (#1169); below, and in raids, the assumed mix|",
   GROUP_PARRY_SHARE = "x|share of a damage dealer's swings in a group that come from the front, where the mob can parry and block: 0, it stands behind (#1276, #1283)|ESTIMATE",
+  BOSS_PARRY = "%|a raid boss's chance to parry a swing from the front (the client's CR_EXPERTISE_TOOLTIP; cMaNGOS has 14, #1283)|forever",
   MOB_RESIST_SHARE = "x|share of the mobs with any resistance to a school: the level 58-62 dungeon bosses 4%, trash 10%, at TRASH_SHARE (cMaNGOS, #962, #1169)|ESTIMATE",
   VULNERABLE_RATE = "x|spell damage a point of piercing under 0 resistance adds to a creature, against a point over 0 (the client's Spell Piercing tooltip, #1276)|forever",
 })
@@ -239,7 +241,6 @@ R("GoalsTravel", DR.Goals.TravelK, { FP_LEVEL = "level|the plans for every fligh
 -- #857: plan codes (route/nav/PlanCode.lua): the steps one install holds, the router-ordered part, the paste's size.
 R("PlanCode", DR.PlanCode.K, {
   WINDOW = "steps|route steps one install of a plan code holds; the next part goes in when the route runs out|",
-  ROUTER_MAX = "steps|route steps of a window the router orders at most (every code but order given), the rest kept in order|",
   MAX_CHARS = "characters|a pasted plan code longer than this is refused before it is unpacked|",
   HINT_SEC = "s|#911: a code's fly or hearth step that adds more than this to the router's own way from where you are is passed|ESTIMATE",
   HEARTH_SEC = "s|#911: the Hearthstone's cast, when a code's hearth step is priced against the router's way|ESTIMATE",
@@ -250,9 +251,11 @@ R("PlanCode", DR.PlanCode.K, {
 R("PoolSearch", DR.PlanPool.K, {
   ON = "switch|the pool's order is searched by the leveling router's cost and beam; 0: nearest stop first, then 2-opt and or-opt|",
   SLICE_MS = "ms|a frame gives the pool's order search at most this|",
-  LNS_MS = "ms|CPU the repair of the pool's order takes at most, after the beam|",
+  LNS_MS = "ms|CPU one repair of the pool's order takes at most (four a search), after the beam|",
   LNS_TRIES = "tries|neighbourhoods the repair of the pool's order tries at most|",
   LNS_STOPS = "stops|stops one try of the repair takes out at most|",
+  LNS_FIRST = "times|a pool's first search tries this many times as many neighbourhoods, in as much more time (#1383)|",
+  LNS_FIRST_STOPS = "stops|and one try of it takes out this many stops at most|",
   LNS_WORSE = "share|a repair try this much dearer than the order in work is still gone on from, falling to 0|ESTIMATE",
   GAIN_SEC = "s|the order in hand is replaced only by one that saves more than this|owner's rule (#1232)",
   GAIN_SHARE = "share|and more than this share of the time left|owner's rule (#1232)",
@@ -260,6 +263,12 @@ R("PoolSearch", DR.PlanPool.K, {
   BINDS = "binds|binds put into one order at most|",
   BIND_GAIN = "s|a bind goes into a plan's order when it saves at least this, its own time taken off|ESTIMATE",
   FLY_GAIN = "s|a flight is a step of its own when it saves at least this over the way on foot|ESTIMATE",
+})
+-- #1336: what a plan's steps need with you (route/PlanPoolCost.lua, Pool.Items).
+R("PlanItems", DR.PlanPool.Items.K, {
+  CRAFT_SEC = "s|one craft for a plan's need takes this when the client does not say its cast time|ESTIMATE",
+  DEPTH = "crafts|crafts in a row a plan's need is made by at most (ore, bar, transmute)|",
+  STOPS = "stops|stops of the plan a new stop is tried between when a buy is weighed against a craft|",
 })
 -- #1232: holding course in plan mode (route/PlanPoolHold.lua).
 R("PlanHold", DR.PlanHold.K, {
@@ -328,6 +337,14 @@ R("GearMath", DR.GearMath.K, {
   POTION_COOLDOWN_S = "s|the mana potions' shared cooldown (client ItemEffect, category 4)|forever",
   HEAL_SWING_SHARE = "x|share of a boss fight a paladin healer swings at the boss between heals|ESTIMATE",
   HEAL_WISDOM_PROC = "x|chance that such a swing lands and Judgement of Wisdom gives its mana: 85% x 50%|ESTIMATE",
+})
+
+-- The next boss (dungeon/Loot.lua): when an earlier living boss counts as skipped, and the side you are on (#1374)
+R("DungeonSkip", DR.Dungeon.SKIP, {
+  PASS_YD = "yd|a living boss this near the walk of your group's kills was passed: skipped, never next again (#1374)|ESTIMATE",
+  NEAR_YD = "yd|an earlier living boss nobody passed is still next within this walk of the last kill (#1374)|ESTIMATE",
+  DETOUR_YD = "yd|or when going by it adds at most this to the walk to the next boss (#1374)|ESTIMATE",
+  SIDE_MOBS = "creatures|this many different creatures of another side in a row move you to that side (#1374)|ESTIMATE",
 })
 
 DR.Tunables.Loaded() -- (the last file of DingRush_Tuning.toc)

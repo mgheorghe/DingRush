@@ -483,10 +483,12 @@ do
   function J.Enter() local j = J.cur; if j and co_running() == j.co then j.cdepth = (j.cdepth or 0) + 1; return j end end
   function J.Leave(j) if j then j.cdepth = j.cdepth - 1 end end
   local step
+  -- J.queued: a kick's timer is out; only that timer clears it (#1405: a driven J.Step that did left a second step chain)
+  local kicked = DR.Safe("craft jobs", function() J.queued = false; step() end)
   function J.Kick()
     if J.queued or not (C_Timer and C_Timer.After) then return end
     J.queued = true
-    C_Timer.After(0, step)
+    C_Timer.After(0, kicked)
   end
   -- #1023: why each job starts (else its key): debug mode's "craft jobs: <why>" with its CPU and garbage; J.why in tests
   function J.Counting()
@@ -534,8 +536,7 @@ do
     return nil, soon
   end
   local unpackT = table.unpack or unpack
-  step = DR.Safe("craft jobs", function()
-    J.queued = false
+  function step()
     if #J.queue == 0 then return end
     if J.Held() then return end -- (the trade-skill window's close or the cast's end kicks them again)
     local t0 = clockMs()
@@ -545,7 +546,7 @@ do
       if not qi then
         if not (wakeAt and wakeAt <= soon) then
           wakeAt = soon
-          C_Timer.After(soon - now, function() wakeAt = nil; step() end)
+          C_Timer.After(soon - now, function() wakeAt = nil; J.Step() end)
         end
         return
       end
@@ -594,9 +595,9 @@ do
       if not (t and t0) or t - t0 >= J.MS then break end
     end
     if #J.queue > 0 then J.Kick() elseif DR.UI and DR.UI.QueueProf then DR.UI.QueueProf() end
-  end)
+  end
     -- new #114: one frame's step of the queue (the live plan drives the keep index's job while it waits for it)
-  function J.Step() step() end
+  J.Step = DR.Safe("craft jobs", step)
 end
 local PCallJ, Pause = Craft.PCall, Craft.Pause
 -- a profession's `ahead` from Nav:TrainerStops(): its stop, false (none on the route) or nil (no route) (#1011: never nil

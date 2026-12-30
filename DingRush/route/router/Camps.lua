@@ -227,7 +227,7 @@ end
 -- when not in the log).
 local function questObjectives(q)
   if not (q and C_QuestLog and C_QuestLog.GetQuestObjectives) then return nil end
-  local ok, objs = pcall(C_QuestLog.GetQuestObjectives, q)
+  local ok, objs = pcall(DR.LogObjectives, q)
   if not ok or type(objs) ~= "table" or #objs == 0 then return nil end
   local out = {}
   for k, o in ipairs(objs) do

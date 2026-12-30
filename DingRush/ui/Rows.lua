@@ -226,7 +226,7 @@ do
         local tip = {}
         for _, l in ipairs(type(r.tip) == "table" and r.tip or {}) do tip[#tip + 1] = l end
         if UI.QuestLogIndex(r.q) then tip[#tip + 1] = "|cff8cbfffClick: open the quest in your quest log|r" end
-        out[i] = { text = forms[1], short = short, ord = tonumber(r.ord), tip = tip, q = r.q }
+        out[i] = { text = forms[1], short = short, ord = tonumber(r.ord), tip = tip, q = r.q, kind = TAG[r.status], name = r.name }
       end
     end
     return out, sum, captionTip(Nav, sum)
@@ -258,12 +258,14 @@ do
       if r and r.step then -- new #38: an action row, as on the NEXT card (the first after NOW with its distance)
         rows[key], rows.short[key], rows.tips[key] = UI.StepRow(Nav, r.step, r.ord == 2, UI.Inside(Nav, n))
         rows.ord[key] = r.ord
+        UI.NoteStep(rows, key, r.step)
       elseif r then
         rows[key] = r.text
         rows.short[key] = r.short
         rows.ord[key] = r.ord
         rows.tips[key] = r.tip
         rows.dqQuest[key] = r.q
+        if r.kind then UI.NoteStep(rows, key, r, r.kind) end
       else
         rows[key] = ""
       end

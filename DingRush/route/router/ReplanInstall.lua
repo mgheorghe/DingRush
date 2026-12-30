@@ -492,7 +492,7 @@ do
         if not r then L.status, L.miss = "nodata", miss end
         return
       end
-      if not N.logReady then return end
+      if not N.logReady or (DR.Loading and DR.Loading("level")) then return end -- #1393: your quests and level are not in yet
       local now, level, map, px0, py0 = GetTime(), N.MyLevel(), DR.Pos()
       if px0 and py0 and not (DR.Situation and DR.Situation().instance) then L.lastOut = { map = map, x = px0, y = py0 } end
       local since = now - (L.lastT or -1e9)

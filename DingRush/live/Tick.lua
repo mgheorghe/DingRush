@@ -295,6 +295,7 @@ do
     -- #324: a running quest timer: only its own hunt keeps the arrow (no errand, town stop, node or sighting)
     local tq = self.Timed and self.Timed.RunningQ(now)
     if tq and wp and wp.q ~= tq then wp = nil end
+    if DR.QuestFocus then wp = DR.QuestFocus.Waypoint(wp, okL and live(self, logWp) or nil, live(self, hunt)) end -- #1397
     -- #821: profession mode routes node to node instead of the level route (a clicked row still wins)
     local PMo = DR.ProfMode
     if PMo and PMo.mode then

@@ -190,8 +190,7 @@ function Only.State(q, pick)
   if inLog(q) then
     if objectivesDone(q) then return "complete" end
     local got, need = 0, 0
-    local f = C_QuestLog and C_QuestLog.GetQuestObjectives
-    local ok, obs = pcall(function() return f and f(q) end)
+    local ok, obs = pcall(DR.LogObjectives, q)
     for _, o in ipairs(ok and type(obs) == "table" and obs or {}) do
       got, need = got + (tonumber(o.numFulfilled) or 0), need + (tonumber(o.numRequired) or 0)
     end

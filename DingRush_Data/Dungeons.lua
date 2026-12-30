@@ -4,7 +4,7 @@
 -- Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "dungeons", made = 1798171085, source = "QuestieDB (GPL-3.0 grant of its contributors, https://github.com/Questie/QuestieDB), read from data/questdb.sqlite and the baked QuestieDB; bosses, loot and item facts: cMaNGOS classic-db (GPL-3.0); Forever dungeon bosses and loot: AllTheThings (MIT, commit ec8da4e62316, not clean-room, rows src = att); dungeon drop counts: Forever Drop Tables contributors, https://github.com/valcheffnet/DropTables (CC BY-SA 4.0)" }, {
+DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GPL-3.0 grant of its contributors, https://github.com/Questie/QuestieDB), read from data/questdb.sqlite and the baked QuestieDB; bosses, loot and item facts: cMaNGOS classic-db (GPL-3.0); Forever dungeon bosses and loot: AllTheThings (MIT, commit ec8da4e62316, not clean-room, rows src = att); dungeon drop counts: Forever Drop Tables contributors, https://github.com/valcheffnet/DropTables (CC BY-SA 4.0)" }, {
   bosses = {
     RagefireChasm = {
       { npc = 11517, name = "Oggleflint", loot = { { 272996, 22.2 }, { 272998, 55.6 }, { 272999, 22.2 } }, cur = { [272996] = "droptables", [272998] = "droptables", [272999] = "droptables" } },
@@ -262,11 +262,11 @@ DR.Data:Register({ kind = "dungeons", made = 1798171085, source = "QuestieDB (GP
       { npc = 14349, name = "Pimgib", loot = { { 18354, 22 } } },
       { npc = 14327, name = "Lethtendris", quests = { 7488, 7489 }, loot = { { 18301, 30 }, { 18302, 30 }, { 18325, 30 }, { 18311, 10 } } },
       { npc = 11492, name = "Alzzin the Wildshaper", quests = { 96076 }, loot = { { 18309, 20 }, { 18310, 20 }, { 18312, 20 }, { 18314, 20 }, { 18315, 20 }, { 18318, 20 }, { 18321, 20 }, { 18326, 20 }, { 18327, 20 }, { 18328, 20 } } },
+      { npc = 11489, name = "Tendris Warpwood", loot = { { 18352, 25 }, { 18353, 25 }, { 18390, 25 }, { 18393, 25 } } },
       { npc = 11488, name = "Illyanna Ravenoak", loot = { { 18347, 25 }, { 18349, 25 }, { 18383, 25 }, { 18386, 25 } } },
       { npc = 11487, name = "Magister Kalendris", loot = { { 18350, 20 }, { 18351, 20 }, { 18371, 20 }, { 18374, 20 }, { 18397, 20 } } },
       { npc = 11496, name = "Immol'thar", quests = { 7461 }, loot = { { 18370, 20 }, { 18372, 20 }, { 18377, 20 }, { 18379, 20 }, { 18381, 20 }, { 18384, 20 }, { 18385, 20 }, { 18389, 20 }, { 18391, 20 }, { 18394, 20 } } },
       { npc = 14506, name = "Lord Hel'nurath", loot = { { 18757 }, { 18756 }, { 18754 }, { 18755 } }, src = "att", optional = true, cur = { [18754] = "att", [18755] = "att", [18756] = "att", [18757] = "att" } },
-      { npc = 11489, name = "Tendris Warpwood", loot = { { 18352, 25 }, { 18353, 25 }, { 18390, 25 }, { 18393, 25 } } },
       { npc = 11467, name = "Tsu'zee", loot = { { 18345, 33.3 }, { 18346, 33.3 }, { 18387, 33.3 } } },
       { npc = 11486, name = "Prince Tortheldrin", quests = { 7461, 96076 }, loot = { { 18373, 20 }, { 18375, 20 }, { 18376, 20 }, { 18378, 20 }, { 18380, 20 }, { 18382, 20 }, { 18388, 20 }, { 18392, 20 }, { 18395, 20 }, { 18396, 20 } } },
       { npc = 16097, name = "Isalien", rare = true, quests = { 8967, 8990 }, loot = { { 22472 }, { 22315 }, { 22314 }, { 22304 }, { 22401 }, { 22345 } }, src = "att", optional = true, cur = { [22304] = "att", [22314] = "att", [22315] = "att", [22345] = "att", [22401] = "att", [22472] = "att" } },
@@ -357,11 +357,11 @@ DR.Data:Register({ kind = "dungeons", made = 1798171085, source = "QuestieDB (GP
       { npc = 11032, name = "Malor the Zealous", loot = { { 276397 }, { 276398 }, { 276399 } }, cur = { [276397] = "att", [276398] = "att", [276399] = "att" } },
       { npc = 10811, name = "Archivist Galford", quests = { 5251, 8934, 8940, 84167, 84174 }, loot = { { 13386, 22 }, { 13387, 22 }, { 16692, 22 }, { 18716, 22 }, { 13385, 12 } } },
       { npc = 10813, name = "Balnazzar", quests = { 8954, 84182, 97413 }, loot = { { 12103, 20 }, { 13359, 20 }, { 13369, 20 }, { 18717, 20 }, { 18720, 20 }, { 13348, 19.8 }, { 13358, 19.8 }, { 13360, 19.8 }, { 16725, 19.8 }, { 18718, 19.8 }, { 13353, 1 } } },
+      { npc = 10435, name = "Magistrate Barthilas", loot = { { 13376, 16.7 }, { 18722, 16.7 }, { 18725, 16.7 }, { 18726, 16.7 }, { 18727, 16.7 }, { 23198, 16.7 } } },
       { npc = 10436, name = "Baroness Anastari", quests = { 8958, 9021, 84185, 84193 }, loot = { { 13534, 20 }, { 13535, 20 }, { 13537, 20 }, { 13538, 20 }, { 13539, 20 }, { 16704, 20 }, { 18728, 20 }, { 18729, 20 }, { 18730, 20 } } },
       { npc = 10809, name = "Stonespine", rare = true, loot = { { 13397, 33.3 }, { 13399, 33.3 }, { 13954, 33.3 } } },
       { npc = 10437, name = "Nerub'enkan", quests = { 8952, 9017, 84180, 84188 }, loot = { { 13529, 20 }, { 13530, 20 }, { 13531, 20 }, { 13532, 20 }, { 13533, 20 }, { 16675, 20 }, { 18738, 20 }, { 18739, 20 }, { 18740, 20 } } },
       { npc = 10438, name = "Maleki the Pallid", quests = { 8955, 9019, 84183, 84190, 84330 }, loot = { { 13524, 20 }, { 13525, 20 }, { 13526, 20 }, { 13527, 20 }, { 13528, 20 }, { 16691, 20 }, { 18734, 20 }, { 18735, 20 }, { 18737, 20 } } },
-      { npc = 10435, name = "Magistrate Barthilas", loot = { { 13376, 16.7 }, { 18722, 16.7 }, { 18725, 16.7 }, { 18726, 16.7 }, { 18727, 16.7 }, { 23198, 16.7 } } },
       { npc = 10439, name = "Ramstein the Gorger", quests = { 6163, 8937, 8944, 84170, 84178 }, loot = { { 13372, 14.7 }, { 13373, 14.7 }, { 13374, 14.7 }, { 13375, 14.7 }, { 13515, 14.7 }, { 18723, 14.7 }, { 16737, 12 } } },
       { npc = 10440, name = "Baron Rivendare", quests = { 5263, 8951, 8952, 8953, 8954, 8955, 8956, 8957, 8958, 8959, 9016, 9017, 9018, 9019, 9020, 9021, 9022, 84179, 84180, 84181, 84182, 84183, 84184, 84185, 84186, 84187, 84188, 84189, 84190, 84191, 84192, 84193, 84194, 97413, 97449 }, loot = { { 22408, 20 }, { 22409, 20 }, { 22410, 20 }, { 22411, 20 }, { 22412, 20 }, { 13340, 14.1 }, { 13344, 14.1 }, { 13345, 14.1 }, { 13346, 14.1 }, { 13349, 14.1 }, { 13361, 14.1 }, { 13368, 14.1 }, { 16668, 11.1 }, { 16678, 11.1 }, { 16687, 11.1 }, { 16694, 11.1 }, { 16699, 11.1 }, { 16709, 11.1 }, { 16719, 11.1 }, { 16728, 11.1 }, { 16732, 11.1 }, { 13505, 1 } } },
       { name = "Trash", trash = true, loot = { { 16697, 3.4 }, { 16714, 3.4 }, { 16723, 3.3 }, { 16671, 3.3 }, { 16685, 3 }, { 16736, 3 }, { 16681, 2.5 }, { 16710, 1.1 }, { 16702, 1.1 } }, mobs = { [16685] = { "Crimson Conjuror", "Thuzadin Necromancer", "Crimson Battle Mage", "Crimson Sorcerer" }, [16697] = { "Crimson Conjuror", "Thuzadin Necromancer", "Crimson Initiate", "Thuzadin Shadowcaster" }, [16702] = { "Crimson Conjuror", "Thuzadin Necromancer", "Crimson Sorcerer", "Thuzadin Shadowcaster" }, [16710] = { "Plague Ghoul" }, [16681] = { "Ghoul Ravener", "Crimson Defender", "Fleshflayer Ghoul" }, [16723] = { "Crimson Guardsman", "Crimson Gallant", "Rockwing Gargoyle", "Rockwing Screecher" }, [16671] = { "Crimson Monk", "Crypt Crawler", "Crypt Beast" }, [16736] = { "Venom Belcher", "Bile Spewer", "Patchwork Horror" }, [16714] = { "Crimson Inquisitor", "Shrieking Banshee", "Wailing Banshee" } } },
@@ -2296,7 +2296,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798171085, source = "QuestieDB (GP
     BlackrockDepths = { 3701, 3702, 3801, 3802, 3906, 3907, 3981, 3982, 4001, 4002, 4003, 4004, 4022, 4023, 4024, 4061, 4062, 4063, 4081, 4082, 4083, 4121, 4122, 4123, 4126, 4128, 4132, 4133, 4134, 4136, 4182, 4183, 4184, 4185, 4186, 4201, 4223, 4224, 4241, 4242, 4262, 4263, 4264, 4282, 4286, 4295, 4322, 4324, 4341, 4342, 4361, 4362, 4363, 6402, 6403, 6501, 7201, 82062, 97197 },
     Dalaran = { 92432, 92434, 92456, 92457, 92458, 92459, 92489, 93680, 93689, 96984, 96986, 96987, 96988, 97287 },
     Deadmines = { 166, 167, 168, 214, 373, 1654, 2040, 92753, 92819, 95036 },
-    DireMaul = { 1193, 5518, 5519, 5525, 5526, 5527, 5528, 7429, 7441, 7461, 7463, 7481, 7482, 7483, 7484, 7485, 7488, 7489, 7492, 7494, 7498, 7499, 7500, 7501, 7502, 7503, 7504, 7505, 7506, 7631, 7703, 7877, 27118, 98685, 98830 },
+    DireMaul = { 1193, 5518, 5519, 5525, 5526, 5527, 5528, 7429, 7441, 7461, 7463, 7481, 7482, 7483, 7484, 7485, 7488, 7489, 7492, 7494, 7498, 7499, 7500, 7501, 7502, 7503, 7504, 7505, 7506, 7631, 7703, 7877, 98685, 98830 },
     DrownedCity = { 95775, 95776, 95787, 95788, 95789, 95791, 95798, 95799, 96078, 96774, 97130 },
     ExcavationSite = { 95646, 95647, 95663, 95664, 95682, 95697, 95772, 95795, 95809, 95810, 98815, 98823, 98824 },
     Gnomeregan = { 174, 2609, 2841, 2842, 2843, 2904, 2922, 2923, 2924, 2925, 2926, 2927, 2928, 2929, 2930, 2931, 2945, 2947, 2948, 2949, 2950, 2951, 2952, 2953, 2962, 4601, 4602, 4603, 4604, 4605, 4606 },
@@ -2330,7 +2330,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798171085, source = "QuestieDB (GP
     BlackrockDepths = { [3701] = 9018, [3802] = 9056, [3907] = 9017, [4003] = 9019, [4024] = 9016, [4063] = 8983, [4126] = 9537, [4132] = 9033, [4134] = 9537, [4136] = 9543, [4263] = 9017, [4282] = 8983, [4286] = 9019, [4362] = 9019, [7201] = 8923, [97197] = 9938 },
     Dalaran = { [92458] = 246020, [92489] = 246016, [96984] = 246020, [96988] = 246017 },
     Deadmines = { [166] = 639, [214] = 1725, [2040] = 642, [92819] = 1725 },
-    DireMaul = { [5525] = 14325, [7429] = 14325, [7441] = 14354, [7461] = 11486, [7463] = 13280, [7481] = 11488, [7482] = 11488, [7483] = 11501, [7484] = 11501, [7485] = 11501, [7488] = 14327, [7489] = 14327, [98685] = 11496 },
+    DireMaul = { [5525] = 14325, [7429] = 14325, [7441] = 14354, [7461] = 11486, [7463] = 13280, [7481] = 11489, [7482] = 11489, [7483] = 11501, [7484] = 11501, [7485] = 11501, [7488] = 14327, [7489] = 14327, [98685] = 11496 },
     DrownedCity = { [95776] = 258924, [95791] = 260042, [96774] = 260202, [97130] = 260202 },
     ExcavationSite = { [95646] = 260808, [95664] = 260326, [95697] = 260325, [95810] = 260326, [98815] = 260325, [98824] = 260326 },
     Gnomeregan = { [2841] = 7800, [2928] = 7800, [2929] = 7800, [2951] = 6228, [2953] = 6228, [4601] = 6228, [4602] = 6228, [4603] = 6228, [4604] = 6228 },

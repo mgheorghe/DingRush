@@ -75,7 +75,7 @@ Schema.PLAIN = {
   { key = "autoSellJunk", area = "bags", label = "Sell grey items at a vendor", kind = "check", default = true },
   { key = "autoRepair", area = "bags", label = "Repair at a vendor", kind = "check", default = true },
   { key = "live", area = "window", label = "Live hints (/dr live)", kind = "check", default = true, cmd = "/dr live on | off" },
-  { key = "stream", area = "data", label = "Go live: status lines for the uploader (/dr stream)", kind = "check", default = false,
+  { key = "stream", area = "data", label = "Go live: your page on the site follows you (/dr stream)", kind = "check", default = false,
     cmd = "/dr stream on | off",
     get = function() return st().stream == true end,
     set = function(v) if DR.Stream then DR.Stream.Set(v == true) else st().stream = v == true or nil end end },
@@ -86,10 +86,6 @@ Schema.PLAIN = {
       if DR.VersionCheck then DR.VersionCheck.SetChan(v == true)
       elseif v then st().verChannel = nil else st().verChannel = false end
     end },
-  { key = "streamCombat", area = "data", label = "Go live: combat log positions (/dr stream combat)", kind = "check", default = false,
-    cmd = "/dr stream combat on | off",
-    get = function() return st().streamCombat == true end,
-    set = function(v) st().streamCombat = v == true or nil end },
   { key = "liveSoft", area = "professions", label = "Soft target for gathering nodes (changes the Interact Key settings)", kind = "check",
     default = false, cmd = "/dr gather soft on | off",
     get = function() return st().liveSoft == true end,

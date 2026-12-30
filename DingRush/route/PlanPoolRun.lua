@@ -3,10 +3,10 @@
 local _, DR = ...
 local Nav, PC, Pool = DR.Nav, DR.PlanCode, DR.PlanPool
 
-local format, tonumber, tostring, type, next, pairs, ipairs = string.format, tonumber, tostring, type, next, pairs, ipairs
+local format, tonumber, tostring, type, pairs, ipairs = string.format, tonumber, tostring, type, pairs, ipairs
 local min = math.min
 local NONE = {}
-local OWN = { after = true, lines = true, lead = true, want = true, entry = true } -- a task's fields the route step leaves out
+local OWN = { after = true, lines = true, lead = true, want = true, entry = true, nospot = true } -- a task's fields the route step leaves out
 
 local function run()
   local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
@@ -21,17 +21,23 @@ end
 function Pool.On() local R = run(); return R ~= nil and R.pool ~= nil and Pool.State() ~= nil end
 function Pool.Holds(pid) return Pool.On() and Pool.Plan(Pool.State(), pid) ~= nil end
 
-function Pool.NewPlan(pid, name, v) return { pid = pid, name = name, v = v, done = {}, pre = PC.Adapt.Pre(v) } end
+-- The one plan of the pool, when it holds no other; else nil
+function Pool.Lone()
+  local st = Pool.On() and Pool.State()
+  return st and #st.plans == 1 and st.plans[1] or nil
+end
+
+function Pool.NewPlan(pid, name, v) return { pid = pid, name = name, v = v, done = {} } end
 
 local function herePt()
   local m, x, y = DR.Pos()
   return m and x and y and { map = m, x = x, y = y } or nil
 end
 
--- A running code as a plan of the pool: what it passed is done, what you skipped stays skipped (held and skip into st)
-function Pool.FromRun(R, pid, name, st)
+-- A run saved before #1338 (one code alone) as a plan: what it passed is done, what you skipped stays skipped (held and
+-- skip into st)
+local function fromRun(R, pid, name, st)
   local p = Pool.NewPlan(pid, name, R.code)
-  p.pre = R.pre or p.pre
   PC.Adapt.KeepSkips(R)
   PC.Sync(R)
   local skip = type(R.skip) == "table" and R.skip or NONE
@@ -40,7 +46,7 @@ function Pool.FromRun(R, pid, name, st)
       local a = PC.Def(e)
       if i < (R.at or 1) then
         p.done[i] = not PC.RunQuests(e) or nil
-        if st and p.done[i] and not PC.Hint(e) and a.item and (a.type == "BUY" or a.type == "CRAFT") then
+        if p.done[i] and not PC.Hint(e) and a.item and (a.type == "BUY" or a.type == "CRAFT") then
           local k = Pool.Key(a)
           st.held[k] = (st.held[k] or 0) + (tonumber(e.n) or 1)
         end
@@ -49,9 +55,30 @@ function Pool.FromRun(R, pid, name, st)
   end
   for k in pairs(skip) do
     local t, q = tostring(k):match("^%d+:(%u+):(%d+)$")
-    if st and t and Pool.QUESTY[t] then st.skip[t .. ":" .. q] = true end
+    if t and Pool.QUESTY[t] then st.skip[t .. ":" .. q] = true end
+    local bank = tostring(k):match("NEED:BANK:.+$") -- (#1336: a bank stop you skipped)
+    if bank then st.skip[bank] = true end
   end
   return p
+end
+
+-- Run R, saved before #1338, joins the pool as a plan of its own: its steps passed, its skips and its played time stay
+function Pool.Adopt(R)
+  local pid, name = DR.Plans.Own(R)
+  local st, S, passed = { v = 1, plans = {}, held = {}, skip = {} }, DR.Plans.Store(), {}
+  st.plans[1] = fromRun(R, pid, name, st)
+  for i, e in ipairs(R.code.steps) do
+    if i < (R.at or 1) or PC.Adapt.EntryDone(e, R.code) then
+      local x = {}
+      for k, v in pairs(e) do x[k] = v end
+      x.over = true
+      passed[#passed + 1] = x
+    end
+  end
+  S.pool, S.on[pid] = st, S.on[pid] or R.t or time()
+  R.pool, R.pids, R.name, R.at = true, { pid }, name, #passed + 1
+  R.code = { v = PC.VERSION, name = name, order = "pool", steps = passed }
+  for _, k in ipairs({ "made", "skip", "pre", "hand", "noMove", "upto", "range", "attune", "dungeon", "fam" }) do R[k] = nil end
 end
 
 -- What nav passed or skipped since the route went in, written to the pool: once per entry (e.over)
@@ -78,7 +105,7 @@ local function finished(e) return e.over or PC.Adapt.EntryDone(e) end
 local function entryOf(x)
   local e = PC.RouteEntry(x) or { t = "note", text = tostring(x.name or x.type) }
   e.pk, e.plans, e.lines, e.want, e.sec = x.pk, x.plans, x.lines, x.want, x.sec
-  e.open = x.open
+  e.open, e.takes = x.open, x.takes
   return e
 end
 
@@ -97,6 +124,7 @@ function Pool.Route(R)
   if not st then return {} end
   fold(R, st)
   local P = Pool.Build(st.plans, st.held, st.skip)
+  PC.Fetch.Place(P.tasks, herePt()) -- #1331
   local steps, msAt, all = {}, {}, true
   for i, e in ipairs(R.code.steps) do
     if finished(e) then
@@ -108,7 +136,9 @@ function Pool.Route(R)
   local at, window = #steps + 1, {}
   local tasks = DR.PlanGroup.Arrange(P.tasks) -- #1233: runs that wait for a group go last
   for i = 1, min(#tasks, PC.K.WINDOW) do window[i] = tasks[i] end
-  window = DR.PlanGroup.Order(window)
+  local to
+  for i = #window + 1, #tasks do if Nav._.hasPos(tasks[i]) then to = tasks[i] break end end
+  window = DR.PlanGroup.Order(window, to)
   local out = {}
   local function lead(hints, i)
     for _, h in ipairs(hints or NONE) do
@@ -124,32 +154,37 @@ function Pool.Route(R)
     out[#out + 1] = stepOf(x, #steps)
   end
   R.upto = #steps
-  for i = #window + 1, #tasks do steps[#steps + 1], all = entryOf(tasks[i]), false end
-  if all and #window > 0 then for _, t in ipairs(P.tails) do lead(t, #steps) end end
+  for i = #window + 1, #tasks do
+    steps[#steps + 1], all = entryOf(tasks[i]), false
+    steps[#steps].hints = tasks[i].lead and #tasks[i].lead or nil
+  end
+  for _, t in ipairs(#window > 0 and P.tails or NONE) do
+    if all then lead(t, #steps) else steps[#steps].hints = (steps[#steps].hints or 0) + #t end
+  end
   R.code = { v = PC.VERSION, name = R.name, order = "pool", steps = steps }
   R.at = at
   cache = { state = st, code = R.code, P = P }
   return PC.Adapt.Pass(out, herePt())
 end
 
--- The pool that runs now (docs/PLANPOOL.md), one plan alone as a pool of one; nil when no plan code runs. Read only.
+-- The pool that runs now (docs/PLANPOOL.md); nil when no plan runs. Read only.
 function Pool.Get()
   local R = run()
   if not R then return nil end
   local st = R.pool and Pool.State()
-  if st then
-    if not (cache.P and cache.state == st and cache.code == R.code) then
-      cache = { state = st, code = R.code, P = Pool.Build(st.plans, st.held, st.skip) }
-    end
-    return cache.P
-  elseif R.pool then return nil end
-  local sig = format("%s:%s:%s", tostring(R.made), tostring(PC.Sync(R)), tostring(DR.Gen and DR.Gen.quest))
-  if not (cache.code == R.code and cache.sig == sig) then
-    local one = { held = {}, skip = {} }
-    local p = Pool.FromRun(R, DR.Plans and DR.Plans.KeyOf(R) or "code", R.name or R.code.name or "code", one)
-    cache = { code = R.code, sig = sig, P = Pool.Build({ p }, one.held, one.skip) }
+  if not st then return nil end
+  if not (cache.P and cache.state == st and cache.code == R.code) then
+    cache = { state = st, code = R.code, P = Pool.Build(st.plans, st.held, st.skip) }
   end
   return cache.P
+end
+
+-- R.had (what a fetch, buy or craft had in this run, #1336) without the entries of gone that keep has not
+local function forget(R, gone, keep)
+  if type(R.had) ~= "table" then return end
+  local key, stays = PC.Fetch.HadKey, {}
+  for _, e in ipairs(keep) do local k = key(e); if k then stays[k] = true end end
+  for _, e in ipairs(gone) do local k = key(e); if k and not stays[k] then R.had[k] = nil end end
 end
 
 local function nameOf(plans) return #plans == 1 and plans[1].name or format("%s + %d more", tostring(plans[1].name), #plans - 1) end
@@ -162,49 +197,44 @@ function Pool.Same(recs)
   return true
 end
 
--- The pool of these plan records becomes the route. -> the step count
+-- The pool of these plan records becomes the route: what it did and its played time stay while a plan of it stays.
+-- -> the step count
 function Pool.Start(recs, why)
   local was, st = run(), Pool.State()
+  if st and was and was.pool then fold(was, st) end
   if not st then
     st = { v = 1, plans = {}, held = {}, skip = {} }
-    DingRushLog.lpPlans.pool = st
+    DR.Plans.Store().pool = st
   end
-  if was and was.pool then fold(was, st) end
-  if was and not was.pool then -- (the code that ran alone: what it did counts)
-    local pid = DR.Plans.KeyOf(was)
-    for i, p in ipairs(recs) do if p.pid == pid then recs[i] = Pool.FromRun(was, pid, p.name, st) end end
-  end
+  local had, pids, stays, new, fresh, old = {}, {}, false, false, {}, {}
+  for _, k in ipairs(was and was.pids or NONE) do had[k] = true end
   st.plans = recs
-  local pids = {}
-  for i, p in ipairs(recs) do pids[i] = p.pid end
-  local keep = was and was.pool and was.code.steps or {}
-  DingRushLog.lpOnly = { ids = {}, pool = true, pids = pids, name = nameOf(recs), at = 1, t = was and was.t or time(), played = was and was.played,
-    msAt = was and was.pool and was.msAt or nil, code = { v = PC.VERSION, name = nameOf(recs), order = "pool", steps = keep } }
-  local R, n = DingRushLog.lpOnly, DR.Only.Install(why or "pool")
-  if DingRushLog.lpOnly == R and Pool.Next(R) then return 0 end -- (a plan had nothing left: the rest went in without it)
-  if n > 0 then DR.Print(format("plans: %s run as one route, %d steps in now", nameOf(recs), n)) end
-  return n
-end
-
--- Plan pid of the pool goes on by itself, as its own code: the lines done stay done. -> the step count
-function Pool.Alone(pid)
-  local R, st = run(), Pool.State()
-  local p = st and Pool.Plan(st, pid)
-  if not p then return 0 end
-  if R and R.pool then fold(R, st) end
-  local one = { ids = {}, code = p.v, name = p.name, at = 1, t = R and R.t or time(), pre = p.pre, played = R and R.played, skip = {} }
-  while p.done[one.at] and one.at < #p.v.steps do one.at = one.at + 1 end
-  for i, e in ipairs(p.v.steps) do
-    for _, a in ipairs((p.done[i] or next(st.skip)) and PC.Defs(e) or NONE) do
-      if p.done[i] or st.skip[Pool.Key(a)] then one.skip[PC.Adapt.SkipKey(i, a)] = true end
-    end
+  for i, p in ipairs(recs) do
+    pids[i] = p.pid
+    if had[p.pid] then stays = true else new = true end
+    for _, e in ipairs(p.v.steps) do table.insert(had[p.pid] and old or fresh, e) end
   end
-  local lo, hi = pid:match("^range:(%d+)%-(%d+)$")
-  if lo then one.range = { lo = tonumber(lo), hi = tonumber(hi) } end
-  one.attune, one.dungeon = pid:match("^attune:(.+)$"), pid:match("^dungeon:(.+)$")
-  one.fam = pid:match("^made:.+$")
-  DingRushLog.lpOnly, DingRushLog.lpPlans.pool = one, nil
-  return DR.Only.Install("one plan left")
+  if not stays then was = nil end
+  local name = nameOf(recs)
+  DingRushLog.lpOnly = { ids = {}, pool = true, pids = pids, name = name, at = 1, t = was and was.t or time(), played = was and was.played,
+    msAt = was and was.msAt, code = { v = PC.VERSION, name = name, order = "pool", steps = was and was.code.steps or {} } }
+  local R = DingRushLog.lpOnly
+  R.had = was and was.had
+  forget(R, fresh, old) -- (a plan that joins has had nothing yet)
+  local n = DR.Only.Install(why or "pool")
+  if DingRushLog.lpOnly == R and Pool.Next(R) then return 0 end -- (a plan had nothing left: the rest went in without it)
+  if n == 0 or not new or DingRushLog.lpOnly ~= R then return n end
+  if #recs > 1 then
+    DR.Print(format("plans: %s run as one route, %d steps in now", name, n))
+    return n
+  end
+  local s, now = Nav:Current(), ""
+  if s then
+    local t, w = Nav:StepTitle(s)
+    now = format(" NOW: %s %s", tostring(t), tostring(s.q and Nav.ChatName(s.q, w) or w))
+  end
+  DR.Print(format("plan %s: %d steps, %s.%s", name, #recs[1].v.steps, PC.Routed(recs[1].v) and "the router orders them" or "in the code's order", now))
+  return n
 end
 
 -- A plan of the pool has a new name
@@ -219,6 +249,97 @@ function Pool.Renamed(from, to, name)
     R.name = nameOf(st.plans)
     DR.Only.Install("renamed")
   end
+end
+
+-- What makes a step the same one in another version of its plan: its kind, quest, item, count, place; not its words, its
+-- time, what to have with you or the numbers of the steps it waits for
+local WORDS = { text = true, hint = true, why = true, sec = true, after = true, milestone = true, travel = true, bring = true }
+local function sign(v)
+  if type(v) ~= "table" then return type(v) == "number" and format("%.10g", v) or tostring(v) end
+  local named, out = v.q or v.item or v.items or v.t == "goto" and v.map and v.x, {}
+  for k, x in pairs(v) do
+    if not (WORDS[k] and not (k == "text" and v.t == "note")) and not (k == "name" and named) then out[#out + 1] = tostring(k) .. "=" .. sign(x) end
+  end
+  table.sort(out)
+  return "{" .. table.concat(out, ",") .. "}"
+end
+
+-- The tasks line e of a plan can make, by their keys (a second run or visit under the first's), onto out
+local function base(pk) return (tostring(pk):gsub("#%d+$", "")) end
+local function keysOf(e, own, out)
+  local q = PC.QUEST[e.t] and tonumber(e.q)
+  if q then for t in pairs(Pool.QUESTY) do out[t .. ":" .. q] = true end end
+  for _, a in ipairs(PC.Defs(e, own)) do
+    out[a.type == "DUNGEON" and "DUNGEON:" .. tostring(a.key or tostring(a.name):lower()) or base(Pool.Key(a))] = true
+  end
+end
+
+-- Plan pid of the pool has a new version v (#1338): each step that is still the same one keeps being done or skipped; a
+-- changed or removed one loses it, and what was bought for it is what the new one counts from
+function Pool.Update(pid, v)
+  local R, st = run(), Pool.State()
+  local p = st and Pool.Plan(st, pid)
+  if not p then return end
+  if Pool.On() then fold(R, st) end
+  local at, done, gone, kept, stay = {}, {}, {}, {}, {}
+  for j, e in ipairs(v.steps) do
+    local k = sign(e)
+    at[k] = at[k] or {}
+    table.insert(at[k], j)
+  end
+  local own = PC.OwnQuests(p.v.steps)
+  for i, e in ipairs(p.v.steps) do
+    local l = at[sign(e)]
+    local j = l and table.remove(l, 1)
+    keysOf(e, own, j and kept or gone)
+    if j then done[j] = p.done[i]
+    elseif p.done[i] and (e.t == "buy" or e.t == "craft") then
+      local k = Pool.Key(PC.Def(e))
+      local n = (tonumber(st.held[k]) or 0) - (tonumber(e.n) or 1)
+      st.held[k] = n > 0 and n or nil
+    end
+  end
+  for _, o in ipairs(st.plans) do
+    if o ~= p then
+      local theirs = PC.OwnQuests(o.v.steps)
+      for _, e in ipairs(o.v.steps) do keysOf(e, theirs, kept); stay[#stay + 1] = e end
+    end
+  end
+  for k in pairs(st.skip) do if gone[base(k)] and not kept[base(k)] then st.skip[k] = nil end end
+  for _, e in ipairs(v.steps) do stay[#stay + 1] = e end
+  if Pool.On() then forget(R, p.v.steps, stay) end
+  p.v, p.done = v, done
+  if Pool.On() then DR.Only.Install("a new version") end
+end
+
+-- The entry of run R that line i of plan pid is in, the last one; nil: none
+function Pool.EntryOf(R, pid, i)
+  for j = #R.code.steps, 1, -1 do
+    local e = R.code.steps[j]
+    for _, l in ipairs(type(e.lines) == "table" and e.lines[pid] or NONE) do if l == i then return j end end
+  end
+  return nil
+end
+
+-- How many steps of the plans are left in run R: a quest's tasks are one step, a step two plans share is one, a travel line
+-- or note counts until you are past it
+function Pool.LeftLines(R)
+  local n, seen, r, nav = 0, {}, Nav.route, DingRushLog.nav
+  for j = r and r.made == R.made and type(nav) == "table" and nav.step or #Nav.steps + 1, #Nav.steps do
+    if Nav.steps[j].pcHint and not Nav.steps[j].mkey then n = n + 1 end
+  end
+  for i = R.at or 1, #R.code.steps do
+    if not PC.StepDone(R, i) then
+      local e = R.code.steps[i]
+      local pid = type(e.plans) == "table" and e.plans[1]
+      n = n + (e.hints or 0) + (pid and 0 or 1)
+      for _, l in ipairs(pid and type(e.lines) == "table" and e.lines[pid] or NONE) do
+        local k = pid .. "|" .. l
+        if not seen[k] then seen[k], n = true, n + 1 end
+      end
+    end
+  end
+  return n
 end
 
 -- The entries of the pool still to do, for one plan (pid) or all
@@ -244,7 +365,7 @@ function Pool.Next(R)
   for _, p in ipairs(st.plans) do
     local goal = PC.GoalMet(p.v.goal)
     local v = not goal and not open[p.pid] and DR.Plans.Remade(p.pid, p.v) -- #1239: the steps that open next
-    if v then p.v, p.done, p.pre, more = v, {}, PC.Adapt.Pre(v), true
+    if v then p.v, p.done, more = v, {}, true
     elseif goal or not open[p.pid] then
       if text then DR.Print(text) end
       over[#over + 1] = p.pid
@@ -266,7 +387,7 @@ end
 -- Has a plan of the pool a goal of this kind (nil: any), reached (met)
 function Pool.HasGoal(kind, met)
   for _, p in ipairs(Pool.On() and Pool.State().plans or NONE) do
-    if type(p.v.goal) == "table" and (kind == nil or p.v.goal.t == kind) and (not met or PC.GoalMet(p.v.goal)) then return true end
+    if type(p.v.goal) == "table" and (kind == nil or PC.GoalIs(p.v.goal, kind)) and (not met or PC.GoalMet(p.v.goal)) then return true end
   end
   return false
 end

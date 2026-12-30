@@ -129,7 +129,7 @@ do
       local items = {}
       for k, it in ipairs(a.items) do items[k] = it end
       local cur6 = p6.cur
-      local v6s = { cur = cur6, lv0 = Pl6.LevelNow() }
+      local v6s = { cur = cur6, lv0 = Pl6.LevelNow(), quests = a.quests, inPlan = a.inPlan }
       local rest, restXP = {}, 0
       for _, c in ipairs(a.near) do
         if not a.inPlan[c.q] then rest[#rest + 1] = c; restXP = restXP + (c.val or 0) end
@@ -572,6 +572,8 @@ do
       L.lastSearch = { ms = info.ms, worst = info.worst, nodes = info.nodes, plies = info.plies, items = #items,
         stopped = info.stopped }
       if not v6s then return seq, info, nil end
+      if V6.GrindQuests then seq = V6.GrindQuests(seq, items, v6s, ctx) end -- #1391
+      for q, m in pairs(info and info.marginal and v6s.grindQ or NO_LIST) do info.marginal[q] = m end
       local Pl = DR.Plan
       local lvR, xR = v6s.lv0, 0
       for _, it in ipairs(seq) do
@@ -581,7 +583,10 @@ do
           local ul = floor(tg)
           it.s.untilLevel = ul
           it.s.untilXP = ul < 60 and floor((tg - ul) * (Pl.XP[ul] or 0) + 0.5) or 0
-        elseif it.untilX then it.s.xp, it.s.minutes = math.ceil(x), x * it.spx / 60 end
+        elseif it.untilX then -- (#1392: the item too: the level walk after the order reads it.x)
+          it.x, it.w = x, x * it.spx
+          it.s.xp, it.s.minutes = math.ceil(x), it.w / 60
+        end
         lvR, xR = Pl.LevelAfter(lvR, x), xR + x
       end
       local p = Pl.Get()
@@ -623,7 +628,7 @@ do
       L.stayWork, L.stayFold = 0, 0 -- new #115: written again by the build that makes the plan (stale when LiveBuild is not reached)
       local Pl = DR.Plan
       if Pl.ClassKeepBegin then Pl.ClassKeepBegin() end -- #260: this build's class-quest seconds, not the last one's
-      Pl.rt.unheld = nil -- (a build that failed half way leaves no hold off)
+      Pl.rt.unheld, Pl.rt.away = nil, nil -- (a build that failed half way leaves no hold off)
       local inner = {}
       for k, v in pairs(req) do inner[k] = v end
       inner.v6in = true
@@ -673,7 +678,7 @@ do
         decided({ mob = c.npc, map = c.spot.map, target = to }, "fallback", format("fallback: %s; grind %s "
           .. "at %s to level %.4g (%s camp)", what, st.name, mapName(c.spot.map), to,
           c.how .. (around ~= here and ", by the stay over the sea" or "")))
-        return v6Route(st, "no plan: the fallback grind", here, level)
+        return V6.GrindRoute(v6Route(st, "no plan: the fallback grind", here, level), here, level)
       end
       local function routeGrind(g, why)
         L.stayWork, L.stayFold = 0, 0
@@ -691,9 +696,10 @@ do
         decided({ mob = g.mob, map = spot.map, target = target }, "grind", format("grind started: %s at %s to level "
           .. "%.2f, the route's grind of stay %d (%s)", st.name, mapName(spot.map), target, p.cur or 0, why))
         L.v6path = "grind"
-        return v6Route(st, why, here, level)
+        return V6.GrindRoute(v6Route(st, why, here, level), here, level)
       end
-      if stay and not ((Pl.K.grindInLine or 0) > 0 and V6.StayOpen(stay, level)) then -- (#736 E4: the line plays it)
+      local away = V6.Away(stay, here) -- #1393: off the stay's land, no way back known
+      if stay and not away and not ((Pl.K.grindInLine or 0) > 0 and V6.StayOpen(stay, level)) then -- (#736 E4: the line plays it)
         local g, why = Pl.DueGrind(p, false), "its hand-ins before it are done"
         if not g then g, why = V6.DueEarly(p, Pl.DueGrind(p, true), here, level, cls, around) end -- #736 E2
         if g then
@@ -718,8 +724,18 @@ do
         for k, v in pairs(req) do r2[k] = r2[k] or v end
         return self:V6Build(r2)
       end
+      if away then
+        local r, w, c = V6.AwayLine(self, inner, p, stay, here, level, cls)
+        if r then
+          L.v6path = "away"
+          decided(nil)
+          return r, w
+        end
+        r = c and fallback(c, "a grind here pays more than the quests here")
+        if r then return r end
+      end
       if stay then
-        local g = Pl.DueGrind(p, true)
+        local g = not away and Pl.DueGrind(p, true)
         if g then
           local r = routeGrind(g, "no plan inside the stay")
           if r then return r end

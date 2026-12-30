@@ -78,7 +78,7 @@ do
           parts[#parts + 1] = part
         end
       end
-      local staged = 0
+      local staged, lost = 0, false -- lost (#1398): an item with no source in reach
       local function use(ids, n, part)
         local T, _, h = HUNT.Hunt("ObjectDB", ids, n, HUNT.USE_SEC, nearestOfIds("ObjectDB", ids))
         if not T then T = n * K.USE_SEC end
@@ -170,17 +170,17 @@ do
         for _, e in pairs(list(objs[3]) or NO_LIST) do
           local item = type(e) == "table" and e[1]
           if type(item) == "number" and item ~= f.srcItem then
-            local got, fromObj, k = false, false, 0
+            local got, fromObj, kinds0 = false, false, kinds
             local b0, d0, m0, l0 = best, bestD, #mobs, #loot
             local src = {}
             local nd = list(qget("ItemDB", item, "npcDrops")) or {}
             local skip = HUNT.NotSources(nd, f, list(qget("ItemDB", item, "objectDrops"))) or {} -- new #107
             for _, v in pairs(list(qget("ItemDB", item, "vendors")) or NO_LIST) do skip[v] = true end -- #362: bought, not hunted
-            for _, npc in pairs(nd) do
-              k = k + 1
-              if k > K.SRC_MAX then break end
-              local has, dn = false, nil
-              if type(npc) == "number" and not skip[npc] then has, dn = take("NpcDB", npc) end
+            local name = nm("ItemDB", item)
+            local n, held = countOf(3, item, name, ITEMS), false
+            -- #1398: the cheapest by walk and kills, not the list's first
+            for _, npc in ipairs(HUNT.Sources("NpcDB", nd, skip, ref, HUNT.DropSecs(item, n, level, f.ql, party))) do
+              local has, dn = take("NpcDB", npc)
               if has then
                 got = true
                 mobs[#mobs + 1] = npc
@@ -190,28 +190,13 @@ do
             -- QuestieDB lists random-loot chests among an item's objects: no place to go for it when a recipe (CRAFT.Made)
             -- or another object gives it.
             local made = not got and CRAFT.Made(item)
-            local drops = list(qget("ItemDB", item, "objectDrops")) or {}
-            local noChest = made
-            if not noChest then
-              k = 0
-              for _, o in pairs(drops) do
-                k = k + 1
-                if k > K.SRC_MAX then break end
-                if type(o) == "number" and not CRAFT.Chest(o) then noChest = true break end
-              end
-            end
-            k = 0
             local objIds = {}
-            for _, o in pairs(drops) do
-              k = k + 1
-              if k > K.SRC_MAX then break end
-              if type(o) == "number" and not (noChest and CRAFT.Chest(o)) and take("ObjectDB", o) then
+            for _, o in ipairs(HUNT.Holders(list(qget("ItemDB", item, "objectDrops")), made, ref)) do
+              if take("ObjectDB", o) then
                 fromObj = true addObj(o)
                 objIds[#objIds + 1] = o
               end
             end
-            local name = nm("ItemDB", item)
-            local n = countOf(3, item, name, ITEMS)
             if got then
               -- new #45: count / p kills of the sources you hunt, p weighted by their spawns in the camp (HUNT.Rate)
               local ids = nearSet(src, HUNT.SRC_YD)
@@ -251,12 +236,14 @@ do
             elseif made or not next(list(qget("ItemDB", item, "vendors")) or {}) then
               -- #160: no drop, no object, no vendor: a profession makes it (or nothing we know does)
               local cr = CRAFT.Of(q, item, f, ITEMS, ref, level)
+              held = cr == false -- (made already)
               if cr then
                 crafts = crafts or {}
                 crafts[#crafts + 1] = cr
                 kinds = kinds + 1
               end
             end
+            if kinds == kinds0 and not held and not HUNT.InBags(item, n) then lost = true end
             pause()
           end
         end
@@ -400,12 +387,13 @@ do
           kinds, sec = kinds + 1, sec + K.ATT_SEC
         end
       end
+      if lost and kinds == 0 then kinds, sec = 1, sec + K.UNKNOWN_SEC end -- #1398: never a hand-in without its Do step
       return best, sec, mobs, kinds, kills, loot, objKinds, est, ex, crafts, parts, huntAts
     end
 
     -- The share of a logged quest's objectives still to do (1 when the log can't say).
     local function leftShare(q)
-      local objs = C_QuestLog and C_QuestLog.GetQuestObjectives and C_QuestLog.GetQuestObjectives(q)
+      local objs = DR.LogObjectives(q)
       local have, need = 0, 0
       for _, o in ipairs(type(objs) == "table" and objs or NO_LIST) do
         local h, nd = tonumber(DR.Plain(o.numFulfilled)), tonumber(DR.Plain(o.numRequired))
@@ -538,7 +526,7 @@ do
           share = leftShare(c.q)
           c.work, c.kills = c.work * share, c.kills * share
           c.est.risk, c.est.kxp = c.est.risk * share, c.est.kxp * share
-          if c.kinds == 0 then c.kinds, c.work = 1, 120 end -- in the log and not done: something is left
+          if not DR.ProfGate.Fill(c, from) and c.kinds == 0 then c.kinds, c.work = 1, K.UNKNOWN_SEC end -- in the log, not done
         end
         c.estText = HUNT.Text(c.hunt, share) -- new #45: what the objectives take, for /dr why
         c.huntShare = share -- new #127 (HUNT.ByMob)

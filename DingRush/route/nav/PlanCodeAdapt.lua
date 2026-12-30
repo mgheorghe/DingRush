@@ -1,18 +1,17 @@
--- Plan codes, part 3 (#911): the router adapts a code to where you are. Travel steps are hints (passed once done past,
--- stood past or a detour); milestones (dungeons, marked steps, the last goal) keep their place, and the router orders
--- the free steps between them for the least time (unless order "given"). docs/WEBSITE.md "DRP1 payload".
+-- Plan codes, part 3 (#911): the router adapts a plan to where you are. Travel steps are hints (passed once stood past
+-- or a detour); the pool orders the goals (route/PlanPool.lua), only an exported route in its own order.
+-- docs/WEBSITE.md "DRP1 payload". End: PC.Fetch.
 local _, DR = ...
 local Nav, PC = DR.Nav, DR.PlanCode
 local A = {}
 PC.Adapt = A
 
 local tonumber, tostring, type, pairs, ipairs = tonumber, tostring, type, pairs, ipairs
-local min = math.min
+local max, format = math.max, string.format
 local hasPos, flag = Nav._.hasPos, Nav._.flag
 local inLog, turnedIn, objectivesDone = Nav._.inLog, Nav._.turnedIn, Nav._.objectivesDone
 local K, QUEST, OTHER = PC.K, PC.QUEST, PC.OTHER
 local NONE = {}
-local STAGE = { ACCEPT = 1, COMPLETE = 2, TURNIN = 3 }
 local WORDS = { "boat", "ship", "zeppelin", "zep", "tram", "portal", "fly", "flight", "hearth", "hearthstone", "ride",
   "travel", "dock" }
 
@@ -31,15 +30,21 @@ function PC.Hint(e)
   return "note"
 end
 
--- A milestone keeps its place: every step before it stays before, every one after stays after.
-function PC.Milestone(e) return e.t == "dungeon" or e.milestone == true or e.milestone == 1 end
+-- A `!` step: it stays between the two steps beside it; its reason is `why` (#1335)
+function PC.Marked(e) return e.milestone == true or e.milestone == 1 end
 
--- The router orders the code's free steps: every code but one marked order "given" (#911)
-function PC.Routed(code) return type(code) == "table" and code.order ~= "given" end
+-- A milestone is a tick of the plan bar (a run, a `!` step); it holds no other step in its place (#1335)
+function PC.Milestone(e) return e.t == "dungeon" or PC.Marked(e) end
 
--- Entry e done, as a sign of where you went: its quest (turned in; taken for a pick-up), a dungeon's quests
-local function entryDone(e)
+-- The router orders every code but an exported route: order "given" with the field PC.FromRoute sets (#1335)
+function PC.Routed(code) return type(code) == "table" and not (code.order == "given" and code.exported == true) end
+
+-- Entry e done, as a sign of where you went: its quest (turned in; taken for a pick-up), a dungeon's quests. v: the code
+-- a buy or craft line is of (#1373: a pool's entry carries its takers)
+local function entryDone(e, v)
   if e.open then return false end -- (#1230: a pooled run a plan names no quest for ends when you leave it)
+  if e.need then return DR.PlanPool.Items.Done(e) end -- #1336
+  if e.t == "fetch" then return PC.Fetch.Done(e) end -- #1331
   if e.till then return PC.GoalMet(e.till) end -- (#1239)
   local t, q = e.t, tonumber(e.q)
   if q then
@@ -47,37 +52,17 @@ local function entryDone(e)
     if t == "objective" then return (turnedIn(q) or objectivesDone(q)) and true or false end
     return turnedIn(q) and true or false
   end
+  if (t == "buy" or t == "craft") and e.item then return DR.PlanPool.Items.Spent(e, v) or PC.Fetch.Got(e, true) end -- #1336, #1373
   local quests = t == "dungeon" and PC.RunQuests(e)
   if quests then
-    for _, dq in ipairs(quests) do
-      if not (turnedIn(dq) or objectivesDone(dq)) then return false end
-    end
+    local Runs = DR.PlanPool.Runs
+    local d = Runs.Entry(PC.Def(e))
+    for _, dq in ipairs(quests) do if not Runs.Over(dq, d) then return false end end
     return true
   end
   return false
 end
 A.EntryDone = entryDone
-
--- The entries done when the plan started: no sign of where you went since. -> {[i] = true}
-function A.Pre(code)
-  local pre = {}
-  for i, e in ipairs(code.steps) do if entryDone(e) then pre[i] = true end end
-  return pre
-end
-
--- The last entry done since the start (0: none): every hint before it is passed.
-function A.LastDone(R)
-  local steps, pre = R.code.steps, type(R.pre) == "table" and R.pre or {}
-  for i = #steps, R.at or 1, -1 do
-    if not pre[i] and entryDone(steps[i]) then return i end
-  end
-  return 0
-end
-
-function A.LastGoal(code)
-  for i = #code.steps, 1, -1 do if not PC.Hint(code.steps[i]) then return i end end
-  return 0
-end
 
 local function herePt()
   local m, x, y = DR.Pos()
@@ -121,7 +106,6 @@ local function detour(h, prev, g, first)
   if not (direct and back and to) then return nil end
   return to + back - direct
 end
-A.Detour = detour
 
 -- You stand at or past travel hint h on the way to g: landed, in its town, nearer g than its flight master
 local function reached(h, g)
@@ -173,159 +157,32 @@ function A.Pass(list, from)
   return out
 end
 
--- The goals, the hints in front of each goal entry (lead[entry]), the hints after the last goal
-local function split(defs)
-  local goals, lead, pend = {}, {}, {}
-  for _, a in ipairs(defs) do
-    if a.pcHint then pend[#pend + 1] = a
-    else
-      if #pend > 0 then
-        local l = lead[a.pcI] or {}
-        for _, h in ipairs(pend) do l[#l + 1] = h end
-        lead[a.pcI], pend = l, {}
-      end
-      goals[#goals + 1] = a
-    end
-  end
-  return goals, lead, pend
-end
-
--- Each step after the one before it of its entry, after an earlier stage of its quest, and a giver after the hand-ins
--- of the quests before it that its own quest needs (#860)
-local function predsOf(seg)
-  local preds, last, handin = {}, {}, {}
-  for k, a in ipairs(seg) do
-    preds[k] = {}
-    if last[a.pcI] then preds[k][last[a.pcI]] = true end
-    last[a.pcI] = k
-    local st = a.q and STAGE[a.type]
-    for j = 1, st and k - 1 or 0 do
-      local b = seg[j]
-      if b.q == a.q and (STAGE[b.type] or 9) < st then preds[k][j] = true end
-    end
-    local pr = a.type == "ACCEPT" and a.q and Nav.Prereqs(a.q) or nil
-    for _, p in ipairs(pr and pr.all or NONE) do if handin[p] then preds[k][handin[p]] = true end end
-    for _, p in ipairs(pr and pr.any or NONE) do if handin[p] then preds[k][handin[p]] = true end end
-    if a.type == "TURNIN" and a.q then handin[a.q] = k end
-  end
-  return preds
-end
-
-A.Split, A.PredsOf = split, predsOf -- (#1231: route/PlanPoolSearch.lua)
-
-local function lastPlace(list)
-  for k = #list, 1, -1 do if hasPos(list[k]) then return list[k] end end
-  return nil
-end
-
--- One segment's goals for the least time (#911): from where the last ended (else where you stand) to its anchor
--- (the next milestone; nil: free end). A goal with no place rides with the placed goal after it. -> the goals
-local function orderSeg(seg, from, to)
-  local preds, placed, ride, wait, carrier = predsOf(seg), {}, {}, {}, {}
-  for k, a in ipairs(seg) do
-    if hasPos(a) then
-      placed[#placed + 1] = a
-      ride[#placed], carrier[k], wait = wait, #placed, {}
-    else wait[#wait + 1] = k end
-  end
-  for c, ks in ipairs(ride) do for _, k in ipairs(ks) do carrier[k] = c end end
-  local hp = {}
-  for c = 1, #placed do hp[c] = {} end
-  for k = 1, #seg do
-    local c = carrier[k]
-    for p in pairs(c and preds[k] or {}) do
-      local cp = carrier[p]
-      if cp and cp ~= c then hp[c][cp] = true end
-    end
-  end
-  local out = {}
-  for _, c in ipairs(#placed > 1 and DR.Only.OrderDefs(placed, hp, from, to) or (#placed == 1 and { 1 } or {})) do
-    for _, k in ipairs(ride[c]) do out[#out + 1] = seg[k] end
-    out[#out + 1] = placed[c]
-  end
-  for _, k in ipairs(wait) do out[#out + 1] = seg[k] end -- (no placed goal after them: last, in the code's order)
-  return out
-end
-
--- The router's order (#911): milestones and the code's last goal keep their place; the free goals between two go for
--- the least time, each segment ending next to the milestone after it (past the window: at nextPt, the code's next
--- goal); only the first ROUTER_MAX; each hint before its goal
-function A.Order(R, defs, nextPt)
-  local goals, lead, tail = split(defs)
-  local steps, lastGoal = R.code.steps, A.LastGoal(R.code)
-  local fixed = {}
-  for k, a in ipairs(goals) do fixed[k] = PC.Milestone(steps[a.pcI]) or a.pcI == lastGoal end
-  local function anchor(k) -- the first placed goal from goals[k] on: where the segment before it must end
-    for x = k, #goals do if hasPos(goals[x]) then return goals[x] end end
-    return nextPt
-  end
-  local ordered, seg, budget = {}, {}, K.ROUTER_MAX
-  local function flush(k)
-    local n = min(#seg, budget)
-    local head = {}
-    for x = 1, n do head[x] = seg[x] end
-    local from = #ordered > 0 and lastPlace(ordered) or nil
-    local to = n == #seg and anchor(k) or seg[n + 1]
-    for _, a in ipairs(n > 1 and orderSeg(head, from, to) or head) do ordered[#ordered + 1] = a end
-    for x = n + 1, #seg do ordered[#ordered + 1] = seg[x] end
-    budget, seg = budget - n, {}
-  end
-  for k, a in ipairs(goals) do
-    if fixed[k] then
-      flush(k)
-      ordered[#ordered + 1] = a
-    else
-      seg[#seg + 1] = a
-    end
-  end
-  flush(#goals + 1)
-  local out, led = {}, {}
-  for _, a in ipairs(ordered) do
-    if not led[a.pcI] then
-      for _, h in ipairs(lead[a.pcI] or {}) do out[#out + 1] = h end
-      led[a.pcI] = true
-    end
-    out[#out + 1] = a
-  end
-  for _, h in ipairs(tail) do out[#out + 1] = h end
-  return out
-end
-
--- A window's defs as the route: ordered by the router (not with order "given"), then the hints you made pointless
--- passed. nextPt: the code's next goal past the window, where its last segment heads
-function A.Arrange(R, defs, nextPt)
-  if #defs > 0 then defs = DR.PlanPool.Order({ R = R, defs = defs, nextPt = nextPt }) end
-  return DR.PlanPool.Moves.Into(A.Pass(defs, herePt())) -- (#1231: a bind, Hearthstone or flight that pays)
-end
-
 -- NOW or NEXT shows a step you made pointless, or a later step is done out of order -> true
 function A.Stale(R)
   local route, n, steps = Nav.route, DingRushLog and DingRushLog.nav, Nav.steps
   if not (route and route.source == "code" and route.made == R.made and type(n) == "table") then return false end
   local i = tonumber(n.step) or 1
   while steps[i] and not steps[i].pcHint and Nav:Satisfied(steps[i], false, i) do i = i + 1 end
-  local pre, hintI, list, goals = type(R.pre) == "table" and R.pre or {}, nil, {}, 0
-  local router = PC.Routed(R.code)
+  local list, goals, here = {}, 0, herePt()
   for j = i, #steps do
     local s = steps[j]
-    if s.pcI then
-      if s.pcHint then hintI = hintI or s.pcI
-      elseif j > i and (router or (hintI and s.pcI > hintI)) and not pre[s.pcI] and entryDone(R.code.steps[s.pcI] or {}) then
-        return true
-      end
+    if s.pcI and not s.pcHint and j > i and (entryDone(R.code.steps[s.pcI] or {}) or PC.Fetch.Stale(s)) then
+      return true -- (#1331: done ahead by the game's word)
     end
+    if s.away and here and Nav.PointDistance(here, s) then return true end -- (#1338: picked from another continent: now the nearest)
     if goals < 2 then
       list[#list + 1] = s
       if not s.pcHint then goals = goals + 1 end
     end
   end
-  return #A.Pass(list, herePt()) < #list
+  return DR.PlanPool.Items.Moved() or #A.Pass(list, here) < #list -- (#1336: a need came up or was met)
 end
 
--- A route step's key across installs: the steps you skipped stay skipped when the route is made anew
-function A.SkipKey(i, a) return tostring(i) .. ":" .. tostring(a.type) .. ":" .. tostring(a.q or a.name) end
+-- A route step's key in a run saved before #1338 (R.skip), and its skips written there (Pool.Adopt)
+function A.SkipKey(i, a) return tostring(i) .. ":" .. tostring(a.type) .. ":" .. tostring(a.q or a.fetch and a.pk or a.name) end
 function A.KeepSkips(R)
-  local n = DingRushLog.nav
+  local n, r = DingRushLog.nav, Nav.route
+  if not (r and r.source == "code" and r.made == R.made) then return end
   for _, j in ipairs(type(n) == "table" and type(n.skipped) == "table" and n.skipped or {}) do
     local s = Nav.steps[j]
     if s and s.pcI then
@@ -342,7 +199,6 @@ function A.Refresh(why)
   A.busy = true
   local ok, stale = pcall(A.Stale, R)
   if ok and stale then
-    if not R.pool then A.KeepSkips(R) end
     ok, stale = pcall(DR.Only.Install, why or "adapt")
   end
   A.busy = nil
@@ -350,14 +206,13 @@ function A.Refresh(why)
   return stale and true or false
 end
 
--- #1224: the running plan's goal looked at (its kind: only for a goal of that kind); reached: the plan ends. -> true then
+-- #1224: the ticked plans' goals looked at (kind: only a goal of that kind); one reached: its plan ends. -> true when the
+-- route was made anew or ended
 function A.GoalCheck(kind)
   local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
-  local g = type(R) == "table" and type(R.code) == "table" and R.code.goal
-  local pool = type(R) == "table" and R.pool and DR.PlanPool.HasGoal(kind, true) -- #1230
-  if A.busy or not pool and (type(g) ~= "table" or (kind and g.t ~= kind)) then return false end
+  if A.busy or not (type(R) == "table" and R.pool and DR.PlanPool.HasGoal(kind, true)) then return false end
   if InCombatLockdown and InCombatLockdown() then return false end -- (PLAYER_REGEN_ENABLED looks again)
-  return (pool or PC.GoalMet(g)) and PC.Next(R) or false
+  return PC.Next(R)
 end
 -- the client's value is a moment behind its event; a standing is read REP_DEBOUNCE s after it (data/RecorderRep.lua)
 local GOAL_EVENTS = { BAG_UPDATE_DELAYED = { "item", 0 }, SKILL_LINES_CHANGED = { "skill", 1 }, PLAYER_LEVEL_UP = { "level", 1 },
@@ -368,11 +223,349 @@ for ev, x in pairs(GOAL_EVENTS) do
   DR:On(ev, function()
     local R = DingRushLog and DingRushLog.lpOnly
     local s = type(R) == "table" and Nav:Current()
-    if s and s.till and s.till.t == kind then C_Timer.After(wait, function() Nav:SoonCheck() end) end -- #1239
-    if not (type(R) == "table" and type(R.code) == "table" and (R.code.goal or R.pool and DR.PlanPool.HasGoal())) then return end
+    if s and PC.GoalIs(s.till, kind) then C_Timer.After(wait, function() Nav:SoonCheck() end) end -- #1239
+    if not (type(R) == "table" and R.pool and DR.PlanPool.HasGoal()) then return end
     if wait > 0 then C_Timer.After(wait, look) else look() end
   end)
 end
 for _, ev in ipairs({ "ZONE_CHANGED_NEW_AREA", "PLAYER_CONTROL_GAINED" }) do
   DR:On(ev, function() A.Refresh("moved") end)
+end
+
+---------------------------------------------------------------- #1331: every step is tested, not trusted
+-- A fetch step wants items with you (bags, worn, keyring) and gets its bank from the router; a step ahead that the game
+-- says is done makes the route anew. (In this file, not its own: a new file needs a restart of the game, not a reload.)
+local F = {}
+PC.Fetch = F
+
+local pcall, concat, sort, itemCount, min = pcall, table.concat, table.sort, Nav._.itemCount, math.min
+
+-- Item id is a key (item class 13): it lives on the keyring
+local function isKey(id)
+  local f = C_Item and C_Item.GetItemInfoInstant
+  local ok, c = pcall(function() return f and select(6, f(id)) end)
+  return ok and tonumber(DR.Plain(c)) == 13
+end
+
+-- The bank's count of item id when it was last open; nil: never seen
+local function bankSaw(id)
+  local all = type(DingRushDB) == "table" and type(DingRushDB.stock) == "table" and DingRushDB.stock
+  local st = all and all[DR.CharKey()]
+  if type(st) ~= "table" or type(st.bank) ~= "table" then return nil end
+  return tonumber(st.bank[id]) or 0
+end
+
+-- The keyring's count of item id (#1386). Its container differs by client: the index the client names, the old constant,
+-- and -1, where this client shows it (read for keys only: elsewhere -1 is the bank). A key no read finds but the saved
+-- bank lists is on the ring: the bank is saved with the keyring in it
+local function onKeyring(id)
+  local ring, key, got, seen = Enum and Enum.BagIndex and Enum.BagIndex.Keyring, isKey(id), 0, {}
+  for _, bag in ipairs({ ring or false, KEYRING_CONTAINER or false, -1 }) do
+    if bag and not seen[bag] and (bag ~= -1 or bag == ring or key) then
+      seen[bag] = true
+      local n = 0
+      for _, it in ipairs(DR.Bags(bag, bag)) do
+        if DR.Plain(it.info.itemID) == id then n = n + (tonumber(DR.Plain(it.info.stackCount)) or 1) end
+      end
+      got = max(got, n)
+    end
+  end
+  if got == 0 and key then got = bankSaw(id) or 0 end
+  return got
+end
+
+-- How many of item id are with the character: the bags, worn, the keyring (never the bank)
+function PC.WithYou(id)
+  id = tonumber(id)
+  if not id then return 0 end
+  local n = tonumber(itemCount(id)) or 0
+  if n > 0 then return n end
+  local worn = (C_Item and C_Item.IsEquippedItem) or IsEquippedItem
+  if worn and flag(function() return worn(id) end) then return 1 end
+  return onKeyring(id)
+end
+
+local function nameOf(it)
+  if it.name then return tostring(it.name) end
+  local n = DR.ItemInfo(tonumber(it.item))
+  return n or ("item " .. tostring(it.item))
+end
+
+-- "40x Runecloth, Crescent Key"
+function F.Words(items)
+  local out = {}
+  for i, it in ipairs(items) do
+    local n = tonumber(it.n) or 1
+    out[i] = (n > 1 and (n .. "x ") or "") .. nameOf(it)
+  end
+  return concat(out, ", ")
+end
+
+-- The items of a fetch not with you yet: { {item, n = short by, name} }
+function F.Missing(items)
+  local out = {}
+  for _, it in ipairs(type(items) == "table" and items or NONE) do
+    local id, n = tonumber(it.item), tonumber(it.n) or 1
+    local short = id and n - PC.WithYou(id) or 0
+    if short > 0 then out[#out + 1] = { item = id, n = short, name = it.name } end
+  end
+  return out
+end
+
+local function pkOf(items)
+  local ids = {}
+  for i, it in ipairs(type(items) == "table" and items or NONE) do ids[i] = tostring(it.item) end
+  return "FETCH:" .. concat(ids, ",")
+end
+
+-- A fetch is done once all its items were with you in this run: what a later step uses up does not bring it back
+-- need: a stop made for a need (#1336) is asked anew each time
+function F.Have(items, need)
+  if need then return #F.Missing(items) == 0 end
+  local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
+  local pk = pkOf(items)
+  if type(R) == "table" and type(R.had) == "table" and R.had[pk] then return true end
+  if type(items) ~= "table" or #items == 0 or #F.Missing(items) > 0 then return false end
+  if type(R) == "table" then
+    R.had = type(R.had) == "table" and R.had or {}
+    R.had[pk] = true
+  end
+  return true
+end
+function F.Done(e) return F.Have(e.items) end
+
+-- The key in R.had of a fetch, buy or craft entry e; nil for any other
+function F.HadKey(e)
+  if e.t == "fetch" then return pkOf(e.items) end
+  local id = (e.t == "buy" or e.t == "craft") and not e.till and tonumber(e.item)
+  return id and format("%s:%d:%d", e.t, id, tonumber(e.n) or 1) or nil
+end
+
+-- A buy or craft entry e whose items were with you in this run: done, also once a later step used them up (#1336). ask:
+-- look at the bags now. Two steps of one code for as many of the same item are told apart by the bags alone
+function F.Got(e, ask)
+  local id, n, k = tonumber(e.item), tonumber(e.n) or 1, F.HadKey(e)
+  if not k or e.t == "fetch" then return false end
+  local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
+  R = type(R) == "table" and R or nil
+  if R and type(R.had) == "table" and R.had[k] then return true end
+  if not ask or PC.WithYou(id) < n then return false end
+  local twins = 0
+  for _, o in ipairs(R and R.code and R.code.steps or NONE) do
+    if o.t == e.t and tonumber(o.item) == id and (tonumber(o.n) or 1) == n and not o.over then twins = twins + 1 end
+  end
+  if R and twins < 2 then
+    R.had = type(R.had) == "table" and R.had or {}
+    R.had[k] = true
+  end
+  return true
+end
+
+-- How many of item id your bank held when it was last open; nil: never seen. The saved bank holds the keyring too
+-- (container -1): a key on it is with you, never in the bank (#1336)
+function F.InBank(id)
+  local n = bankSaw(id)
+  if not n then return nil end
+  return n > 0 and max(0, n - onKeyring(id)) or 0
+end
+
+-- A fetch's items as one test: all of them with you
+function F.Till(items)
+  local of = {}
+  for i, it in ipairs(items) do of[i] = { t = "item", item = tonumber(it.item), n = tonumber(it.n) or 1, name = it.name } end
+  return { t = "all", of = of }
+end
+
+-- A fetch entry as a route step: a bank stop that only its items end (F.Place picks the bank; the author's place
+-- stays). The bank was seen without them: the step says what is missing, at no place.
+function F.Def(e)
+  local items = type(e.items) == "table" and e.items or NONE
+  local miss = F.Missing(items)
+  if #miss == 0 then miss = items end
+  local banked = true
+  for _, it in ipairs(miss) do
+    local n = F.InBank(it.item)
+    if n and n < (tonumber(it.n) or 1) then banked = false end
+  end
+  local a = { type = "RUN", fetch = items, bank = banked or nil, till = F.Till(items), pk = pkOf(items),
+    name = (banked and "Bank: take out " or "Get ") .. F.Words(miss), radius = 10 }
+  a.note = e.text or (not banked and "not with you, and not in your bank when you last opened it") or a.name
+  local m, x, y = tonumber(e.map), tonumber(e.x), tonumber(e.y)
+  if m and x and y then a.map, a.x, a.y, a.fixed = m, x, y, true end
+  return a
+end
+
+-- Your side's bankers (kind "bank") or auctioneers ("ah", in your capitals), one a map, in map order; nil while the town
+-- index is not built
+local function spots(kind)
+  local L = DR.Live
+  if not L then return nil end
+  if not L.services and L.BuildServices then pcall(L.BuildServices, L) end
+  if type(L.services) ~= "table" then return nil end
+  local out = {}
+  local caps = kind == "ah" and DR.Market and DR.Market.CAP_SIDE -- (a neutral house has its own prices)
+  for map, list in pairs(L.services) do
+    for _, n in ipairs((not caps or caps[map] and DR.Craft._.forMe(caps[map])) and list or NONE) do
+      if n[kind] and n.x and n.y then out[#out + 1] = { map = map, x = n.x, y = n.y, npc = n.id, name = n.name } break end
+    end
+  end
+  sort(out, function(p, q) return p.map < q.map end)
+  return out
+end
+
+-- The place of list on the way: the one the route has already (is(s): a step at such a place) unless you stand on
+-- another's map, one on a map the plan stops on anyway, else the least travel from here
+function F.OnWay(list, here, stops, is)
+  if not list or #list == 0 then return nil end
+  local R, r = type(DingRushLog) == "table" and DingRushLog.lpOnly, Nav.route
+  local kept
+  for _, s in ipairs(is and type(R) == "table" and R.made and r and r.made == R.made and Nav.steps or NONE) do
+    for _, b in ipairs(is(s) and hasPos(s) and list or NONE) do
+      if here and b.map == here.map then return b end
+      if b.map == s.map and b.x == s.x and b.y == s.y then kept = kept or b end
+    end
+  end
+  if kept then return kept end
+  local onWay, near = {}, {}
+  if here then onWay[here.map] = true end
+  for _, s in ipairs(stops or NONE) do if hasPos(s) then onWay[s.map] = true end end
+  for _, b in ipairs(list) do if onWay[b.map] then near[#near + 1] = b end end
+  if #near > 0 then list = near end
+  local best, bs
+  for _, b in ipairs(#list > 1 and here and list or NONE) do
+    local sec = A.Leg(here, b, true)
+    if sec and (not bs or sec < bs) then best, bs = b, sec end
+  end
+  return best or list[1]
+end
+
+function F.Bank(here, stops) return F.OnWay(spots("bank"), here, stops, function(s) return s.bank and not s.fixed end) end
+
+-- The auction house of list's buys (#1336): the one an author's buy names, else the one on the way
+function F.House(here, stops, list)
+  for _, a in ipairs(list) do if a.ah and hasPos(a) then return a end end
+  return F.OnWay(spots("ah"), here, stops, function(s) return s.ah end)
+end
+
+-- #1384: the objects called name (an anvil, a forge), one a map: the one the route's craft step is at, else the nearest
+-- to a stop of the plan there (or to you); with none on such a map, the five nearest to you
+local function stations(name, here, stops)
+  local all = DR.Craft and DR.Craft.Stations and DR.Craft.Stations(name)
+  if type(all) ~= "table" or #all == 0 then return nil end
+  local R, r, keep, near = type(DingRushLog) == "table" and DingRushLog.lpOnly, Nav.route, nil, {}
+  for _, s in ipairs(type(R) == "table" and R.made and r and r.made == R.made and Nav.steps or NONE) do
+    if s.type == "CRAFT" and s.station == name and hasPos(s) then keep = keep or s end
+  end
+  for _, p in ipairs(stops or NONE) do if hasPos(p) then near[p.map] = near[p.map] or {}; near[p.map][#near[p.map] + 1] = p end end
+  if here then near[here.map] = near[here.map] or {}; near[here.map][#near[here.map] + 1] = here end
+  local by, out, any = {}, {}, false
+  for _, b in ipairs(all) do
+    local d = math.huge
+    for _, p in ipairs(near[b.map] or NONE) do d = min(d, Nav.PointDistance(p, b) or math.huge) end
+    if keep and b.map == keep.map and b.x == keep.x and b.y == keep.y then d = -1 end
+    local o = by[b.map]
+    if not o then o = {}; by[b.map] = o; out[#out + 1] = o end
+    if not o.d or d < o.d then o.map, o.x, o.y, o.name, o.d = b.map, b.x, b.y, b.name, d end
+    any = any or d < math.huge
+  end
+  if not any then -- (no map of the plan has one)
+    for _, o in ipairs(out) do o.d = here and Nav.PointDistance(here, o) or math.huge end
+    sort(out, function(p, q) if p.d ~= q.d then return p.d < q.d end return p.map < q.map end)
+    for k = #out, 6, -1 do out[k] = nil end
+  end
+  sort(out, function(p, q) return p.map < q.map end)
+  return out
+end
+
+-- The station called name on the way, as F.Bank picks a bank; nil: the data knows none
+function F.Station(name, here, stops)
+  return F.OnWay(stations(name, here, stops), here, stops, function(s) return s.type == "CRAFT" and s.station == name end)
+end
+
+-- The fetch steps of list (route steps or pool tasks) get their bank, its buys their auction house, a craft the station
+-- its recipe needs (#1384); the list's other placed goals are the stops
+function F.Place(list, here)
+  local stops, todo, buys, crafts = {}, {}, {}, {}
+  for _, a in ipairs(list) do
+    if a.fetch then
+      if a.bank and not a.fixed then todo[#todo + 1] = a end
+    elseif a.ah and a.type == "BUY" and not a.pcHint and not hasPos(a) then buys[#buys + 1] = a
+    elseif a.type == "CRAFT" and not a.pcHint and not hasPos(a) then
+      if a.station == nil then a.station = a.item and DR.PlanPool.Items.Station(a.item) or false end
+      if a.station then crafts[#crafts + 1] = a end
+    elseif not a.pcHint and hasPos(a) then stops[#stops + 1] = a end
+  end
+  local h = #buys > 0 and F.House(here, stops, list) or nil
+  for _, a in ipairs(h and buys or NONE) do a.map, a.x, a.y, a.npc = h.map, h.x, h.y, h.npc end
+  if h then stops[#stops + 1] = h end
+  local b = #todo > 0 and F.Bank(here, stops) or nil
+  for _, a in ipairs(b and todo or NONE) do a.map, a.x, a.y, a.npc = b.map, b.x, b.y, b.npc end
+  if b then stops[#stops + 1] = b end
+  for _, a in ipairs(crafts) do
+    local p = F.Station(a.station, here, stops)
+    if p then
+      a.map, a.x, a.y = p.map, p.x, p.y
+      a.note = format("%s; at %s", tostring(a.note or a.name), a.station == "Anvil" and "an anvil" or "a " .. a.station:lower())
+    end
+  end
+  DR.PlanPool.Items.Keep(list) -- #1336
+  return list
+end
+
+---------------------------------------------------------------- the steps ahead
+local TESTED = { ACCEPT = true, COMPLETE = true, TURNIN = true, BUY = true, BIND = true }
+local tried = {} -- the steps a look made the route anew for, while they stay done: a builder that keeps one can't loop
+
+-- Step s, ahead of NOW, is done by the game's word: its test, its items, its quest, its inn; never by where you stand
+function F.Ahead(s)
+  if s.pcHint or s.type == "NOTE" then return false end
+  if s.fetch then return F.Have(s.fetch, s.need) end
+  if s.till then return PC.GoalMet(s.till) end
+  if type(s.get) ~= "table" and not TESTED[s.type] then return false end
+  local probe = {}
+  for k, v in pairs(s) do probe[k] = v end
+  return Nav:Satisfied(probe, false, nil) and true or false
+end
+
+local function keyOf(s) return tostring(s.pk or A.SkipKey(s.pcI or 0, s)) end
+
+-- A look found step s done ahead: the route is made anew, once for that step
+function F.Stale(s)
+  local k = keyOf(s)
+  if not F.Ahead(s) then
+    tried[k] = nil
+    return false
+  end
+  if tried[k] then return false end
+  tried[k] = true
+  return true
+end
+function F.Forget() tried = {} end
+
+-- A step of the code's route ahead of NOW is done and no look was made for it yet
+function F.Any()
+  local r, n = Nav.route, type(DingRushLog) == "table" and DingRushLog.nav
+  if not (r and r.source == "code" and type(n) == "table") then return false end
+  for j = (tonumber(n.step) or 1) + 1, #Nav.steps do
+    local s = Nav.steps[j]
+    if s.pcI and not tried[keyOf(s)] and F.Ahead(s) then return true end
+  end
+  return DR.PlanPool.Items.Moved() -- #1336
+end
+
+-- The bags, the inn or the log moved: one look at the steps ahead once things have settled; only a step done ahead
+-- makes the route anew (the hints keep their own moments: a landing, a new zone, a hand-in)
+local waiting
+function F.Soon(why)
+  local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
+  if waiting or not (type(R) == "table" and R.code) then return end
+  waiting = true
+  C_Timer.After(DR.PlanHold.K.LOOK_SEC, DR.Safe("plan steps ahead", function()
+    waiting = nil
+    if F.Any() then A.Refresh(why) end
+  end))
+end
+for ev, why in pairs({ BAG_UPDATE_DELAYED = "your bags changed", HEARTHSTONE_BOUND = "your inn changed",
+  QUEST_LOG_UPDATE = "your quest log changed", BANKFRAME_OPENED = "your bank was read" }) do
+  DR:On(ev, function() F.Soon(why) end)
 end

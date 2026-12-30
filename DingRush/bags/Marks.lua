@@ -39,6 +39,14 @@ local function classOf(id)
   return ok and classID or nil
 end
 
+-- A key or tool bound to a quest is a quest item too, whatever its class (#1341).
+local function questBound(id)
+  local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not (f and id) then return false end
+  local ok, bind = pcall(function() return (select(14, f(id))) end)
+  return ok and bind == 4
+end
+
 local function itemName(id)
   if not id then return nil end
   local f = C_Item and C_Item.GetItemNameByID
@@ -92,6 +100,8 @@ local function questTitle(q, logTitles)
   return "quest " .. tostring(q)
 end
 
+Marks.QuestTitle = questTitle
+
 local function questDone(q)
   local f = C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
   if not (f and q) then return false end
@@ -113,20 +123,22 @@ end
 -- items ("starts <quest>"), the route's items from the current step on, the chain's mats, QuestieDB's startQuest (Marks:AnyItem).
 local function newSet() return { ids = {}, names = {} } end
 
-local function addLabel(e, label)
+-- q, kind (#1340): the label's quest and how the item serves it ("start" | "need"), for DR.QuestInfo
+local function addLabel(e, label, q, kind)
+  if q then e.ids = e.ids or {}; e.ids[q] = e.ids[q] or kind or "need" end
   if not label or e.has[label] then return end
   e.has[label] = true
   e.quests[#e.quests + 1] = label
 end
 
-local function add(set, id, name, label)
+local function add(set, id, name, label, q, kind)
   id = tonumber(id)
   local e = (id and set.ids[id]) or (name and set.names[lower(name)])
   if not e then e = { quests = {}, has = {} } end
   if id then set.ids[id] = e end
   name = name or (id and itemName(id))
   if name then set.names[lower(name)] = set.names[lower(name)] or e end
-  addLabel(e, label)
+  addLabel(e, label, q, kind)
   return e
 end
 
@@ -172,16 +184,16 @@ local function addLog(set, logTitles)
         for _, o in ipairs(okO and type(objs) == "table" and objs or {}) do
           if type(o) == "table" and o.type == "item" then
             local name = Marks.ObjectiveItemName(o.text)
-            if name then add(set, nil, name, title) end
+            if name then add(set, nil, name, title, q) end
           end
         end
       end
-      for _, id in ipairs(questieItems(q)) do add(set, id, nil, title) end
+      for _, id in ipairs(questieItems(q)) do add(set, id, nil, title, q) end
       if special then
         local idx = Q.GetLogIndexForQuestID and Q.GetLogIndexForQuestID(q) or i
         local okS, link = pcall(special, idx)
         local id = okS and idOf(link)
-        if id then add(set, id, nameOfLink(link), title) end
+        if id then add(set, id, nameOfLink(link), title, q) end
       end
     end
   end
@@ -196,13 +208,13 @@ local function addBags(set, logTitles)
       local name = info.itemName or nameOfLink(info.hyperlink)
       local isQuest, q, active = slotQuestInfo(bag, slot)
       if q and active == false then
-        add(set, id, name, "starts " .. questTitle(q, logTitles))
+        add(set, id, name, "starts " .. questTitle(q, logTitles), q, "start")
       elseif q then
-        add(set, id, name, questTitle(q, logTitles))
+        add(set, id, name, questTitle(q, logTitles), q)
       elseif isQuest or classOf(id) == 12 then
         local e = set.ids[id] or add(set, id, name, nil)
         local sq = tonumber(qdb("ItemDB", id, "startQuest")); if sq and sq <= 0 then sq = nil end
-        if sq and not questDone(sq) and not logTitles[sq] then addLabel(e, "starts " .. questTitle(sq, logTitles)) end
+        if sq and not questDone(sq) and not logTitles[sq] then addLabel(e, "starts " .. questTitle(sq, logTitles), sq, "start") end
       end
     end
   end
@@ -222,15 +234,15 @@ local function addRoute(set, logTitles)
     if q and not questDone(q) then
       local title = logTitles[q] or s.name or questTitle(q, logTitles)
       if s.type == "COMPLETE" and type(s.items) == "table" then
-        for _, id in ipairs(idList(s.items)) do add(set, id, nil, title) end
+        for _, id in ipairs(idList(s.items)) do add(set, id, nil, title, q) end
       elseif s.type == "BUY" and tonumber(s.item) then
-        add(set, tonumber(s.item), nil, title)
+        add(set, tonumber(s.item), nil, title, q)
       end
       if not seenQ[q] then
         seenQ[q] = true
         local rq = quests[q]
         for _, o in ipairs(type(rq) == "table" and type(rq.obj) == "table" and rq.obj or {}) do
-          if type(o) == "table" and tonumber(o.item) then add(set, tonumber(o.item), nil, title) end
+          if type(o) == "table" and tonumber(o.item) then add(set, tonumber(o.item), nil, title, q) end
         end
       end
     end
@@ -241,7 +253,7 @@ end
 local function addChain(set)
   local C = DR.Chain
   if not (C and C.Reagents) then return end
-  for id, label in pairs(C.Reagents()) do add(set, id, nil, label) end
+  for id, label in pairs(C.Reagents()) do add(set, id, nil, label).mat = true end
 end
 
 function Marks:Rebuild()
@@ -256,6 +268,7 @@ function Marks:Rebuild()
   if not ok then DR:Error("marks chain", err) end
   self.set, self.logTitles, self.builtT, self.dirty = set, logTitles, now(), false
   self.anyCache = {}
+  DR.QuestInfo.Forget()
   return set
 end
 
@@ -276,8 +289,8 @@ function Marks:AnyItem(id)
   if sq and not questDone(sq) then
     e = { quests = {}, has = {} }
     local inLog = self.logTitles and self.logTitles[sq]
-    addLabel(e, inLog or ("starts " .. questTitle(sq, self.logTitles)))
-  elseif classOf(id) == 12 then
+    addLabel(e, inLog or ("starts " .. questTitle(sq, self.logTitles)), sq, "start")
+  elseif classOf(id) == 12 or questBound(id) then
     e = GENERIC
   end
   self.anyCache[id] = e or false
@@ -294,7 +307,7 @@ function Marks:Lookup(id, name, bag, slot)
     local isQuest, q, active = slotQuestInfo(bag, slot)
     if q then
       local t = { quests = {}, has = {} }
-      addLabel(t, (active == false and "starts " or "") .. questTitle(q, self.logTitles))
+      addLabel(t, (active == false and "starts " or "") .. questTitle(q, self.logTitles), q, active == false and "start" or nil)
       return t
     end
     if isQuest then return GENERIC end
@@ -318,6 +331,7 @@ end
 function Marks:Dirty()
   self.dirty = true
   self.anyCache = {}
+  DR.QuestInfo.Forget()
   if self.repaintTimer or not (C_Timer and C_Timer.After) then return end
   self.repaintTimer = true
   local function fire()
@@ -386,6 +400,7 @@ function Marks.PaintBagButton(button)
   local info = bag and slot and bagInfo(bag, slot)
   local e = info and Marks:Lookup(info.itemID, info.itemName or nameOfLink(info.hyperlink), bag, slot)
   Marks.Paint(button, e)
+  if e then DR.QuestInfo.Start() end -- #1340: indexed by the time you hover
 end
 
 local function paintFrame(frame)
@@ -466,7 +481,9 @@ function Marks.OnTooltip(tt, data)
   end
   local e = Marks:Lookup(id, name, bag, slot)
   if not e then return end
-  DR.Tip.Line(tt, Marks:Text(e), COLOR) -- #82
+  local info = id and DR.QuestInfo.For(id, e)
+  DR.Tip.Line(tt, info and info.title or Marks:Text(e), COLOR) -- #82
+  if info then DR.QuestInfo.AddTo(tt, id, e) end -- #1340
 end
 
 -- Painted on the game's bags (UpdateItems; the "!" sits top-right; UI's marks share that corner, but a quest item

@@ -26,8 +26,11 @@ do
   function M.ToggleWindow() local UI = DR.UI; if UI and UI.Toggle then UI:Toggle() end end
   function M.ToggleProf() local UI = DR.UI; if UI and UI.ToggleProf then UI:ToggleProf() end end
   function M.Cleanup() if DR.Waste and DR.Waste.CleanupOpen then DR.Waste.CleanupOpen(DR.Nav) end end
+  function M.OpenPlans() DR.PlansView.Open() end -- #1334
+  function M.ImportPlan() DR.PlanCodeView.Open("paste") end
   M.ENTRIES = {
     { "Settings", "OpenSettings" }, { "Show / hide window", "ToggleWindow" },
+    { "Plans", "OpenPlans" }, { "Import a plan code", "ImportPlan" },
     { "Professions panel", "ToggleProf" }, { "Clean up quest log", "Cleanup" },
   }
 

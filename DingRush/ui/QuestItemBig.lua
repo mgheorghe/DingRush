@@ -1,6 +1,6 @@
--- UI (#740): the big quest-item button: a secure "use item" icon with its count, cooldown and "Use: <name> at <place>",
--- within SHOW_YD of a log quest's use place or of the NPC or object its item is for (#1295), for the NOW or fought
--- quest's use with no known place, and for a drop quest's buff item where its mobs spawn (#883). Shift-drag moves it.
+-- UI (#740): the big quest-item button: a secure "use item" icon with its count, cooldown and "Use: <name> at <place>".
+-- Shown at a use place, NPC or object (#1295), for a NOW or fought use with no place, where a buff item's mobs are (#883),
+-- with what it takes in your bags (#1326), in its quest's dungeon (#1327); the step window closed too. Shift-drag moves it.
 local _, DR = ...
 local UI = DR.UI
 local format, tostring, ipairs, type, tonumber = string.format, tostring, ipairs, type, tonumber
@@ -26,12 +26,19 @@ local function questDone(q)
   return type(open) == "table" and #open == 0
 end
 
--- The use action to show: the NOW step's or the fought quest's with no known place (it can't be measured), else the
--- nearest log quest's (the NOW one's too) within SHOW_YD of its use place (#740, #741), else a drop quest's buff item
--- on its mobs' map (#883). -> a or nil
+-- The use action to show: one ready in your bags (#1326), else the NOW step's or the fought quest's with no known place,
+-- else the nearest within SHOW_YD of its use place (#740, #1344), else what the map or dungeon you are in asks for
+-- (#883, #1327). -> a or nil
+local function hereUse(step)
+  local A = DR.Actions
+  return A.SpotUse and A.SpotUse(K.SHOW_YD, nil, step) or (A.DropUse and A.DropUse())
+    or (A.DungeonUse and A.DungeonUse()) or nil
+end
 function UI.BigItemPick(step)
   local A = DR.Actions
   if not A then return nil end
+  local ready = A.ReadyUse and A.ReadyUse()
+  if ready then return ready end
   local cands = {}
   if type(step) == "table" and step.q and step.type == "COMPLETE" then cands[1] = { q = step.q, step = step } end
   local act = DR.Live and DR.Live.objActive
@@ -43,7 +50,7 @@ function UI.BigItemPick(step)
       end
     end
   end
-  return A.NearUse and A.NearUse(K.SHOW_YD, nil, step) or (A.DropUse and A.DropUse()) or nil
+  return hereUse(step)
 end
 
 -- "Use: Tallstrider Call at Riverglades" (the place's words when the action has one).
@@ -143,9 +150,8 @@ function UI:BigItemApply()
   local b = self.bigButton
   if not b then return end
   local s = settings()
-  local f = self.frame
   local a = self.bigWant
-  if not a or s.bigItemOff or not (f and f:IsShown()) then a = nil end
+  if not a or s.bigItemOff then a = nil end
   if InCombatLockdown() then
     self.bigPending = true
     if a and a.item == self.bigItem then drawPlain(b, a) end
@@ -203,11 +209,13 @@ local lastNear = false
 local function nearTick()
   local A, N = DR.Actions, DR.Nav
   if not (A and A.NearUse and A.UseQuests) or InCombatLockdown() then return end
+  local f = UI.frame
+  if f and not f:IsShown() then return UI:BigItemUpdate() end -- #1327: a closed window has no refresh to do it
   local a = false
   if A.UseQuests() > 0 then
     local ok, s = false, nil
     if N and N.Current then ok, s = pcall(N.Current, N) end
-    a = A.NearUse(K.SHOW_YD, nil, ok and s or nil) or (A.DropUse and A.DropUse()) or false
+    a = (A.ReadyUse and A.ReadyUse()) or hereUse(ok and s or nil) or false
   end
   if a ~= lastNear then
     lastNear = a

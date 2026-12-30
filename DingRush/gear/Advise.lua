@@ -65,8 +65,12 @@ function Advise.RowRule(row)
   if row.same then return format("same as what %s wears", name) end
   if row.mixLabel then name = format("%s (%s)", name, row.mixLabel) end -- #824: what it was scored for
   if row.tie then return format("a tie for %s, under %.1f%%, not an upgrade", name, (row.margin or 0.003) * 100) end
-  if row.upgrade and row.empty then return format("upgrade for %s, %s, fills an empty slot", name, pct(row.delta)) end
-  if row.upgrade then return format("upgrade for %s, %s", name, pct(row.delta)) end
+  local small = row.upgrade and (row.delta or 0) < 5e-4 -- #1385: a gain that would read "+0.0%"
+  if small and row.empty then return format("upgrade for %s, fills an empty slot", name) end
+  if small and row.wins then return format("a small upgrade for %s: %s", name, row.wins) end
+  local gain = small and "under +0.1%" or pct(row.delta)
+  if row.upgrade and row.empty then return format("upgrade for %s, %s, fills an empty slot", name, gain) end
+  if row.upgrade then return format("upgrade for %s, %s", name, gain) end
   return format("not an upgrade for %s, %s", name, pct(row.delta))
 end
 
@@ -107,7 +111,10 @@ function Advise.One(spec, item, worn, opts)
   local S = DR.GearSituational -- #938: equal but for more resistance: the resistance wins
   local more = S and worn and not opts.loadout and delta and abs(delta) < 1e-9 and S.Points(item) - S.Points(worn) or 0
   if more > 0 then tie, same, upgrade, delta = false, false, true, more * S.K.RES_TIE / 100 end
-  local row = { upgrade = upgrade, tie = tie, same = same, delta = delta, parts = parts, stub = false,
+  local Ed = DR.GearEdge -- #1385: strictly better wins inside the margin, unless the model is against it
+  local wins = Ed and not upgrade and not opts.loadout and delta and delta > -1e-9 and Ed.Wins(item, worn) or nil
+  if wins then tie, same, upgrade = false, false, true end
+  local row = { upgrade = upgrade, tie = tie, same = same, delta = delta, parts = parts, stub = false, wins = wins,
     spec = Advise.Spec(spec), margin = margin, empty = worn == nil and not opts.loadout,
     mix = type(got.mix) == "table" and got.mix or nil, mixLabel = type(got.label) == "string" and got.label or nil }
   row.rule = more > 0 and "the same stats with more resistance" or Advise.RowRule(row)
@@ -252,7 +259,8 @@ function Advise.Paint(tt, verdict, ranks, scored, grey)
   if not (tt and tt.AddLine and DR.Tip and DR.Tip.Line) then return nil end
   local view = Advise.View(verdict, nil, ranks)
   if scored then
-    local rule, empty = (SHORT[view.rule] or view.rule):gsub(", [+-]%d+%.%d%%", ""):gsub(", fills an empty slot$", "")
+    local rule, empty = (SHORT[view.rule] or view.rule):gsub(", [+-]%d+%.%d%%", ""):gsub(", under %+0%.1%%", "")
+      :gsub(", fills an empty slot$", "")
     view.lines, view.tip = Advise.Brief(verdict), "DingRush: " .. rule
     if empty > 0 then table.insert(view.lines, 1, "Fills an empty slot") end
   else

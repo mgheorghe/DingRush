@@ -286,7 +286,7 @@ end
 local function nowProgressed(nowQ)
   if not nowQ then return false end
   local st = objState[nowQ]
-  local objs = st and C_QuestLog.GetQuestObjectives(nowQ)
+  local objs = st and DR.LogObjectives(nowQ)
   for k, o in ipairs(objs or {}) do
     local have = o.numFulfilled or (o.finished and 1 or 0)
     if st[k] and have > st[k] then return true end
@@ -316,7 +316,7 @@ function DR:ScanQuestLog(silent)
     local info = infos[i]
     if info and not info.isHeader and info.questID then
       local qid = info.questID
-      local objs = C_QuestLog.GetQuestObjectives(qid)
+      local objs = DR.LogObjectives(qid)
       local st = objState[qid]
       if not st then st = {}; objState[qid] = st end
       if objs then
@@ -329,7 +329,7 @@ function DR:ScanQuestLog(silent)
             if e then e.n = (e.n or 0) + 1; if op == 1 or op == 2 then e.on = (e.on or 0) + 1 end end
             Recorder._.progQ = qid -- #1223
             Rec("qp", qid, k, have, o.numRequired, m, x, y, e and 1 or "", op)
-            if DR.Place and DR.Place.Progress then DR.Place.Progress(qid, k, m, x, y) end -- #740: learn a use place
+            if DR.Place and DR.Place.Progress and not o.skill then DR.Place.Progress(qid, k, m, x, y) end -- #740: learn a use place
             if DR.AdviceHit then DR:AdviceHit("q", qid) end
           end
           st[k] = have

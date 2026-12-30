@@ -190,6 +190,8 @@ function stateOf(q, f, seen, depth)
   return "accept"
 end
 
+D.QuestState, D.OpenChain = stateOf, openChain -- a quest item's tooltip reads them (#1340)
+
 -- The band: nil when the quest is worth taking at your level; else why it is greyed (the guide's skip, grey).
 local function bandOf(st, level, gx)
   if st == "done" then return nil end
@@ -368,6 +370,19 @@ local function dataBoss(e, dd, q)
   for _, b in ipairs(e.bosses) do if tonumber(b.npc) == npc then return b end end
   return nil
 end
+-- #1332: a quest no database names: the client is asked for its title once; the rows are built again when it comes
+local asked = {}
+local function askTitle(q)
+  local QL = C_QuestLog
+  if asked[q] or not (QL and QL.RequestLoadQuestByID) then return end
+  local t = QL.GetTitleForQuestID and QL.GetTitleForQuestID(q)
+  if t and t ~= "" then return end
+  asked[q] = true
+  pcall(QL.RequestLoadQuestByID, q)
+end
+DR:On("QUEST_DATA_LOAD_RESULT", DR.Safe("dungeon quest titles", function(_, q, ok)
+  if asked[tonumber(DR.Plain(q)) or 0] and DR.Plain(ok) then more() end
+end))
 function D.QuestCard(e, bare) -- bare: no rewards (#1167: the quests only, no pick made)
   if type(e) ~= "table" or not e.key then return nil end
   local g = D.Guide(e.key)
@@ -398,6 +413,7 @@ function D.QuestCard(e, bare) -- bare: no rewards (#1167: the quests only, no pi
       local gs, gr = D.QuestStatus(q, gx, g)
       if gs == "later" then st, why = "later", gr end
     end
+    if not (f or gx and gx.name) then askTitle(q) end
     local name = (f and f.name) or (gx and gx.name) or (N and N.QuestName and N.QuestName(q)) or ("quest " .. q)
     local k = norm(name)
     local prev = names[k]

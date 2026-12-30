@@ -1,11 +1,13 @@
--- The plan code window (#857, /dr plan paste): paste a code (a chat line cuts at 255 characters), name it, run or
--- save it; the saved plans with Run and Delete; the code of the route running now, to copy.
+-- The plan code window (#857, /dr plan paste): paste a code (a chat line cuts at 255 characters), name it, run
+-- (saved and ticked, #1338; or only this one) or save it; the saved plans with Run and Delete; the code of the route running now, to copy.
 local DR = DingRush
 local V = {}
 DR.PlanCodeView = V
 
 local format, tostring, tonumber, ipairs = string.format, tostring, tonumber, ipairs
 local W, ROWS = 560, 6
+local LINE, LIST_H, MAX_LINES = 14, 168, 500
+local TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:12:12|t "
 
 local function say(msg) DR.Print(msg) end
 local function fs(parent, font, x, y, w)
@@ -35,21 +37,56 @@ local function box(parent, w, x, y)
   return eb
 end
 
--- What the box holds, in words: "Oi! and 40 more: 41 steps" or the error
+local function rowText(r)
+  local words = DR.PlanCode.Words(r.e)
+  if r.state == "done" then return TICK .. words end
+  if r.state == "wait" then return format("%s - not now: %s", words, r.why) end
+  return words .. " - left"
+end
+
+-- #1337: what the box holds, read against the game: the summary, and a row a step ({state, text}), or the error
 function V.Preview(text)
   local PC = DR.PlanCode
   text = tostring(text or ""):gsub("%s+", "")
   if text == "" then return nil, "Paste a plan code (DRP1:...) in the box." end
   local set = PC.DecodeSet(text)
-  if set and set[1] then -- #1241: several plans in one code
-    local names = {}
-    for i, p in ipairs(set) do names[i] = tostring(p.name or "a plan") end
-    return {}, format("%d plans: %s. Run ticks them all.", #set, table.concat(names, ", "))
+  local v = nil
+  if not (set and set[1]) then
+    local msg
+    v, _, msg = PC.Decode(text)
+    if not v then return nil, "Not a plan: " .. tostring(msg) end
+    set = { v }
   end
-  local v, _, msg = PC.Decode(text)
-  if not v then return nil, "Not a plan: " .. tostring(msg) end
-  return v, format("%s: %d steps, %s. First: %s", tostring(v.name or "a plan"), #v.steps,
-    PC.Routed(v) and "the router orders them" or "in its order", PC.Words(v.steps[1]))
+  local rows, total, done, sec = {}, 0, 0, 0
+  for _, p in ipairs(set) do -- (#1241: several plans in one code)
+    local look = PC.Look(p)
+    total, done, sec = total + look.total, done + look.done, sec + look.sec
+    if not v then rows[#rows + 1] = { state = "plan", text = tostring(p.name or "a plan") } end
+    if look.gold then rows[#rows + 1] = { state = "gold", text = look.gold } end -- #1336
+    for _, r in ipairs(look.rows) do rows[#rows + 1] = { state = r.state, text = rowText(r) } end
+  end
+  local line = format("%d steps: %d done already, %s", total, done, PC.LeftText(total - done, sec))
+  if not v then line = format("%d plans, %s. Run ticks them all.", #set, line) end
+  return v or {}, line, rows
+end
+
+-- The list under the code box; nil rows: empty
+local function list(w, rows)
+  rows = rows or {}
+  local n = #rows > MAX_LINES and MAX_LINES or #rows
+  for i = 1, n do
+    local f = w.lines[i]
+    if not f then
+      f = fs(w.child, "GameFontHighlightSmall", 0, -(i - 1) * LINE, W - 60)
+      f:SetWordWrap(false)
+      w.lines[i] = f
+    end
+    f:SetText(i == MAX_LINES and #rows > MAX_LINES and format("... and %d more", #rows - i + 1) or rows[i].text)
+    f:Show()
+  end
+  for i = n + 1, #w.lines do w.lines[i]:Hide() end
+  w.child:SetHeight(n > 0 and n * LINE or 1)
+  w.scroll:SetVerticalScroll(0)
 end
 
 local function refresh(w)
@@ -66,7 +103,7 @@ end
 local function build()
   local PC = DR.PlanCode
   local w = CreateFrame("Frame", "DingRushPlanCodeFrame", UIParent)
-  w:SetSize(W, 340)
+  w:SetSize(W, 520)
   w:SetPoint("CENTER", UIParent, "CENTER", 0, 100)
   w:SetFrameStrata("DIALOG")
   w:SetMovable(true)
@@ -78,7 +115,7 @@ local function build()
   bg:SetAllPoints(w)
   if bg.SetColorTexture then bg:SetColorTexture(0.04, 0.04, 0.05, 0.95)
   else bg:SetTexture("Interface\\Buttons\\WHITE8X8"); bg:SetVertexColor(0.04, 0.04, 0.05, 0.95) end
-  fs(w, "GameFontNormal", 12, -10):SetText("DingRush: plan code")
+  fs(w, "GameFontNormal", 12, -10):SetText("DingRush: import a plan")
   local close = CreateFrame("Button", nil, w, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", w, "TOPRIGHT", 0, 0)
   fs(w, "GameFontHighlightSmall", 16, -38):SetText("Code:")
@@ -86,35 +123,46 @@ local function build()
   fs(w, "GameFontHighlightSmall", 16, -66):SetText("Name:")
   w.name = box(w, 220, 70, -62)
   w.status = fs(w, "GameFontHighlightSmall", 16, -92, W - 32)
+  w.scroll = CreateFrame("ScrollFrame", "DingRushPlanCodeScroll", w, "UIPanelScrollFrameTemplate")
+  w.scroll:SetPoint("TOPLEFT", w, "TOPLEFT", 16, -110)
+  w.scroll:SetSize(W - 50, LIST_H)
+  w.child = CreateFrame("Frame", nil, w.scroll)
+  w.child:SetSize(W - 56, 1)
+  w.scroll:SetScrollChild(w.child)
+  w.lines = {}
   w.code:SetScript("OnTextChanged", DR.Safe("plan code preview", function(self, user)
     if not user then return end
-    local v, line = V.Preview(self:GetText())
+    local v, line, rows = V.Preview(self:GetText())
     w.status:SetText(line)
+    list(w, rows)
     if v and v.name and w.name:GetText() == "" then w.name:SetText(tostring(v.name)) end
   end))
   local function text() return (tostring(w.code:GetText() or ""):gsub("%s+", "")) end
-  button(w, "Run", 90, 16, -122, function()
-    local n, why = PC.RunText(text(), w.name:GetText() ~= "" and w.name:GetText() or nil)
-    if not n then w.status:SetText("Not run: " .. tostring(why)) else w:Hide() end
-  end)
-  button(w, "Save", 90, 112, -122, function()
+  local function run(only)
+    local n, why = PC.RunText(text(), w.name:GetText() ~= "" and w.name:GetText() or nil, only)
+    if n then w:Hide() return end
+    w.status:SetText("Not run: " .. tostring(why))
+    refresh(w) -- (it may be saved)
+  end
+  w.run = button(w, "Run", 90, 16, -302, function() run() end)
+  w.runOnly = button(w, "Run only this", 120, 112, -302, function() run(true) end)
+  button(w, "Save", 90, 238, -302, function()
     local i, why = PC.Save(w.name:GetText(), text())
     w.status:SetText(i and format("Saved as %d. %s", i, PC.Saved()[i].name) or ("Not saved: " .. tostring(why)))
     refresh(w)
   end)
-  button(w, "Export my route", 140, 208, -122, function()
+  button(w, "Export my route", 140, 334, -302, function()
     local code, n = PC.ExportRoute(w.name:GetText() ~= "" and w.name:GetText() or nil)
     if not code then w.status:SetText(tostring(n)) return end
     V.Show(w, code, format("The route now: %d steps. Ctrl+C copies the whole code.", n))
   end)
-  fs(w, "GameFontNormal", 16, -158):SetText("Saved plans (this character)")
+  fs(w, "GameFontNormal", 16, -338):SetText("Saved plans (this character)")
   w.rows = {}
   for i = 1, ROWS do
-    local y = -180 - (i - 1) * 24
+    local y = -360 - (i - 1) * 24
     local r = { text = fs(w, "GameFontHighlightSmall", 16, y - 4, W - 200) }
     r.run = button(w, "Run", 70, W - 170, y, function()
-      local p = PC.Saved()[i]
-      local n, why = p and PC.RunText(p.text, p.name)
+      local n, why = PC.RunSaved(i)
       if n then w:Hide() else w.status:SetText("Not run: " .. tostring(why)) end
     end)
     r.del = button(w, "Delete", 70, W - 92, y, function()
@@ -123,12 +171,13 @@ local function build()
     end)
     w.rows[i] = r
   end
-  w.more = fs(w, "GameFontHighlightSmall", 16, -180 - ROWS * 24)
+  w.more = fs(w, "GameFontHighlightSmall", 16, -360 - ROWS * 24)
   if type(UISpecialFrames) == "table" then table.insert(UISpecialFrames, "DingRushPlanCodeFrame") end
   return w
 end
 
 function V.Show(w, code, line)
+  list(w)
   w.code:SetText(code or "")
   if w.code.SetCursorPosition then w.code:SetCursorPosition(0) end
   w.code:SetFocus()
@@ -143,10 +192,11 @@ function V.Open(mode, text)
   V.win = w
   w:Show()
   refresh(w)
-  if mode == "export" then V.Show(w, text, "Ctrl+C copies the whole code; paste it in /dr plan paste or on the site.")
+  if mode == "export" then V.Show(w, text, "Ctrl+C copies the whole code; import it here (the Plans icon) or on the site.")
   else
     w.code:SetText("")
     w.name:SetText("")
+    list(w)
     w.status:SetText("Paste a plan code (DRP1:...) in the box: Ctrl+V.")
     w.code:SetFocus()
   end
