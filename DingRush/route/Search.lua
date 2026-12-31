@@ -193,6 +193,10 @@ local function apply(S, E, nd, i)
     c, cx = packCredit(S, E, nd, i, pk)
     if c > 0 then w = max(0, w - c) end
   end
+  local af = S.AFTER and S.AFTER[i]
+  if af then -- (#1428: the way's kills count for nothing once their hunt is done)
+    for k = 1, #af, 2 do if nd.dm[af[k]] == "1" then w = w + af[k + 1] end end
+  end
   local lr = S.LR and S.LR[i]
   if lr and nd.level > lr[1] then w = w * (nd.level >= lr[1] + 2 and lr[3] or lr[2]) end -- (#736 E5: LEVEL_W)
   if nd.mult < 1 and S.WORK[i] then w = w * nd.mult end

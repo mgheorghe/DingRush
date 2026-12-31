@@ -77,7 +77,8 @@ local TYPE_LABEL = {
 }
 UI.TYPE_LABEL = TYPE_LABEL
 -- new #115: the label of a COMPLETE step's title by its current action (Actions.lua kinds); [Do] where none says more
-UI.ACTION_LABEL = { go = "Go", use = "Use", kill = "Kill", talk = "Talk", loot = "Loot", click = "Click", deliver = "Hand in", collect = "Collect" }
+UI.ACTION_LABEL = { go = "Go", use = "Use", kill = "Kill", talk = "Talk", loot = "Loot", click = "Click", deliver = "Hand in",
+  collect = "Collect", bring = "Deliver" }
 
 local settings = DR.U.settings
 
@@ -141,8 +142,32 @@ local function hexOf(c)
   if not (r and g and b) then return nil end
   return format("%02x%02x%02x", floor(r * 255 + 0.5), floor(g * 255 + 0.5), floor(b * 255 + 0.5))
 end
-local function difficultyColor(ql, pl, gray)
+-- #1482: no open objective needs a fight (all hand-ins or talks; none at all only for a quest in your log)
+local function noFight(q)
+  local objs = DR.LogObjectives(q)
+  if type(objs) ~= "table" then return false end
+  if #objs == 0 then
+    local QL = C_QuestLog
+    local idx = QL.GetLogIndexForQuestID and tonumber(DR.Plain(QL.GetLogIndexForQuestID(q)))
+    return (idx or 0) > 0
+  end
+  local open = DR.Live and type(DR.Live.logOpen) == "table" and DR.Live.logOpen[q] or {}
+  for i, o in ipairs(objs) do
+    if not DR.Plain(o.finished) then
+      local npc
+      for _, ob in ipairs(open) do
+        if ob.i == i and type(ob.npcs) == "table" then npc = ob.npcs[1] end
+      end
+      local kind = DR.ObjectiveKind(DR.Plain(o.type), DR.Plain(o.text), npc)
+      if kind ~= "deliver" and kind ~= "talk" then return false end
+    end
+  end
+  return true
+end
+-- #1482: a quest with no fight left is never red or orange (both say "too strong for you"), whatever its level
+local function difficultyColor(ql, pl, gray, q)
   local d = ql - pl
+  if q and d >= 3 and noFight(q) then return "ffffff" end
   if not gray and type(GetQuestDifficultyColor) == "function" and UnitLevel and pl == tonumber(DR.Plain(UnitLevel("player"))) then
     local ok, c = pcall(GetQuestDifficultyColor, ql)
     local hex = ok and type(c) == "table" and hexOf(c) or nil
@@ -178,7 +203,7 @@ function UI.QuestLabel(Nav, q, name, whole)
   if not ql then return name end
   local pl = Nav and Nav.MyLevel and Nav.MyLevel() or nil
   pl = tonumber(pl) or ql
-  local c = difficultyColor(ql, pl, gray)
+  local c = difficultyColor(ql, pl, gray, q)
   if whole then return format("|cff%s[%d] %s|r", c, ql, name) end
   return format("|cff%s[%d]|r %s", c, ql, name)
 end
@@ -500,6 +525,7 @@ function UI.DungeonNowRows(rows, v)
     rows.short.where = nil
   else
     rows.title = C .. "[Dungeon]|r " .. tostring(n.text or "")
+    rows.short.title = n.short and { C .. "[Dungeon]|r " .. n.short } or nil -- #1508: the names go first
     rows.where = wing
   end
   if n.need then

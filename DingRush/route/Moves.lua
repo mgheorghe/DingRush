@@ -112,6 +112,12 @@ local function have(item)
   return ok and (tonumber(DR.Plain(v)) or 0) > 0
 end
 
+-- #1501: the cooldown for the plan being made: a full one when that plan starts with the Hearthstone.
+function Moves.CdAfter(cd)
+  if not (DR.Plan and DR.Plan.rt and DR.Plan.rt.hearthed) then return cd end
+  return (DR.Nav and tonumber(DR.Nav.hearthDur)) or C.HEARTH_CD
+end
+
 -- The Hearthstone: {bind = {map, x, y, name} or nil (not bound anywhere known), cd = seconds until it is ready} or nil
 -- (no stone, or the client does not say its cooldown).
 function Moves.Hearth()
@@ -119,6 +125,7 @@ function Moves.Hearth()
   if not (N and N.HearthCooldown) or not have(HEARTHSTONE) then return nil end
   local cd = N.HearthCooldown()
   if cd == nil then return nil end
+  cd = Moves.CdAfter(cd)
   local b = N.BindSpot and N:BindSpot()
   local bind = (type(b) == "table" and b.map and b.x and b.y) and { map = b.map, x = b.x, y = b.y, name = b.name } or nil
   return { bind = bind, cd = cd }

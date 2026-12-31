@@ -19,14 +19,36 @@ local function refused(S, m)
 end
 
 -- The inn of p's map nearest p that serves your side (Moves.InnOn's table has Alliance inns), or nil
-local function innBy(p)
+local function innAt(p)
   local inn = DR.Moves.InnOn(p.map, p)
   local db = _G.NpcDB
   local ok, fr = pcall(function() return inn and inn.npc and db and db.Get(inn.npc, "friendlyToFaction") end)
   if not (inn and ok and type(fr) == "string") then return nil end -- (unknown: no advice)
   return fr:find(UnitFactionGroup("player") == "Horde" and "H" or "A", 1, true) and inn or nil
 end
+-- The same of a spot of S, looked up once a search
+local function innBy(S, p)
+  local t = S.inns or {}
+  S.inns = t
+  if t[p] == nil then t[p] = innAt(p) or false end
+  return t[p] or nil
+end
 local function apart(a, b, yd) return not (a and b and a.map == b.map) or (Nav.PointDistance(a, b) or 1e9) > yd end
+
+-- A bind at inn as an element of a line, or nil: you are bound there, or passed it in front of goal before
+local function bindAt(S, inn, before)
+  local el = { at = Cost.Spot(S, inn), w = DR.Moves.C.BIND_SEC, bind = inn.name or tostring(inn.npc), inn = inn, pre = NONE }
+  el.move = { t = "bind", key = "move:bind:" .. tostring(inn.npc), before = before }
+  return el.at and not refused(S, el.move) and apart(S.bind, inn, DR.Moves.C.BIND_YD) and el or nil
+end
+local function withAt(line, k, el)
+  local new = {}
+  for j, x in ipairs(line) do
+    if j == k then new[#new + 1] = el end
+    new[#new + 1] = x
+  end
+  return new
+end
 
 -- One more bind in line (sec) that saves BIND_GAIN or more on the Hearthstone after it -> the line with it, sec, or nil
 local function bindIn(S, line, sec)
@@ -37,18 +59,13 @@ local function bindIn(S, line, sec)
     local gap = k == 1 or apart(a, b, DR.Search.K.STOP_YD) -- (a stop is not left for the inn before it is done)
     local bound = line[k].inn or line[k - 1] and line[k - 1].inn
     for _, p in ipairs(gap and not bound and { b, a } or NONE) do -- (never a bind next to a bind)
-      local inn = p and innBy(p)
+      local inn = p and innBy(S, p)
       local id = inn and tostring(inn.npc) .. ":" .. k
       if id and not tried[id] then
         tried[id] = true
-        local el = { at = Cost.Spot(S, inn), w = DR.Moves.C.BIND_SEC, bind = inn.name or tostring(inn.npc), inn = inn, pre = NONE }
-        el.move = { t = "bind", key = "move:bind:" .. tostring(inn.npc), before = line[k].key }
-        if el.at and not refused(S, el.move) and apart(S.bind, inn, DR.Moves.C.BIND_YD) then
-          local new = {}
-          for j, x in ipairs(line) do
-            if j == k then new[#new + 1] = el end
-            new[#new + 1] = x
-          end
+        local el = bindAt(S, inn, line[k].key)
+        if el then
+          local new = withAt(line, k, el)
           local s = Cost.Play(S, new)
           if sec - s >= K.BIND_GAIN and (not bs or s < bs) then best, bs, at = new, s, el end
         end
@@ -58,6 +75,33 @@ local function bindIn(S, line, sec)
   end
   if best then at.move.save = sec - bs end
   return best, bs
+end
+
+-- #1417: line with one bind in it at each inn near its stops, where it plays fastest, also when it does not pay yet: what
+-- the search orders anew round the bind. The fastest BIND_INNS of them -> { { line, sec }, ... }
+function Mv.Tries(S, line)
+  local out, seen = {}, {}
+  if K.BIND_INNS <= 0 then return out end
+  for _, v in ipairs(line) do
+    local inn = innBy(S, v.at)
+    if inn and not seen[inn.npc] then
+      seen[inn.npc] = true
+      local best, bs
+      for k = 1, #line do
+        local el = not (k > 1 and line[k - 1].at == line[k].at) and bindAt(S, inn, line[k].key)
+        if el then
+          local new = withAt(line, k, el)
+          local s = Cost.Play(S, new)
+          if not bs or s < bs then best, bs = new, s end
+          if S.step then S.step() end
+        end
+      end
+      if best then out[#out + 1] = { line = best, sec = bs, n = #out } end
+    end
+  end
+  table.sort(out, function(a, b) if a.sec ~= b.sec then return a.sec < b.sec end return a.n < b.n end)
+  for k = #out, K.BIND_INNS + 1, -1 do out[k] = nil end
+  return out
 end
 
 -- A flight that is the first ride of the way a -> b and beats the way on foot by FLY_GAIN -> its move, or nil

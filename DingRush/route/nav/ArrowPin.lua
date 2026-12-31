@@ -336,6 +336,7 @@ function Nav:UpdateArrow(force)
   if target == raw then self.arrowStep = self:Current() end -- (held: the step it was set on)
   local key = tomKeyOf(target)
   local mode = Nav.ArrowMode()
+  local hidden = settings().arrowHidden == true -- #1441: nothing is drawn; NOW still follows self.arrow
   local d = target and Nav.Vector(target.map, target.x, target.y)
   local W = DR.Walk -- #669: a target behind a wall is as far as the walk
   if d and d <= NEAR_TOMTOM_OUT and W and W.NearYards then d = W.NearYards(target, d) end
@@ -349,13 +350,13 @@ function Nav:UpdateArrow(force)
       a.wayLink, a.wayAt, a.wayN, a.wayTo, a.goal = target.wayLink, target.wayAt, target.wayN, target.wayTo, target.goal
       a.live = target.live -- #136: the step's own place and title, now Live's (an escort's giver)
     end
-    if mode ~= "tomtom" then
+    if mode ~= "tomtom" and not hidden then
       self:GuardPin()
       self:StrayJourney(mode)
     end
     return
   end
-  if near ~= (self.arrowNear or false) and target and mode ~= "tomtom" and DR.RecDecision then
+  if near ~= (self.arrowNear or false) and target and mode ~= "tomtom" and not hidden and DR.RecDecision then
     local close = tomtomLoaded() and "TomTom" or "DingRush arrow"
     DR:RecDecision("arrow", nil, target.q, near and format("%s up close (%d yd)", close, floor(d + 0.5))
       or format("Journeys pin (%s yd)", d and tostring(floor(d + 0.5)) or "?"))
@@ -367,13 +368,14 @@ function Nav:UpdateArrow(force)
     local okA, errA = pcall(DR.Arrow, DR, target)
     if not okA then DR:Error("nav arrow record", errA) end
   end
-  local tomTarget = self:PointPin(target, mode, d, near)
+  local shown = not hidden and target or nil
+  local tomTarget = self:PointPin(shown, mode, d, near)
   -- #1210: DingRush's own arrow in its mode, and for every TomTom handoff when TomTom is missing
-  local own = (mode == "dingrush" and target) or (not tomtomLoaded() and tomTarget) or nil
+  local own = (mode == "dingrush" and shown) or (not tomtomLoaded() and tomTarget) or nil
   local okO, errO = pcall(self.SetOwnArrow, self, own)
   if not okO then DR:Error("nav own arrow", errO) end
   self:SetTomTom(tomTarget)
-  if mode ~= "tomtom" then
+  if mode ~= "tomtom" and not hidden then -- (hidden: the game's own quest tracking is left alone)
     local okS, errS = pcall(self.StrayJourney, self, mode)
     if not okS then DR:Error("nav stray journey", errS) end
   end
@@ -413,15 +415,24 @@ function Nav:PointPin(target, mode, d, near)
   end
   return tomTarget
 end
+-- #1441: hide or show every arrow DingRush draws (its own, TomTom's waypoint, the game's pin); the mode is kept.
+function Nav.SetArrowHidden(hide)
+  settings().arrowHidden = hide and true or nil
+  if DR.RecUI then DR:RecUI("arrow", hide and "hide" or "show") end
+  Nav:UpdateArrow(true)
+end
+
 DR.commands.arrow = function(rest)
   local m = (rest or ""):lower()
   local valid = { auto = true, journeys = true, tomtom = true, both = true, dingrush = true }
-  if valid[m] then
+  if m == "show" or m == "hide" then
+    Nav.SetArrowHidden(m == "hide")
+  elseif valid[m] then
     DingRushDB.settings.arrow = m
     if DR.RecUI then DR:RecUI("arrow", m) end
     Nav:UpdateArrow(true)
   elseif m ~= "" then
-    say("usage: /dr arrow auto | journeys | tomtom | both | dingrush")
+    say("usage: /dr arrow auto | journeys | tomtom | both | dingrush | show | hide")
     return
   end
   say(Nav.ArrowWhy())

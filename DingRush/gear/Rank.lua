@@ -257,12 +257,13 @@ local function facts(L, c)
   c.ilvl = ok and tonumber(ilvl) or nil
 end
 
--- The kept spec of the active talent group (the main spec the bag marks are for), else the model's first
+-- The picked leveling build (#1415), else the kept spec of the active talent group (the main spec the bag marks are for), else the model's first
 function Rank.ActiveSpec(GM)
   if not (GM and GM.Kept) then return nil end
   local ok, kept = pcall(GM.Kept, GM)
   if not (ok and type(kept) == "table") then return nil end
   local g = DR.Talents.Group()
+  for _, s in ipairs(kept) do if s.picked then return s end end
   for _, s in ipairs(kept) do if s.group == g then return s end end
   return kept[1]
 end

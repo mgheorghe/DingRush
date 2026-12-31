@@ -26,6 +26,9 @@ function Nav:StepTitle(s)
   elseif t == "BUY" then what = format("%dx %s", s.count or 1, s.item and itemName(s.item) or "?")
   elseif t == "MAIL" and type(s.take) == "table" then -- #248: the pick-up stop
     what = format("take %s from %s", tostring(s.take.what or "your mail"), tostring(s.take.from or "the mailbox"))
+  elseif t == "MAIL" and (tonumber(s.count) or 0) == 0 and type(s.alt) == "table" and type(s.alt.buys) == "table" then
+    what = format("ask %s to buy %s", tostring(s.to or "your alt"), #s.alt.buys == 1 and tostring(s.alt.buys[1].name)
+      or (#s.alt.buys .. " items")) -- #1421: nothing to mail
   elseif t == "MAIL" then what = format("%d item%s to %s", tonumber(s.count) or 0, tonumber(s.count) == 1 and "" or "s",
     tostring(s.to or "your bank alt")) -- the alt's stop names its alt and its items too
   elseif t == "AH" then

@@ -30,6 +30,7 @@ local K = {
   ADHOC_STALE = 120,
   ADHOC_VALUE_MIN = 0.5,  -- share of the route's XP per second
   ADHOC_SEC_PER_KILL = 30,  -- finding and killing one mob, for the estimate
+  VENDOR_LOST_SEC = 60,  -- #1443: the way to a vendor with no known place, as a turn-in's with none (ESTIMATE)
   ADHOC_GAP_MARGIN = 2,  -- #799: progress windows at least this x the expected seconds to the next credit
   GROUND_HOLD_SEC = 180,
   TURNIN_HOLD = 60,
@@ -58,10 +59,24 @@ local function timedHolds(s)
   return T ~= nil and T.Holds(s)
 end
 
+-- #1425: a step "near" or "reroute" put on NOW is left alone by the other one while you have not moved off it
+local function pullKey(s) return tostring(s.type) .. ":" .. tostring(s.q or s._idx) end
+function Nav:PullHolds(how, s)
+  local p = self.pulled
+  local yd = p and s and p.how == how and p.at[pullKey(s)]
+  local d = yd and Nav.StepDistance(s)
+  return d and d <= max(yd, K.NEAR_TURNIN_YD) + K.NEAR_HOLD_EXTRA or false
+end
+
 -- Put the steps `block` (indices > i, route order) in front of step i; `moving` marks them. first: the index in block
 -- that goes in front (the nearest). Drops travel steps the move made pointless, saves nav.order; returns the dropped count.
 function Nav:PullForward(i, block, moving, how, first)
   local n = state()
+  if how == "near" or how == "reroute" then
+    local at = {}
+    for _, j in ipairs(block) do at[pullKey(self.steps[j])] = Nav.StepDistance(self.steps[j]) end
+    self.pulled = { how = how, at = at }
+  end
   local view = {}
   for j = 1, i - 1 do view[#view + 1] = self.steps[j] end
   if first and moving[first] then view[#view + 1] = self.steps[first] end
@@ -147,6 +162,8 @@ function Nav:Reroute(force, whole)
   if self:Satisfied(cur, true, i) then return false end
   if cur.q and (self:Sticky(cur.q) or cur.q == self.activeQ) then return false end
   if timedHolds(cur) then return false end
+  local asked = force and not whole -- /dr reroute
+  if not asked and self:PullHolds("near", cur) then return false end -- #1425
   local pm = DR.Pos()
   if not pm then return false end
   local curPos = hasPos(cur) and cur or self:NextPos(i)
@@ -160,7 +177,8 @@ function Nav:Reroute(force, whole)
   for j = i + 1, last do
     local s = self.steps[j]
     if s.type == "DUNGEON" and not whole then last = j - 1 break end
-    if hasPos(s) and self:Ready(s, j) then
+    local left = not asked and (s.type == "TURNIN" or s.type == "ACCEPT") and self.nearDeclined[s.q] -- #1425: walked away from it
+    if hasPos(s) and not (left and GetTime() - left < K.NEAR_DECLINE_SEC) and self:Ready(s, j) then
       local d = Nav.StepDistance(s)
       local ok
       if whole then ok = d and (not dCur or d < dCur * 0.75)
@@ -330,7 +348,7 @@ function Nav:AreaFocus()
     local s = self.steps[j]
     if openComplete(s, j) then
       local ok, d = inArea(s)
-      if ok then cands[#cands + 1] = { j = j, d = d } end
+      if ok and not DR.Replan.Cave.Holds(self, cur, s.q) then cands[#cands + 1] = { j = j, d = d } end -- (#1428)
     end
   end
   if #cands == 0 then return false end

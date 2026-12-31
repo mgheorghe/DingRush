@@ -476,7 +476,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = { { c = 5, mana = 200, on = "cast" } },
+        rows = { { c = 5, h = 1, mana = 200, on = "cast" } },
         spell = 450527,
         text = "Your spellcasts have a 5% chance to energize you for 200 mana.",
       },
@@ -516,7 +516,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = { { c = 5, mana = 200, on = "cast" } },
+        rows = { { c = 5, h = 1, mana = 200, on = "cast" } },
         spell = 450576,
         text = "Your spellcasts have a 5% chance to energize you for 200 mana.",
       },
@@ -556,7 +556,7 @@ DR.GearSetData = {
       },
       {
         count = 5,
-        rows = { { abs = 300, c = 5, on = "cast" } },
+        rows = { { abs = 300, c = 5, h = 1, on = "cast" } },
         spell = 450585,
         text = "Your spellcasts have a 5% chance to heal you for 270 to 330.",
       },
@@ -756,8 +756,8 @@ DR.GearSetData = {
       {
         count = 5,
         rows = {
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { sp = 65 } },
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { healing = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { sp = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { healing = 65 } },
         },
         spell = 450626,
         text = "Chance on melee autoattack and spellcast to increase your damage and healing done by magical spells and effects by up to 65 for 10 sec.",
@@ -799,8 +799,8 @@ DR.GearSetData = {
       {
         count = 5,
         rows = {
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { sp = 65 } },
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { healing = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { sp = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { healing = 65 } },
         },
         spell = 450625,
         text = "Chance on melee autoattack and spellcast to increase your damage and healing done by magical spells and effects by up to 65 for 10 sec.",
@@ -3707,8 +3707,8 @@ DR.GearSetData = {
       {
         count = 4,
         rows = {
-          { c = 4, dur = 10, on = "cast", st = { sp = 65 } },
-          { c = 4, dur = 10, on = "cast", st = { healing = 65 } },
+          { c = 4, dur = 10, h = 1, on = "cast", st = { sp = 65 } },
+          { c = 4, dur = 10, h = 1, on = "cast", st = { healing = 65 } },
         },
         spell = 27774,
         text = "Chance on spell cast to increase your damage and healing by up to 65 for 10 sec.",
@@ -3938,7 +3938,7 @@ DR.GearSetData = {
       },
       {
         count = 8,
-        rows = { { c = 5, dur = 30, on = "cast", st = { mp5 = 24 } } },
+        rows = { { c = 5, dur = 30, h = 1, on = "cast", st = { mp5 = 24 } } },
         spell = 28802,
         text = "Each spell you cast can trigger an Epiphany, increasing your mana regeneration by 24 for 30 sec.",
       },
@@ -4696,7 +4696,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { c = 5, mana = 200, on = "cast" } },
+        rows = { { c = 5, h = 1, mana = 200, on = "cast" } },
         spell = 450527,
         text = "Your spellcasts have a 5% chance to energize you for 200 mana.",
       },
@@ -4737,8 +4737,8 @@ DR.GearSetData = {
       {
         count = 4,
         rows = {
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { sp = 65 } },
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { healing = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { sp = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { healing = 65 } },
         },
         spell = 450625,
         text = "Chance on melee autoattack and spellcast to increase your damage and healing done by magical spells and effects by up to 65 for 10 sec.",
@@ -4779,7 +4779,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { c = 5, mana = 200, on = "cast" } },
+        rows = { { c = 5, h = 1, mana = 200, on = "cast" } },
         spell = 450576,
         text = "Your spellcasts have a 5% chance to energize you for 200 mana.",
       },
@@ -4870,8 +4870,8 @@ DR.GearSetData = {
       {
         count = 4,
         rows = {
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { sp = 65 } },
-          { dur = 10, g = 1, on = "any", p = 1.08, st = { healing = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { sp = 65 } },
+          { dur = 10, g = 1, h = 1, on = "any", p = 1.08, st = { healing = 65 } },
         },
         spell = 450626,
         text = "Chance on melee autoattack and spellcast to increase your damage and healing done by magical spells and effects by up to 65 for 10 sec.",
@@ -4912,7 +4912,7 @@ DR.GearSetData = {
       },
       {
         count = 4,
-        rows = { { abs = 300, c = 5, on = "cast" } },
+        rows = { { abs = 300, c = 5, h = 1, on = "cast" } },
         spell = 450585,
         text = "Your spellcasts have a 5% chance to heal you for 270 to 330.",
       },

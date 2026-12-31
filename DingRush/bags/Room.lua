@@ -221,40 +221,27 @@ function Live:RoomMailGroup(scan, urgent, early, slots)
     actFor = function(n2) return format("Mailbox by %s", tostring(n2.name or "the inn")) end }
 end
 
--- The line that says what to destroy (self.makeRoom); its money text back, nil with nothing cheap.
-function Live:RoomTip(out, scan)
+-- The line that says what to destroy (self.makeRoom); need "accept": the step is blocked, and it says so.
+function Live:RoomTip(out, scan, need)
   local c = scan and scan.cheap
-  if not c then return nil end
+  if not c then return end
   local money = DR.Nav and DR.Nav.FmtMoney and DR.Nav.FmtMoney(c.v) or tostring(c.v)
-  self.makeRoom = c.text or format("Make room: destroy %s (%s)", c.name, money)
+  self.makeRoom = (c.text or format("Make room: destroy %s (%s)", c.name, money))
+    .. (need == "accept" and ": the quest hands you an item" or "")
   out[#out + 1] = { text = self.makeRoom, c = COLOR.urgent, prio = 66, kind = "makeroom" }
-  return money
 end
 
--- No slot left and the step needs one: the cheapest way to make room takes NOW whatever the objective hold. A destroy is
--- a waypoint where you stand (returned, its line in out; the player destroys it); a vendor or mailbox group joins nowG
--- (out of deferred). held (#1395): the destroy has NOW already and keeps it, whatever the vendor costs from here.
-function Live:RoomNow(out, groups, nowG, deferred, scan, need, level, map, px, py, held)
-  local pick = held and scan and scan.cheap and "destroy" or self:RoomPick(groups, scan, level)
-  if pick == "destroy" then
-    local ic = Live._.inCombat
-    if ic and ic() then return nil end -- #223: a destroy never takes NOW mid-pull; it comes up when combat ends
-    local c = scan.cheap
-    local money = self:RoomTip(out, scan)
-    local why = need == "accept" and "the quest hands you an item" or "the loot needs the slot"
-    local wp = { map = map, x = px, y = py, prio = 58, kind = "town", room = true,
-      title = self.makeRoom, key = "room:destroy",
-      head = format("Make room: destroy %s", c.name),
-      act = format("Destroy %s (%s): the bags are full and %s", c.name, money, why) }
-    return wp
-  end
-  if not pick then return nil end
-  for _, g in ipairs(nowG) do if g == pick then return nil end end
+-- No slot left and the step needs one: the cheapest way to make room. A destroy is a tip, never NOW (#1426); a vendor
+-- or mailbox group joins nowG (out of deferred) whatever the objective hold.
+function Live:RoomNow(out, groups, nowG, deferred, scan, need, level)
+  local pick = self:RoomPick(groups, scan, level)
+  if pick == "destroy" then self:RoomTip(out, scan, need) return end
+  if not pick then return end
+  for _, g in ipairs(nowG) do if g == pick then return end end
   for k = #deferred, 1, -1 do if deferred[k] == pick then table.remove(deferred, k) end end
   pick.npc, pick.d, pick.sec, pick.urgent, pick.rank = pick.best, pick.bestD, pick.bestSec, true, 0
   if pick.whatFor then pick.what = pick.whatFor(pick.best) end
   nowG[#nowG + 1] = pick
-  return nil
 end
 
 -- The bag tip's rounds (DR.Supply's db): shown BAG_ROUND_SEC (or left on the counter) without a buy is a round,
@@ -276,7 +263,7 @@ end
 
 local function bagRound(b, now, why)
   b.rounds, b.shown, b.last = b.rounds + 1, 0, nil
-  b.restUntil = now + ROOM.BAG_REST_SEC
+  b.restUntil, b.left = now + ROOM.BAG_REST_SEC, why ~= "shown" or nil
   if b.rounds >= ROOM.BAG_ROUNDS then
     b.offLevel = level()
     DR.Print(format("Bag tip off until level %d: %s %d times without a buy. Buy a bag when you like.",
@@ -284,15 +271,17 @@ local function bagRound(b, now, why)
   end
 end
 
--- true while the bag tip rests or is off
+-- true while the bag tip rests or is off; and true when it only rests after being shown (#1426: a bag vendor you pass
+-- is still offered then, not after you left one there)
 function Live.BagTipQuiet(now)
   local b = bagDb()
   if not b then return false end
   if b.offLevel then
-    if level() <= b.offLevel then return true end
+    if level() <= b.offLevel then return true, false end
     b.offLevel, b.rounds = nil, 0
   end
-  return b.restUntil ~= nil and now < b.restUntil
+  local rests = b.restUntil ~= nil and now < b.restUntil
+  return rests, rests and not b.left
 end
 
 -- the bag errand was on screen (NOW or a tip) at now

@@ -1,12 +1,12 @@
 -- Train, part 2/2: due now, moving the step, the trainer window and its marks, live XP.
 local _, DR = ...
 local Train = DR.Train
-local min = math.min
+local min, max, floor, tinsert = math.min, math.max, math.floor, table.insert
 local format, tonumber, type, ipairs = string.format, tonumber, type, ipairs
 -- #153: the earlier parts' locals (Train._)
 local GAIN, LEAVE, cache, num = Train._.GAIN, Train._.LEAVE, Train._.cache, Train._.num
 local call, nav, classInfo, book = Train._.call, Train._.nav, Train._.classInfo, Train._.book
-local milestone = Train._.milestone
+local milestone, clock = Train._.milestone, Train._.clock
 -- Train:DueNow is Decide's "go" without a step, so the TRAIN node, the town errand and the tile agree: wanted spells now, no
 -- skip on record that still holds, not a few kills from a level with more, and gold for the cheapest. -> the want plan, or nil
 -- and why ("nothing to read", "nothing to train", "declined", "skipped", "soon", "gold"). you stood by the trainer: Nav.CoreK.TRAINER_YARDS
@@ -37,6 +37,69 @@ function Train:DueNow(level, sec)
     if cheapest and money < cheapest then return nil, "gold" end
   end
   return type(plan) == "table" and plan or { n = now }
+end
+
+-- #1436: every spell your sources list up to 60 that you lack, by name: { [name] = {levels} }; nil when none lists them.
+-- The second return: the level the list reaches (a trainer's window ends where that trainer's teaching does).
+local function rankLevels(self)
+  local c = cache.ranks
+  if c and clock() - c.t < Train._.CACHE_SEC then return c.by, c.top end
+  local list, src = self:Services(60, true)
+  local by, top = nil, 0
+  for _, e in ipairs(list or {}) do
+    by = by or {}
+    if e.name and num(e.level) then by[e.name] = by[e.name] or {}; tinsert(by[e.name], num(e.level)) end
+    top = max(top, num(e.level) or 0)
+  end
+  if src ~= "book" then top = 60 end
+  cache.ranks = { t = clock(), by = by, top = top }
+  return by, top
+end
+
+-- The level from which a spell learned at `level` has a newer rank to train; for a last rank where its source ends (60, or the
+-- window's last level). nil when no source says.
+function Train:NextRank(name, level)
+  if not name then return nil end
+  local by, top = rankLevels(self)
+  local cls = classInfo()
+  local sp = Train.POWER[cls] and Train.POWER[cls][name]
+  local best = sp and 60 or by and by[name] and top or nil
+  for _, list in ipairs({ sp and sp.levels or {}, by and by[name] or {} }) do
+    for _, l in ipairs(list) do if l > level and l < best then best = l end end
+  end
+  return best
+end
+
+-- The first level past `level` at which the Atlas plan stops at a class trainer anyway; nil without one.
+function Train.NextPlanStop(level)
+  local MV, p = DR.Moves, DR.Plan and DR.Plan.Get and DR.Plan.Get()
+  local cur = p and tonumber(p.cur)
+  if not (cur and MV and MV.Stops and type(p.stays) == "table") then return nil end
+  local best
+  for i = cur, #p.stays do
+    for _, s in ipairs(MV.Stops(p, i)) do
+      local need = MV.HasTodo(s, "train") and type(s.need) == "table" and num(s.need.level)
+      local at = need and max(need, floor(num(s.at) or 0)) -- (a stop due earlier is made where the plan gets to it)
+      if at and at > level and (not best or at < best) then best = at end
+    end
+  end
+  return best
+end
+
+-- #1436: the seconds new spells save: each its own gain (Nodes.SpellSpeed) on every level it serves: until its next rank
+-- or the plan's next trainer stop, at most Nodes.K.TRAIN_LEVELS. A count, or a spell no source lists: one level.
+function Train.Saving(spells, level)
+  local Nd, sec = DR.Nodes, DR.Value.LevelSec
+  local total = Nd.SpellSpeed(spells) * sec(level)
+  local stop = min(60, level + Nd.K.TRAIN_LEVELS, Train.NextPlanStop(level) or 60)
+  if type(spells) ~= "table" or stop <= level + 1 then return total end
+  for L = level + 1, stop - 1 do
+    local on = {}
+    for _, e in ipairs(spells) do if (Train:NextRank(e.name, level) or 0) > L then on[#on + 1] = e end end
+    if #on == 0 then break end
+    total = total + Nd.SpellSpeed(on) * sec(L)
+  end
+  return total
 end
 
 -- A first visit: with no window read, no book and no Naowh, Count is nil and a fresh character would never go to read the
@@ -489,7 +552,7 @@ function W.Weigh(i)
     level = lv or DR.Nav.MyLevel(), cost = serviceCost(i) or 0 }
   if milestone(e) then return nil end
   local cls = classInfo()
-  local spec = Train.Spec()
+  local spec = Train.WantSpec()
   local tier, _, why = Train.Want(e, cls, spec, Train.Role(cls, spec))
   return e, tier, why, Train.Pick(name)
 end

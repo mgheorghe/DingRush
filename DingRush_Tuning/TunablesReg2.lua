@@ -169,6 +169,7 @@ R("Waste", DR.Waste.K, {
   DROPPER_MAX = "mobs|an item that drops from more mobs than this has no place: unknown|",
   STAY_QUESTS_MAX = "quests|quests of one stay read for the maps the plan visits|",
   LEVEL_GAP = "levels|a quest this far above you waits (do at ql - 2)|",
+  TRIP_SAY_SEC = "s|a trip to the turn-in this long is named in the drop card's words (#1443)|",
 })
 
 -- live/Objective.lua
@@ -324,14 +325,7 @@ R("TravelNet", DR.TravelNet.K, {
   HOW_MEMO = "targets|the walk from you's last answer kept for this many targets' x before it starts again|",
   SOLVE_EVERY = "nodes|the roads job's solve pauses every this many nodes scanned or rows read|",
   SKIP_SEC = "s|a leg the roads job is working on is not solved again for this long|",
-})
-
-R("TravelDefaults", DR.TravelNet.DEF, {
-  RUN = "yd/s|the walk's speed when the router's cost model is not there|",
-  PATH_NEAR = "x|a short straight line times this is the walk (without the router's model)|measured (#1054, tools/walk_measure.py)",
-  PATH_FAR = "x|a long straight line times this is the walk (without the router's model)|measured (#1054, tools/walk_measure.py)",
-  PATH_YD = "yd|the length where the path factor turns from near to far|",
-  MOUNT_YD = "yd|a walk this long is ridden when mounted|",
+  DANGER = "switch|1: a walk past a camp above your level pays the router's camp price; needs plugin.py --travel --danger (#1504)|",
 })
 
 R("Roads", DR.Roads.C, {
@@ -441,7 +435,7 @@ R("Train", DR.Train.K, {
   UTIL_LIFE = "levels|a utility rank is used this many levels|",
   CITY_TRIPS = "count|city trips per level a teleport replaces|ESTIMATE",
   TELEPORT_SEC = "s|a teleport's cast and loading screen|",
-  FIGHT_SHARE = "share|a gain's seconds are this share of a level when Nodes is not loaded|",
+  FIGHT_SHARE = "share|a gain's seconds are this share of a level when Nodes is not loaded (Nodes.K.FIGHT_SHARE)|measured",
 })
 
 R("Contest", DR.Live.CONTEST_K, {
@@ -485,7 +479,7 @@ R("GearMath", DR.GearMath.K, {
   USE_RAID = "x|1: the tank and the group hit the raid boss; 0: the dungeon's boss|",
   PACK_SIZE = "mobs|how many elites the tank is holding on trash (TRASH_SHARE of the fighting, #1164)|ESTIMATE",
   MOB_SWING_S = "s|a mob's swing, for blocks|classic",
-  TRAVEL_S = "s|time between two solo mobs|ESTIMATE",
+  TRAVEL_S = "s|the walked part of GAP_S, which run speed shortens (a dense camp)|ESTIMATE",
   DEATH_COST_S = "s|a death, corpse run and getting back to full|ESTIMATE",
   DEATH_SAFE = "x|a pull kills past this many healths plus the fight's heal|ESTIMATE",
   DEATH_SPAN = "x|death chance 0.5 (damage over that line)^SPAN: adds and crits, counted once|ESTIMATE",
@@ -494,7 +488,7 @@ R("GearMath", DR.GearMath.K, {
   HP_REGEN_PER_SPI = "hp/s|more out-of-combat health per spirit|ESTIMATE",
   MANA_REGEN_SCALE = "x|scales the class's Classic Spirit mana regen|classic",
   REST_FOOD_SCALE = "x|scales the level's vendor food and drink the leveling rest eats (0: regeneration only)|classic",
-  REST_CAST_S = "s|one out-of-combat heal cast in the leveling rest|ESTIMATE",
+  REST_CAST_S = "s|one heal cast in the leveling fight and rest, when its rank has no cast time|ESTIMATE",
   REST_SPREAD = "x|a pull's damage, sd over mean: health lost behind a longer drink|ESTIMATE",
   REGEN_PAUSE_S = "s|spirit mana regeneration stops this long after a cast (the five second rule)|classic",
   CAST_REGEN_LOSS = "x|share of spirit regeneration a long fight loses to casting; talents keep some (#378)|ESTIMATE",
@@ -703,5 +697,5 @@ R("Cost", DR.Replan.COST, {
 R("About", DR.About.K, {
   WEBSITE = "text|the website's address on the About page|",
   ISSUES = "text|the issues page's address on the About page|",
-  DISCORD = "text|the Discord invite on the About page; empty hides the line (the owner fills it)|",
+  DISCORD = "text|the Discord invite on the About page; empty hides the line|",
 })

@@ -28,11 +28,11 @@ end
 
 -- The use action to show: one ready in your bags (#1326), else the NOW step's or the fought quest's with no known place,
 -- else the nearest within SHOW_YD of its use place (#740, #1344), else what the map or dungeon you are in asks for
--- (#883, #1327). -> a or nil
+-- (#883, #1327), else a voodoo doll ready to combine (#1457). -> a or nil
 local function hereUse(step)
   local A = DR.Actions
   return A.SpotUse and A.SpotUse(K.SHOW_YD, nil, step) or (A.DropUse and A.DropUse())
-    or (A.DungeonUse and A.DungeonUse()) or nil
+    or (A.DungeonUse and A.DungeonUse()) or (A.FreeUse and A.FreeUse()) or nil
 end
 function UI.BigItemPick(step)
   local A = DR.Actions
@@ -212,7 +212,7 @@ local function nearTick()
   local f = UI.frame
   if f and not f:IsShown() then return UI:BigItemUpdate() end -- #1327: a closed window has no refresh to do it
   local a = false
-  if A.UseQuests() > 0 then
+  if A.UseQuests() > 0 or A.AnyPlace() then
     local ok, s = false, nil
     if N and N.Current then ok, s = pcall(N.Current, N) end
     a = (A.ReadyUse and A.ReadyUse()) or hereUse(ok and s or nil) or false

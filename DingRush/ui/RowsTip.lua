@@ -331,7 +331,7 @@ function UI.DriftWords(drift)
   return format("%s %s", t, drift > 0 and "behind plan" or "ahead of plan"), format("%s %s", t, drift > 0 and "behind" or "ahead")
 end
 
--- #296: the row under the level bar: the drift, coloured, longest form first (the XP/h readouts are the hover's).
+-- #296: the drift, coloured, longest form first: the row under the level bar when it has no level-up time (UI.BarLabels).
 function UI.DriftLabels(drift)
   local long, short = UI.DriftWords(drift)
   if not long then return nil end
@@ -426,11 +426,15 @@ function UI.AtMaxLevel(Nav)
 end
 
 -- #1206: the label row under the level bar for rows: its forms (Refresh fits one), nil without a bar. Pure.
+-- #1420: "Level up in 2h10m"; without an estimate the drift, unless the caption says it (rows.driftText).
 function UI.BarLabels(rows)
   local b = type(rows) == "table" and rows.bar
   if type(b) ~= "table" then return nil end
   if rows.progress then return { rows.progress.label } end
-  return b.planning and b.labels or b.driftLabels or { "" }
+  if b.planning and b.labels then return b.labels end
+  local up = tostring(rows.levelUp or "")
+  if up ~= "" then return { "|cffe0e0e0" .. up:sub(1, 1):upper() .. up:sub(2) .. "|r" } end
+  return not rows.driftText and b.driftLabels or { "" }
 end
 
 -- The level bar's numbers: {cur, max, rested, frac, restFrac, pct, text, restText, maxLevel}. Pure but for the

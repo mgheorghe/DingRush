@@ -4,7 +4,7 @@
 -- Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GPL-3.0 grant of its contributors, https://github.com/Questie/QuestieDB), read from data/questdb.sqlite and the baked QuestieDB; bosses, loot and item facts: cMaNGOS classic-db (GPL-3.0); Forever dungeon bosses and loot: AllTheThings (MIT, commit ec8da4e62316, not clean-room, rows src = att); dungeon drop counts: Forever Drop Tables contributors, https://github.com/valcheffnet/DropTables (CC BY-SA 4.0)" }, {
+DR.Data:Register({ kind = "dungeons", made = 1798721630, source = "QuestieDB (GPL-3.0 grant of its contributors, https://github.com/Questie/QuestieDB), read from data/questdb.sqlite and the baked QuestieDB; bosses, loot and item facts: cMaNGOS classic-db (GPL-3.0); Forever dungeon bosses and loot: AllTheThings (MIT, commit ec8da4e62316, not clean-room, rows src = att); dungeon drop counts: Forever Drop Tables contributors, https://github.com/valcheffnet/DropTables (CC BY-SA 4.0)" }, {
   bosses = {
     RagefireChasm = {
       { npc = 11517, name = "Oggleflint", loot = { { 272996, 22.2 }, { 272998, 55.6 }, { 272999, 22.2 } }, cur = { [272996] = "droptables", [272998] = "droptables", [272999] = "droptables" } },
@@ -49,7 +49,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 646, name = "Mr. Smite", loot = { { 5192, 40 }, { 5196, 40 }, { 7230, 20 }, { 284715 } }, cur = { [284715] = "droptables" } },
       { npc = 645, name = "Cookie", loot = { { 5197, 65 }, { 5198, 35 }, { 11982, 6 }, { 273298 }, { 6583 } }, cur = { [6583] = "droptables", [273298] = "droptables" } },
       { npc = 647, name = "Captain Greenskin", loot = { { 5201, 40 }, { 5200, 30 }, { 10403, 30 } } },
-      { npc = 639, name = "Edwin VanCleef", rare = true, quests = { 166 }, loot = { { 5193, 30 }, { 5202, 30 }, { 5191, 20 }, { 10399, 20 } } },
+      { npc = 639, name = "Edwin VanCleef", quests = { 166 }, loot = { { 5193, 30 }, { 5202, 30 }, { 5191, 20 }, { 10399, 20 } } },
       { name = "Trash", trash = true, loot = { { 10400, 3 }, { 10401, 3 }, { 10402, 3 } }, mobs = { [10400] = { "Defias Overseer", "Defias Taskmaster" }, [10401] = { "Defias Overseer", "Defias Taskmaster" }, [10402] = { "Defias Strip Miner" } } },
     },
     ShadowfangKeep = {
@@ -111,7 +111,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 6168, name = "Roogug", quests = { 1701, 1838 }, loot = { { 274155, 33.3 }, { 274152, 16.7 }, { 274149, 50 } }, attLoot = { 274155, 274152, 274149 }, cur = { [274149] = "droptables", [274152] = "droptables", [274155] = "droptables" } },
       { npc = 4424, name = "Aggem Thorncurse", loot = { { 6681, 100 }, { 274158 }, { 274159, 57.1 } }, cur = { [274158] = "att", [274159] = "droptables" } },
       { npc = 4428, name = "Death Speaker Jargba", loot = { { 6682, 40 }, { 6685, 40 }, { 2816, 20 } } },
-      { npc = 4438, name = "Razorfen Spearhide", rare = true, loot = { { 6679, 50 } } },
+      { npc = 4438, name = "Razorfen Spearhide", loot = { { 6679, 50 } }, optional = true },
       { npc = 4842, name = "Earthcaller Halmgar", rare = true, loot = { { 6688, 50 }, { 6689, 50 } } },
       { npc = 4420, name = "Overlord Ramtusk", loot = { { 6686, 60 }, { 6687, 40 }, { 274161, 12.5 } }, cur = { [274161] = "droptables" } },
       { npc = 4425, name = "Blind Hunter", rare = true, quests = { 1109 }, loot = { { 6695, 33.3 }, { 6696, 33.3 }, { 6697, 33.3 } } },
@@ -151,7 +151,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 7357, name = "Mordresh Fire Eye", loot = { { 10769, 33.3 }, { 10770, 33.3 }, { 10771, 33.3 } } },
       { npc = 8567, name = "Glutton", loot = { { 10772, 50 }, { 10774, 50 }, { 274385 } }, cur = { [274385] = "droptables" } },
       { npc = 7356, name = "Plaguemaw the Rotting", loot = { { 10766 }, { 10760, 40 }, { 274380, 20 } }, src = "att", optional = true, cur = { [10760] = "droptables", [10766] = "att", [274380] = "droptables" } },
-      { npc = 7354, name = "Ragglesnout", loot = { { 10767, 40 }, { 10768, 40 }, { 10758, 20 } } },
+      { npc = 7354, name = "Ragglesnout", rare = true, loot = { { 10767, 40 }, { 10768, 40 }, { 10758, 20 } } },
       { npc = 7358, name = "Amnennar the Coldbringer", quests = { 3341, 3636 }, loot = { { 10761, 20 }, { 10762, 20 }, { 10763, 20 }, { 10764, 20 }, { 10765, 20 }, { 274381, 16.7 }, { 10420, 99.5 } }, cur = { [10420] = "cmangos", [274381] = "droptables" } },
     },
     ScarletMonasteryCathedral = {
@@ -228,7 +228,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
     },
     BlackrockDepths = {
       { npc = 9018, name = "High Interrogator Gerstahn", loot = { { 11624, 25 }, { 11625, 25 }, { 11626, 25 }, { 22240, 25 } } },
-      { npc = 9025, name = "Lord Roccor", rare = true, loot = { { 11631, 25 }, { 11632, 25 }, { 22234, 25 }, { 22397, 25 }, { 11630, 16 } } },
+      { npc = 9025, name = "Lord Roccor", loot = { { 11631, 25 }, { 11632, 25 }, { 22234, 25 }, { 22397, 25 }, { 11630, 16 } } },
       { npc = 9319, name = "Houndmaster Grebmar", loot = { { 11623, 35 }, { 11627, 35 }, { 11628, 15 }, { 11629, 15 } } },
       { npc = 10096, name = "High Justice Grimstone", loot = {  }, one = "ring", area = "Ring of the Law" },
       { npc = 9031, name = "Anub'shiah", loot = { { 11675, 42.5 }, { 11677, 42.5 }, { 11731, 15 }, { 11678, 15 } }, src = "cmangos", optional = true, cur = { [11675] = "cmangos", [11677] = "cmangos", [11678] = "cmangos", [11731] = "cmangos" }, one = "ring", area = "Ring of the Law" },
@@ -237,10 +237,10 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 9028, name = "Grizzle", loot = { { 11702, 35 }, { 11703, 35 }, { 11722, 15 }, { 22270, 15 }, { 277117 } }, src = "cmangos", optional = true, cur = { [11702] = "cmangos", [11703] = "cmangos", [11722] = "cmangos", [22270] = "cmangos", [277117] = "att" }, one = "ring", area = "Ring of the Law" },
       { npc = 9032, name = "Hedrum the Creeper", loot = { { 11633, 35 }, { 11634, 35 }, { 11635, 15 }, { 11729, 15 } }, src = "cmangos", optional = true, cur = { [11633] = "cmangos", [11634] = "cmangos", [11635] = "cmangos", [11729] = "cmangos" }, one = "ring", area = "Ring of the Law" },
       { npc = 9030, name = "Ok'thor the Breaker", loot = { { 11662, 35 }, { 11665, 35 }, { 11728, 15 }, { 11824, 15 } }, src = "cmangos", optional = true, cur = { [11662] = "cmangos", [11665] = "cmangos", [11728] = "cmangos", [11824] = "cmangos" }, one = "ring", area = "Ring of the Law" },
-      { npc = 9024, name = "Pyromancer Loregrain", rare = true, loot = { { 11747, 26.7 }, { 11748, 26.7 }, { 11749, 26.7 }, { 11750, 20 } } },
+      { npc = 9024, name = "Pyromancer Loregrain", loot = { { 11747, 26.7 }, { 11748, 26.7 }, { 11749, 26.7 }, { 11750, 20 } } },
       { npc = 9017, name = "Lord Incendius", quests = { 3907, 4263, 8961 }, loot = { { 11764, 25 }, { 11765, 25 }, { 11766, 25 }, { 11767, 25 } } },
-      { npc = 9042, name = "Verek", rare = true, loot = { { 22242, 13 }, { 11755, 12 }, { 276884 } }, cur = { [276884] = "droptables" } },
-      { npc = 9041, name = "Warder Stilgiss", rare = true, loot = { { 11782, 25 }, { 11783, 25 }, { 11784, 25 }, { 22241, 25 } } },
+      { npc = 9042, name = "Verek", loot = { { 22242, 13 }, { 11755, 12 }, { 276884 } }, cur = { [276884] = "droptables" } },
+      { npc = 9041, name = "Warder Stilgiss", loot = { { 11782, 25 }, { 11783, 25 }, { 11784, 25 }, { 22241, 25 } } },
       { npc = 9056, name = "Fineous Darkvire", quests = { 3802 }, loot = { { 11839, 25 }, { 11841, 25 }, { 11842, 25 }, { 22223, 25 }, { 11840, 5 } } },
       { npc = 9016, name = "Bael'Gar", quests = { 4024 }, loot = { { 11802, 32 }, { 11803, 32 }, { 11805, 18 }, { 11807, 18 } } },
       { npc = 9033, name = "General Angerforge", quests = { 4132, 4282 }, loot = { { 11810, 20 }, { 11816, 20 }, { 11817, 20 }, { 11820, 20 }, { 11821, 20 } } },
@@ -253,7 +253,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 9035, name = "Anger'rel", loot = {  } },
       { npc = 8923, name = "Panzor the Invincible", rare = true, loot = { { 11785, 25 }, { 11786, 25 }, { 11787, 25 }, { 22245, 25 } } },
       { npc = 9938, name = "Magmus", quests = { 97197 }, loot = { { 11746, 20 }, { 11935, 20 }, { 22208, 20 }, { 22395, 20 }, { 22400, 20 } } },
-      { npc = 8929, name = "Princess Moira Bronzebeard", loot = { { 12553, 25 }, { 12554, 25 }, { 12556, 25 }, { 12557, 25 } } },
+      { npc = 8929, name = "Princess Moira Bronzebeard", loot = { { 12553, 25 }, { 12554, 25 }, { 12556, 25 }, { 12557, 25 } }, spare = { 4003, 4004, 4362, 4363 } },
       { npc = 9019, name = "Emperor Dagran Thaurissan", quests = { 4003, 4362, 96075 }, loot = { { 11924, 20 }, { 11928, 20 }, { 11932, 20 }, { 11934, 20 }, { 22207, 20 }, { 11815, 19.8 }, { 11930, 19.8 }, { 11931, 19.8 }, { 11933, 19.8 }, { 22204, 19.8 }, { 11684, 1 } } },
     },
     DireMaul = {
@@ -267,7 +267,7 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 11487, name = "Magister Kalendris", loot = { { 18350, 20 }, { 18351, 20 }, { 18371, 20 }, { 18374, 20 }, { 18397, 20 } } },
       { npc = 11496, name = "Immol'thar", quests = { 7461 }, loot = { { 18370, 20 }, { 18372, 20 }, { 18377, 20 }, { 18379, 20 }, { 18381, 20 }, { 18384, 20 }, { 18385, 20 }, { 18389, 20 }, { 18391, 20 }, { 18394, 20 } } },
       { npc = 14506, name = "Lord Hel'nurath", loot = { { 18757 }, { 18756 }, { 18754 }, { 18755 } }, src = "att", optional = true, cur = { [18754] = "att", [18755] = "att", [18756] = "att", [18757] = "att" } },
-      { npc = 11467, name = "Tsu'zee", loot = { { 18345, 33.3 }, { 18346, 33.3 }, { 18387, 33.3 } } },
+      { npc = 11467, name = "Tsu'zee", rare = true, loot = { { 18345, 33.3 }, { 18346, 33.3 }, { 18387, 33.3 } } },
       { npc = 11486, name = "Prince Tortheldrin", quests = { 7461, 96076 }, loot = { { 18373, 20 }, { 18375, 20 }, { 18376, 20 }, { 18378, 20 }, { 18380, 20 }, { 18382, 20 }, { 18388, 20 }, { 18392, 20 }, { 18395, 20 }, { 18396, 20 } } },
       { npc = 16097, name = "Isalien", rare = true, quests = { 8967, 8990 }, loot = { { 22472 }, { 22315 }, { 22314 }, { 22304 }, { 22401 }, { 22345 } }, src = "att", optional = true, cur = { [22304] = "att", [22314] = "att", [22315] = "att", [22345] = "att", [22401] = "att", [22472] = "att" } },
       { npc = 14326, name = "Guard Mol'dar", loot = { { 18450, 7.7 }, { 18451, 7.7 }, { 18458, 7.7 }, { 18459, 7.7 }, { 18460, 7.7 }, { 18462, 7.7 }, { 18463, 7.7 }, { 18464, 7.7 }, { 18493, 7.7 }, { 18494, 7.7 }, { 18496, 7.7 }, { 18497, 7.7 }, { 18498, 7.7 } } },
@@ -305,8 +305,8 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 9596, name = "Bannok Grimaxe", rare = true, loot = { { 12621, 33.3 }, { 12634, 33.3 }, { 12637, 33.3 } } },
       { npc = 9237, name = "War Master Voone", quests = { 4742, 4903, 5081, 8931, 8938, 84164, 84172 }, loot = { { 13173, 100 }, { 12582, 20 }, { 13177, 20 }, { 13179, 20 }, { 16676, 20 }, { 22231, 20 } }, cur = { [16676] = "cmangos" } },
       { npc = 10596, name = "Mother Smolderweb", quests = { 8951, 9016, 84179, 84187 }, loot = { { 13213, 35 }, { 13244, 35 }, { 13183, 15 }, { 16715, 15 } }, cur = { [16715] = "cmangos" } },
-      { npc = 10584, name = "Urok Doomhowl", rare = true, quests = { 4867 }, loot = { { 13178, 25 }, { 13258, 25 }, { 13259, 25 }, { 22232, 25 } } },
-      { npc = 9736, name = "Quartermaster Zigris", rare = true, loot = { { 13252, 16 }, { 13253, 14 }, { 16716, 1.35 } }, cur = { [16716] = "cmangos" } },
+      { npc = 10584, name = "Urok Doomhowl", rare = true, quests = { 4867 }, loot = { { 13178, 25 }, { 13258, 25 }, { 13259, 25 }, { 22232, 25 } }, optional = true },
+      { npc = 9736, name = "Quartermaster Zigris", loot = { { 13252, 16 }, { 13253, 14 }, { 16716, 1.35 } }, cur = { [16716] = "cmangos" } },
       { npc = 10268, name = "Gizrul the Slavener", quests = { 8951, 9016, 84179, 84187 }, loot = { { 13205, 28.3 }, { 13206, 28.3 }, { 13208, 28.3 }, { 16718, 15 } }, cur = { [16718] = "cmangos" } },
       { npc = 10220, name = "Halycon", quests = { 4701, 4724 }, loot = { { 13211, 28.7 }, { 13212, 28.7 }, { 22313, 28.7 }, { 13210, 14 } } },
       { npc = 9568, name = "Overlord Wyrmthalak", quests = { 4742, 4903, 5081, 8952, 9017, 84180, 84188, 96075 }, loot = { { 13161, 20 }, { 13162, 20 }, { 13163, 20 }, { 16679, 20 }, { 22321, 20 }, { 13143, 2 }, { 13164 } }, cur = { [13164] = "att", [16679] = "cmangos" } },
@@ -320,9 +320,9 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
       { npc = 10433, name = "Marduk Blackpool", loot = { { 14576, 7 }, { 18692, 7 }, { 276069 }, { 276071 } }, cur = { [276069] = "att", [276071] = "att" } },
       { npc = 10432, name = "Vectus", quests = { 4771 }, loot = { { 14577, 7 }, { 18691, 7 }, { 276072 }, { 276073 } }, cur = { [276072] = "att", [276073] = "att" } },
       { npc = 10508, name = "Ras Frostwhisper", quests = { 5466 }, loot = { { 13952, 16.7 }, { 14340, 16.7 }, { 14487, 16.7 }, { 14502, 16.7 }, { 14503, 16.7 }, { 14522, 16.7 }, { 14525, 16.7 }, { 16689, 16.7 }, { 18693, 16.7 }, { 18694, 16.7 }, { 18695, 16.7 }, { 18696, 16.7 }, { 13314, 2 } } },
-      { npc = 10505, name = "Instructor Malicia", loot = { { 16710, 4.2 }, { 14611, 1.1 }, { 14612, 1.1 }, { 14614, 1.1 }, { 14615, 1.1 }, { 14616, 1.1 }, { 14620, 1.1 }, { 14621, 1.1 }, { 14622, 1.1 }, { 14623, 1.1 }, { 14624, 1.1 }, { 14626, 1.1 }, { 14629, 1.1 }, { 14631, 1.1 }, { 14632, 1.1 }, { 14633, 1.1 }, { 14636, 1.1 }, { 14637, 1.1 }, { 14638, 1.1 }, { 14640, 1.1 }, { 14641, 1.1 }, { 18680, 1.1 }, { 18681, 1.1 }, { 18682, 1.1 }, { 18683, 1.1 }, { 18684, 1.1 }, { 23200, 1.1 }, { 23201, 1.1 } } },
-      { npc = 11261, name = "Doctor Theolen Krastinov", quests = { 5382, 8932, 8939, 84165, 84173 }, loot = { { 16684, 10.2 }, { 14611, 1.1 }, { 14612, 1.1 }, { 14614, 1.1 }, { 14615, 1.1 }, { 14616, 1.1 }, { 14620, 1.1 }, { 14621, 1.1 }, { 14622, 1.1 }, { 14623, 1.1 }, { 14624, 1.1 }, { 14626, 1.1 }, { 14629, 1.1 }, { 14631, 1.1 }, { 14632, 1.1 }, { 14633, 1.1 }, { 14636, 1.1 }, { 14637, 1.1 }, { 14638, 1.1 }, { 14640, 1.1 }, { 14641, 1.1 }, { 18680, 1.1 }, { 18681, 1.1 }, { 18682, 1.1 }, { 18683, 1.1 }, { 18684, 1.1 }, { 23200, 1.1 }, { 23201, 1.1 } } },
       { npc = 10901, name = "Lorekeeper Polkelt", quests = { 8936, 8943, 84169, 84177 }, loot = { { 16705, 13.2 }, { 14611, 1.1 }, { 14612, 1.1 }, { 14614, 1.1 }, { 14615, 1.1 }, { 14616, 1.1 }, { 14620, 1.1 }, { 14621, 1.1 }, { 14622, 1.1 }, { 14623, 1.1 }, { 14624, 1.1 }, { 14626, 1.1 }, { 14629, 1.1 }, { 14631, 1.1 }, { 14632, 1.1 }, { 14633, 1.1 }, { 14636, 1.1 }, { 14637, 1.1 }, { 14638, 1.1 }, { 14640, 1.1 }, { 14641, 1.1 }, { 18680, 1.1 }, { 18681, 1.1 }, { 18682, 1.1 }, { 18683, 1.1 }, { 18684, 1.1 }, { 23200, 1.1 }, { 23201, 1.1 } } },
+      { npc = 11261, name = "Doctor Theolen Krastinov", quests = { 5382, 8932, 8939, 84165, 84173 }, loot = { { 16684, 10.2 }, { 14611, 1.1 }, { 14612, 1.1 }, { 14614, 1.1 }, { 14615, 1.1 }, { 14616, 1.1 }, { 14620, 1.1 }, { 14621, 1.1 }, { 14622, 1.1 }, { 14623, 1.1 }, { 14624, 1.1 }, { 14626, 1.1 }, { 14629, 1.1 }, { 14631, 1.1 }, { 14632, 1.1 }, { 14633, 1.1 }, { 14636, 1.1 }, { 14637, 1.1 }, { 14638, 1.1 }, { 14640, 1.1 }, { 14641, 1.1 }, { 18680, 1.1 }, { 18681, 1.1 }, { 18682, 1.1 }, { 18683, 1.1 }, { 18684, 1.1 }, { 23200, 1.1 }, { 23201, 1.1 } } },
+      { npc = 10505, name = "Instructor Malicia", loot = { { 16710, 4.2 }, { 14611, 1.1 }, { 14612, 1.1 }, { 14614, 1.1 }, { 14615, 1.1 }, { 14616, 1.1 }, { 14620, 1.1 }, { 14621, 1.1 }, { 14622, 1.1 }, { 14623, 1.1 }, { 14624, 1.1 }, { 14626, 1.1 }, { 14629, 1.1 }, { 14631, 1.1 }, { 14632, 1.1 }, { 14633, 1.1 }, { 14636, 1.1 }, { 14637, 1.1 }, { 14638, 1.1 }, { 14640, 1.1 }, { 14641, 1.1 }, { 18680, 1.1 }, { 18681, 1.1 }, { 18682, 1.1 }, { 18683, 1.1 }, { 18684, 1.1 }, { 23200, 1.1 }, { 23201, 1.1 } } },
       { npc = 10507, name = "The Ravenian", loot = { { 16716, 4.1 }, { 14611, 1.1 }, { 14612, 1.1 }, { 14614, 1.1 }, { 14615, 1.1 }, { 14616, 1.1 }, { 14620, 1.1 }, { 14621, 1.1 }, { 14622, 1.1 }, { 14623, 1.1 }, { 14624, 1.1 }, { 14626, 1.1 }, { 14629, 1.1 }, { 14631, 1.1 }, { 14632, 1.1 }, { 14633, 1.1 }, { 14636, 1.1 }, { 14637, 1.1 }, { 14638, 1.1 }, { 14640, 1.1 }, { 14641, 1.1 }, { 18680, 1.1 }, { 18681, 1.1 }, { 18682, 1.1 }, { 18683, 1.1 }, { 18684, 1.1 }, { 23200, 1.1 }, { 23201, 1.1 } } },
       { npc = 10504, name = "Lord Alexei Barov", loot = { { 16722, 4 }, { 14611, 3.7 }, { 14612, 3.7 }, { 14614, 3.7 }, { 14615, 3.7 }, { 14616, 3.7 }, { 14620, 3.7 }, { 14621, 3.7 }, { 14622, 3.7 }, { 14623, 3.7 }, { 14624, 3.7 }, { 14626, 3.7 }, { 14629, 3.7 }, { 14631, 3.7 }, { 14632, 3.7 }, { 14633, 3.7 }, { 14636, 3.7 }, { 14637, 3.7 }, { 14638, 3.7 }, { 14640, 3.7 }, { 14641, 3.7 }, { 18680, 3.7 }, { 18681, 3.7 }, { 18682, 3.7 }, { 18683, 3.7 }, { 18684, 3.7 }, { 23200, 3.7 }, { 23201, 3.7 } } },
       { npc = 10502, name = "Lady Illucia Barov", loot = { { 14611, 1.1 }, { 14612, 1.1 }, { 14614, 1.1 }, { 14615, 1.1 }, { 14616, 1.1 }, { 14620, 1.1 }, { 14621, 1.1 }, { 14622, 1.1 }, { 14623, 1.1 }, { 14624, 1.1 }, { 14626, 1.1 }, { 14629, 1.1 }, { 14631, 1.1 }, { 14632, 1.1 }, { 14633, 1.1 }, { 14636, 1.1 }, { 14637, 1.1 }, { 14638, 1.1 }, { 14640, 1.1 }, { 14641, 1.1 }, { 18680, 1.1 }, { 18681, 1.1 }, { 18682, 1.1 }, { 18683, 1.1 }, { 18684, 1.1 }, { 23200, 1.1 }, { 23201, 1.1 } } },
@@ -347,14 +347,14 @@ DR.Data:Register({ kind = "dungeons", made = 1798594609, source = "QuestieDB (GP
     Stratholme = {
       { npc = 10516, name = "The Unforgiven", loot = { { 13404, 20 }, { 13405, 20 }, { 13408, 20 }, { 13409, 20 }, { 16717, 20 } } },
       { npc = 11058, name = "Fras Siabi", rare = true, quests = { 5214 }, loot = { { 276394 }, { 276395 }, { 276396 } }, src = "att", optional = true, cur = { [276394] = "att", [276395] = "att", [276396] = "att" } },
-      { npc = 10558, name = "Hearthsinger Forresten", rare = true, quests = { 8953, 9018, 84181, 84189 }, loot = { { 13378, 20 }, { 13379, 20 }, { 13383, 20 }, { 13384, 20 }, { 16682, 20 } } },
+      { npc = 10558, name = "Hearthsinger Forresten", quests = { 8953, 9018, 84181, 84189 }, loot = { { 13378, 20 }, { 13379, 20 }, { 13383, 20 }, { 13384, 20 }, { 16682, 20 } } },
       { npc = 10393, name = "Skul", rare = true, loot = { { 13394, 33.3 }, { 13395, 33.3 }, { 13396, 33.3 } } },
-      { npc = 10808, name = "Timmy the Cruel", rare = true, quests = { 8933, 84166, 97412 }, loot = { { 13400, 20 }, { 13401, 20 }, { 13402, 20 }, { 13403, 20 }, { 16724, 20 } } },
+      { npc = 10808, name = "Timmy the Cruel", quests = { 8933, 84166, 97412 }, loot = { { 13400, 20 }, { 13401, 20 }, { 13402, 20 }, { 13403, 20 }, { 16724, 20 } }, area = "Crusaders' Square" },
       { npc = 11143, name = "Postmaster Malown", rare = true, loot = { { 13393 }, { 13390 }, { 13388 }, { 13389 }, { 13391 }, { 13392 } }, src = "att", optional = true, cur = { [13388] = "att", [13389] = "att", [13390] = "att", [13391] = "att", [13392] = "att", [13393] = "att" } },
+      { npc = 11032, name = "Malor the Zealous", loot = { { 276397 }, { 276398 }, { 276399 } }, cur = { [276397] = "att", [276398] = "att", [276399] = "att" } },
       { npc = 11120, name = "Crimson Hammersmith", rare = true, quests = { 5305, 8869 }, loot = { { 276403 }, { 276404 }, { 276419 } }, src = "att", optional = true, cur = { [276403] = "att", [276404] = "att", [276419] = "att" } },
       { npc = 11121, name = "Black Guard Swordsmith", rare = true, quests = { 5307 }, loot = { { 276434 }, { 276455 }, { 276456 } }, src = "att", optional = true, cur = { [276434] = "att", [276455] = "att", [276456] = "att" } },
       { npc = 10997, name = "Cannon Master Willey", quests = { 8956, 9020, 84184, 84191 }, loot = { { 13377, 100 }, { 13380, 20 }, { 13381, 20 }, { 13382, 20 }, { 16708, 20 }, { 18721, 20 }, { 22403, 20 }, { 22404, 20 }, { 22405, 20 }, { 22406, 20 }, { 22407, 20 } } },
-      { npc = 11032, name = "Malor the Zealous", loot = { { 276397 }, { 276398 }, { 276399 } }, cur = { [276397] = "att", [276398] = "att", [276399] = "att" } },
       { npc = 10811, name = "Archivist Galford", quests = { 5251, 8934, 8940, 84167, 84174 }, loot = { { 13386, 22 }, { 13387, 22 }, { 16692, 22 }, { 18716, 22 }, { 13385, 12 } } },
       { npc = 10813, name = "Balnazzar", quests = { 8954, 84182, 97413 }, loot = { { 12103, 20 }, { 13359, 20 }, { 13369, 20 }, { 18717, 20 }, { 18720, 20 }, { 13348, 19.8 }, { 13358, 19.8 }, { 13360, 19.8 }, { 16725, 19.8 }, { 18718, 19.8 }, { 13353, 1 } } },
       { npc = 10435, name = "Magistrate Barthilas", loot = { { 13376, 16.7 }, { 18722, 16.7 }, { 18725, 16.7 }, { 18726, 16.7 }, { 18727, 16.7 }, { 23198, 16.7 } } },

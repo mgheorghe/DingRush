@@ -8,7 +8,7 @@ local tostring, type, pcall, ipairs = tostring, type, pcall, ipairs
 About.K = {
   WEBSITE = "https://dingrush.artistrywonder.com",
   ISSUES = "https://github.com/mgheorghe/DingRush/issues",
-  DISCORD = "",   -- the owner's invite link; empty hides the line
+  DISCORD = "https://discord.gg/qXewfjdYQB",   -- the permanent invite; empty hides the line
 }
 
 local function meta(addon, field)

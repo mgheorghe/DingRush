@@ -17,7 +17,8 @@ function Pos.Nudge(yards)
   local e = D.Here and D:Here()
   if not (st and map and e and type(yards) == "number") then return nil end
   local _, b = Pos.Goal(map, e)
-  local f = type(st.follow) == "table" and b and st.follow.who == b.name and st.follow or Pos.Leg(map, e, st.x, st.y, st.z)
+  if not b then return nil end -- no line to slide along (#1462: a guessed leg is never drawn)
+  local f = type(st.follow) == "table" and st.follow.who == b.name and st.follow or Pos.Leg(map, e, st.x, st.y, st.z)
   if not f then return nil end
   f.at = max(0, min(f.len, f.at + yards))
   local x, y, z = along(f, f.at)

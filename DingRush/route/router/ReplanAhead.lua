@@ -356,7 +356,8 @@ do
       local alt = type(route) == "table" and route._alt or nil -- #121
       if alt then route._alt = nil end
       local trN = Replan:Transit() -- new #115: the map you are in; in transit the arrival (never the entrance of an instance)
-      L.lastT, L.level, L.map, L.dirty = GetTime(), N.MyLevel(), (trN and trN.map or (DR.Pos())), nil
+      -- (#1442: the level it was made for, so one made on a wrong read is made again)
+      L.lastT, L.level, L.map, L.dirty = GetTime(), req and req.level or N.MyLevel(), (trN and trN.map or (DR.Pos())), nil
       L.status, L.frac = "idle", 1
       if type(route) ~= "table" or #route.steps == 0 then
         L.notInstalled = { t = GetTime(), why = tostring(why or "nothing") } -- new #115: a plan that was not built, and why

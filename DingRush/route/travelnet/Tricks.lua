@@ -47,11 +47,12 @@ local function deathSec()
   return s
 end
 
--- what a warp's price depends on, for the graph's signature; "" when no verified warp is shipped
+-- what a warp's price depends on, for the graph's signature, and a walk's danger (#1504); "" when neither is priced
 function TN.TrickSig()
   local _, w = verified()
-  if not w then return "" end
-  return format("%d:%s:%s", level(), tostring(warpOff()), tostring(hardcore()))
+  local d = TN.DangerSig and TN.DangerSig() or ""
+  if not w then return d end
+  return format("%d:%s:%s", level(), tostring(warpOff()), tostring(hardcore())) .. d
 end
 
 -- the edges of your side: { {id, kind, a, b, sec, words} }; sec = the trick's own seconds + PEN (+ the death for a warp)

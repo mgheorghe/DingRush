@@ -204,8 +204,10 @@ local function liveScore(item)
   return gqMap[item]
 end
 
--- #175: the talent tree you have points in now ("retribution", from Role.lua), or nil.
+-- #175: the talent tree you have points in now ("retribution", from Role.lua), or nil; a picked leveling build's (#1415).
 function D.ActiveTree()
+  local pick = DR.GearBuild and DR.GearBuild.Pick()
+  if pick then return (pick.tree:lower():gsub("%s+", "_")) end
   local R = DR.RoleWait
   if not (R and R.ActiveTree) then return nil end
   local ok, t = pcall(R.ActiveTree)
@@ -631,14 +633,15 @@ do
     local p = D.ItemProfile(item)
     local et = { roll = "GREED", kind = "none", rivals = {}, profile = p }
     if c then
-      local up = D.Upgrade(item, c.spec)
-      if up then et.kind, et.spec, et.up = "main", c.spec, up end
-      if not up and c.off and c.off ~= c.spec then
+      local main = DR.GearBuild and DR.GearBuild.Pick() and D.ActiveTree() or c.spec -- (#1415: the picked build is the main spec)
+      local up = D.Upgrade(item, main)
+      if up then et.kind, et.spec, et.up = "main", main, up end
+      if not up and c.off and c.off ~= main then
         up = D.Upgrade(item, c.off)
         if up then et.kind, et.spec, et.up = "off", c.off, up end
       end
       local tree = D.ActiveTree()
-      if not up and tree and tree ~= c.spec and tree ~= c.off then
+      if not up and tree and tree ~= main and tree ~= c.off then
         up = D.Upgrade(item, tree, true)
         if up then et.kind, et.spec, et.up = "talent", tree, up end
       end

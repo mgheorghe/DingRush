@@ -196,11 +196,12 @@ end
 
 -- nil, or {kind = "vendor" | "ah" | "keep" | "disenchant", why, text, full} for a weapon or armor piece in bag, slot the gear advisor (ge = gearEval entry)
 -- doesn't keep: no upgrade (a tie too, #753), not for the other spec, not mailed, wrong class or skill, or a stat-less novelty.
--- An equipment set keeps nothing (the sale list leaves its tick off, #1290). Unbound items worth more on the AH say "AH it", soulbound ones Enchanting pays more for "disenchant it".
+-- An equipment set keeps nothing (the sale list leaves its tick off, #1290). Unbound items worth more on the AH say "AH it"; else, bound or not, ones Enchanting pays more for say "disenchant it" (#1456).
 function Live:GearSellAdvice(bag, slot, info, ge)
   local id = info.itemID
   local classID, sub, equipLoc = itemInstant(id)
   if self:KeepTool(id, classID, sub) then return nil end -- #398: a profession tool is never vendor or AH
+  if Live.SpecialItem(id) then return nil end -- #1445: nor what opens a dungeon or a raid
   if not (classID == 2 or classID == 4) or not EQUIP_SLOTS[equipLoc] or SELL.KEEP_LOOKS[equipLoc] then return nil end
   if self:QuestKeep(id) then return nil end -- #936: nor gear a quest wants, wearable or not
   local _, q = itemFull(info.hyperlink or id)
@@ -247,28 +248,29 @@ function Live:GearSellAdvice(bag, slot, info, ge)
   local okV, vendor = pcall(function() return C and C.SellPrice and C.SellPrice(id) end)
   vendor = okV and type(vendor) == "number" and vendor or 0
   if info.hasNoValue or vendor <= 0 then return nil end
-  if info.isBound then
-    local de = self:DisenchantNet(id, q, vendor)
-    if de then
-      local fm = (DR.Nav and DR.Nav.FmtMoney) or tostring
-      local text = format("disenchant it: about %s in mats on the AH, %s at a vendor (soulbound)", fm(de), fm(vendor))
-      return { kind = "disenchant", why = text, text = text }
+  local GS = DR.GearSettings
+  local fm = (DR.Nav and DR.Nav.FmtMoney) or tostring
+  local tail = setNote and ("; " .. setNote) or ""
+  if not info.isBound and (not GS or GS.Rule("auction")) then -- #387: rule 3; the AH comes first
+    local net = self:AHWorthIt(id, vendor)
+    if net then
+      local text = format("AH it: about %s on the AH after the cut and deposit, %s at a vendor", fm(net), fm(vendor)) .. tail
+      return { kind = "ah", why = text, text = text }
     end
+  end
+  local de = self:DisenchantNet(id, q, vendor) -- #1456: unbound too
+  if de then
+    local text = format("disenchant it: about %s in mats on the AH, %s at a vendor", fm(de), fm(vendor))
+      .. (info.isBound and " (soulbound)" or "") .. tail
+    return { kind = "disenchant", why = text, text = text }
+  end
+  if info.isBound then
     why = why .. " (soulbound)"
     full = full .. " Soulbound: it can't go to the AH, the mail or another character."
   else
-    local GS = DR.GearSettings
-    local net = (not GS or GS.Rule("auction")) and self:AHWorthIt(id, vendor) or nil -- #387: rule 3
-    if net then
-      local fm = (DR.Nav and DR.Nav.FmtMoney) or tostring
-      local text = format("AH it: about %s on the AH after the cut and deposit, %s at a vendor", fm(net), fm(vendor))
-        .. (setNote and ("; " .. setNote) or "")
-      return { kind = "ah", why = text, text = text }
-    end
     full = full .. " " .. self:AHNote(id, vendor)
   end
   if setNote then why, full = why .. "; " .. setNote, full .. " It is " .. setNote .. "." end
-  local GS = DR.GearSettings
   if GS and not GS.Rule("vendor") then -- #387: rule 4 is off: kept, no mark to sell
     return { kind = "keep", why = "kept: the vendor rule is off in the Gear settings (" .. why .. ")" }
   end

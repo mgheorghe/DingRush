@@ -7,7 +7,7 @@
 ## LoadOnDemand: 1
 ## X-License: GPL-3.0
 ## X-DingRush-Source: shippable
-## X-Credits: AllTheThings by its contributors (MIT, notice in LICENSE-ATT.txt); the game's own cache (ids, counts, names, levels); cMaNGOS classic-db by the CMaNGOS team and contributors; Data from Efficient Games (EG Link output), licensed under CC BY 4.0; DingRush (one-word labels, sides); QuestieDB by the Questie team and contributors; DingRush world database (objective counts and drop rates: QuestieDB, VMaNGOS, cMaNGOS, Drop Tables, EG Link, the game's cache)
+## X-Credits: AllTheThings by its contributors (MIT, notice in LICENSE-ATT.txt); the game's own cache (ids, counts, names, levels); cMaNGOS classic-db by the CMaNGOS team and contributors; Data from Efficient Games (EG Link output), licensed under CC BY 4.0; DingRush (one-word labels, sides); DingRush play records (quest, NPC and place only); DingRush quest database (tools/questdb.py); QuestieDB by the Questie team and contributors; DingRush world database (objective counts and drop rates: QuestieDB, VMaNGOS, cMaNGOS, Drop Tables, EG Link, the game's cache)
 ## X-DingRush-Kind: quests
 ## X-DingRush-Faction: Horde
 ## X-DingRush-Levels: 30-39

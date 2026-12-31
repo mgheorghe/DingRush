@@ -758,7 +758,8 @@ do
     pick = pick or near
     if not pick then return nil end
     self.pickPt = pick
-    local verb = pick.t.kind == "object" and "Loot" or "Hunt"
+    local verb = pick.t.kind == "object" and "Loot"
+      or DR.CREDIT_TO[DR.ObjectiveKind(DR.Plain(o.type), DR.Plain(o.text), pick.t.id)] or "Hunt" -- #1439
     local tname = targetName(pick.t)
     -- #132: an item's drop % on the Hunt line, the same estimate as the Here tile and the loot row
     local pct = e.item and self:DropPct(p.q, p.i, { i = p.i, item = e.item, npcs = e.npcs or {}, have = have, need = need })

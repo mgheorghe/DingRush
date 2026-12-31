@@ -21,8 +21,8 @@ end
 
 -- What the set is scored for: the main spec's by the settings' mix, a kept tank's or healer's by its role (in a
 -- dungeon while the settings say questing), a damage set's questing alone
-local function shares(role, set)
-  if not set then return (GM.MixNow()) end
+local function shares(spec, role, set)
+  if not set then return (GM.MixNow(nil, spec)) end
   if role ~= "tank" and role ~= "healer" then return { { priority = "questing", w = 1 } } end
   local p = DR.GearSettings and DR.GearSettings.Get("priority")
   return { { priority = p == "raid" and "raid" or "dungeon", w = 1 } }
@@ -33,7 +33,7 @@ local function work(tree, role, set, pause)
   if not spec then return nil end
   W.runs = W.runs + 1
   local pct = {} -- percent of the goal a point
-  for _, m in ipairs(shares(role, set)) do
+  for _, m in ipairs(shares(spec, role, set)) do
     local ws, goal = GM:Worth(spec, m, pause, role)
     if not (ws and type(goal) == "number" and goal > 0) then return nil end
     for stat, v in pairs(ws) do pct[stat] = (pct[stat] or 0) + m.w * v / goal * 100 end

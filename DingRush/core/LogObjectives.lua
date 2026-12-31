@@ -69,6 +69,27 @@ function DR.LogObjectives(q)
   return out or objs
 end
 
+-- #1439: what an objective of the log's type asks. The game files a hand-in or a talk as kill credit ("monster"); only a
+-- kill reads "<mob> slain". -> "kill", "deliver" ("... delivered", #1482: "... fulfilled"), "talk" (a friendly NPC that speaks, #839), "do"
+-- (any other credit), "loot", "click". A text that can't be read (combat) is a kill.
+function DR.ObjectiveKind(typ, text, npc)
+  if typ == "item" then return "loot" elseif typ == "object" then return "click" elseif typ ~= "monster" then return "do" end
+  local low = type(text) == "string" and text:lower() or nil
+  if low and (low:find("delivered", 1, true) or low:find("fulfilled", 1, true)) then return "deliver" end
+  local G = DR.Goto
+  if npc and G and G.Talkable and G.Talkable(npc) then return "talk" end
+  if not low or low:find("slain", 1, true) then return "kill" end
+  return "do"
+end
+-- the same for one of Live's open objectives (its log row and first NPC); nil without a log row
+function DR.OpenKind(ob)
+  local o = type(ob) == "table" and ob.o
+  if type(o) ~= "table" then return nil end
+  return DR.ObjectiveKind(DR.Plain(o.type), DR.Plain(o.text), type(ob.npcs) == "table" and ob.npcs[1] or nil)
+end
+-- the arrow's words to a credit's NPC, where a kill says "Hunt"
+DR.CREDIT_TO = { deliver = "Deliver to", talk = "Talk to", ["do"] = "Go to" }
+
 -- The profession, target and your skill of q's one skill objective; nil when it has none or others beside it.
 function DR.SkillObjective(q)
   local objs = DR.LogObjectives(q)

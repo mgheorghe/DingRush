@@ -132,6 +132,11 @@ function Nav:SellAndRepair()
       end
     end
     if #parts > 0 then say(concat(parts, ", ")) end
+    if run.sold > 0 then -- #1426: the greys made room: a bag fits now
+      C_Timer.After(0.5, DR.Safe("nav buy offer", function()
+        if Nav.atMerchant then Nav.buyOffer = Nav:BuyOffer() end
+      end))
+    end
   end
   local function step()
     if self.selling ~= run then return end
@@ -160,6 +165,8 @@ end
 -- The best food or drink this merchant sells that you can use (highest required level); else a supply.
 function Nav:BuyOffer()
   if DR.Only and DR.Only.Active() then return nil end -- #839: no food, drink or supply errand under /dr only
+  local okQ, qo = pcall(function() return DR.Supply and DR.Supply.QuestOffer and DR.Supply:QuestOffer() end)
+  if not okQ then DR:Error("nav quest offer", qo) elseif qo then return qo end -- #1427
   -- new #128: a bag first (one purchase at a time; the food and drink offer would starve it)
   local okB, bo = false, nil
   if not self.bagBought then -- (one bag per visit)
@@ -234,6 +241,8 @@ function Nav:Buy(offer)
   if offer.bag then
     self.bagBought = true
     self:WatchBag(offer.id)
+  end
+  if offer.bag or offer.quest then
     -- the food and drink offer follows the bag, at the same counter
     C_Timer.After(0.5, DR.Safe("nav buy offer", function()
       if Nav.atMerchant then Nav.buyOffer = Nav:BuyOffer() end

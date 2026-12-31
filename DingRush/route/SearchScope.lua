@@ -196,6 +196,18 @@ local function scopeOf(items, E)
       end
     end
   end
+  local AFTER -- #1428: per item {hunt, seconds, ...} added when that hunt is done before it (Replan.Cave); only more: the bounds hold
+  for i, it in ipairs(open) do
+    for _, e in ipairs(it.wayKills or NO_LIST) do
+      local j = idx[e[1]]
+      if j then
+        AFTER = AFTER or {}
+        local l = AFTER[i] or {}
+        AFTER[i] = l
+        l[#l + 1], l[#l + 2] = j, e[2]
+      end
+    end
+  end
   if anyL then -- (the bounds: a level-priced item's least work)
     if WB == W then WB = {}; for i = 1, #open do WB[i] = W[i] end end
     for i = 1, #open do local r = LR[i]; if r then WB[i] = WB[i] * min(1, r[2], r[3]) end end
@@ -213,7 +225,7 @@ local function scopeOf(items, E)
   return { open = open, held = held, n = n, byQ = byQ, before = before, needs = needs, groups = groups, gOf = gOf,
     nMand = nMand, heldList = heldList, missing = missing, mv = mv, hearth = hearth, X = X, W = W, PEN = PEN, V = V,
     REQ = REQ, POS = POS, RANK = RANK, OPT = OPT, WORK = WORK, TP = TP, SPEED = SPEED, DTH = DTH, deps = deps, tin = tin, Cb = Cb,
-    uC0 = uC, absC = absC, posX = posX, need0 = need0, rdeps = rdeps, PK = PK, WB = WB, accOf = accOf,
+    uC0 = uC, absC = absC, posX = posX, need0 = need0, rdeps = rdeps, AFTER = AFTER, PK = PK, WB = WB, accOf = accOf,
     UNT = anyU and UNT or nil, SPX = SPX, LR = anyL and LR or nil }
 end
 

@@ -11,6 +11,7 @@ local K = { GO_YD = 80 + 30, SPOT_SEC = 1 }
 Actions.K = K
 -- the kinds with no hunt waypoint of Live's: the arrow points at their place
 local POINT = { use = true, click = true, deliver = true }
+local CREDIT = { talk = "talk", deliver = "bring", ["do"] = "do" } -- DR.OpenKind -> the action of a credit that is no kill
 
 local function itemName(id)
   local f = C_Item and C_Item.GetItemNameByID
@@ -446,11 +447,11 @@ function Actions.ForQuest(q, step)
       -- 0/1"): you use the item there, nothing to kill
       kind, usedByObjective = "use", true
     end
-    local G, npc = DR.Goto, type(ob.npcs) == "table" and ob.npcs[1]
-    if kind == "kill" and npc and G and G.Talkable and G.Talkable(npc) then kind = "talk" end -- #839: talk credit
+    local npc = type(ob.npcs) == "table" and ob.npcs[1]
+    if kind == "kill" then kind = CREDIT[DR.OpenKind(ob)] or kind end -- #839, #1439: a credit that is no kill
     local p = placeOf(q, ob.i, step, ref)
     list[#list + 1] = { q = q, idx = ob.i, kind = kind, label = ob.label, have = ob.have, need = ob.need, place = p,
-      item = ob.item or (kind == "use" and useItem or nil), npc = kind == "talk" and npc or nil }
+      item = ob.item or (kind == "use" and useItem or nil), npc = (kind == "talk" or kind == "bring") and npc or nil }
   end
   if useItem and not usedByObjective then
     table.insert(list, 1, { q = q, kind = "use", item = useItem, place = usePlace, label = itemName(useItem) })
@@ -482,6 +483,10 @@ function Actions.ForQuest(q, step)
       local who = DR.Live and DR.Live.NpcName and DR.Live:NpcName(a.npc) or what
       a.verb, a.text = "Talk", format("Talk to %s%s", tostring(who), at and (" at " .. at) or "")
       a.title = format("%s: talk to %s", at or "Talk", tostring(who))
+    elseif a.kind == "bring" then -- #1439: a hand-in filed as kill credit ("Waylaid Crates delivered")
+      local who = a.npc and DR.Live and DR.Live.NpcName and DR.Live:NpcName(a.npc)
+      a.verb, a.text = "Deliver", (who and ("Deliver to " .. who) or what) .. (at and (" at " .. at) or "")
+      a.title = format("%s: %s", at or "Deliver", who and ("deliver to " .. who) or what)
     elseif a.kind == "kill" then
       a.verb, a.text = "Kill", format("Kill %s%s", what, at and (" at " .. at) or "")
       a.title = format("%s: kill %s", at or "Kill", what)

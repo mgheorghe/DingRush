@@ -261,7 +261,7 @@ do
   -- #103: is a food / drink errand wanted at this level and class? kind "food" or "drink".
   function Live:SupplyWanted(kind)
     local cfg = self:TownCfg()
-    local level = UnitLevel and tonumber(DR.Plain(UnitLevel("player"))) or 0
+    local level = DR.U.level() -- (#1442)
     if level < (tonumber(cfg.min_level) or 0) then return false end
     if kind == "drink" then
       local rt = self.route and type(self.route.town) == "table" and self.route.town or nil

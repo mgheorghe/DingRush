@@ -527,6 +527,8 @@ do
           c.work, c.kills = c.work * share, c.kills * share
           c.est.risk, c.est.kxp = c.est.risk * share, c.est.kxp * share
           if not DR.ProfGate.Fill(c, from) and c.kinds == 0 then c.kinds, c.work = 1, K.UNKNOWN_SEC end -- in the log, not done
+        else
+          DR.ProfGate.FillAccept(c, from) -- #1502: a Camping quest to take: its crafts and the stops for their mats
         end
         c.estText = HUNT.Text(c.hunt, share) -- new #45: what the objectives take, for /dr why
         c.huntShare = share -- new #127 (HUNT.ByMob)

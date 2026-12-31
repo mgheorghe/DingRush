@@ -29,10 +29,8 @@ local function areaUi(area)
   return ok and tonumber(ui) or nil
 end
 
--- The nearest spawn of the ids (NpcDB or ObjectDB) to ref (any one without ref or on another continent, that one is
--- away: true): {map, x, y, id} or nil
-local function nearestSpawn(db, ids, ref)
-  local best, bestD, any
+-- fn({map, x, y, id}) for each spawn of the ids (NpcDB or ObjectDB)
+local function eachSpawn(db, ids, fn)
   for _, id in pairs(type(ids) == "table" and ids or {}) do
     local spawns = type(id) == "number" and dbGet(db, id, "spawns")
     for area, pts in pairs(type(spawns) == "table" and spawns or {}) do
@@ -40,14 +38,21 @@ local function nearestSpawn(db, ids, ref)
       for _, p in ipairs(ui and pts or {}) do
         local x, y = tonumber(p[1]), tonumber(p[2])
         if x and y and x >= 0 and y >= 0 then
-          local c = { map = ui, x = x, y = y, id = id }
-          any = any or c
-          local d = ref and Nav.PointDistance(ref, c)
-          if d and (not bestD or d < bestD) then best, bestD = c, d end
+          fn({ map = ui, x = x, y = y, id = id })
         end
       end
     end
   end
+end
+
+-- The nearest spawn of the ids to ref (any one without ref or on another continent, that one is away: true), or nil
+local function nearestSpawn(db, ids, ref)
+  local best, bestD, any
+  eachSpawn(db, ids, function(c)
+    any = any or c
+    local d = ref and Nav.PointDistance(ref, c)
+    if d and (not bestD or d < bestD) then best, bestD = c, d end
+  end)
   if any and not best then any.away = true end
   return best or any
 end
@@ -203,8 +208,20 @@ function Goto.PinDef()
   return { type = "RUN", map = p.map, x = p.x, y = p.y, radius = SPOT_YD, kind = "pin", name = where, from = from }
 end
 
+-- Where the item that starts quest q drops: every spawn NoPos chooses from (#1418)
+function Goto.DropSpots(q)
+  local sb, out = dbGet(DR.Data.Quests(), q, "startedBy"), {}
+  local function put(c) out[#out + 1] = c end
+  for _, item in ipairs(type(sb) == "table" and type(sb[3]) == "table" and sb[3] or {}) do
+    eachSpawn(_G.NpcDB, dbGet(_G.ItemDB, item, "npcDrops"), put)
+    if #out == 0 then eachSpawn(_G.ObjectDB, dbGet(_G.ItemDB, item, "objectDrops"), put) end
+    if #out > 0 then break end
+  end
+  return out
+end
+
 -- Steps the data places nowhere. An ACCEPT of a quest an item starts: where the item drops (or nothing to walk to: it
--- is in your bags). Else, objectives or a giver with no spawn: the quest's zone, else near its hand-in. Fills a (a
+-- is in your bags); drop: such a place. Else, objectives or a giver with no spawn: the quest's zone, else near its hand-in. Fills a (a
 -- goto def) in place; nospot: the place is a guess.
 function Goto.NoPos(a)
   local q = tonumber(a.q)
@@ -226,7 +243,7 @@ function Goto.NoPos(a)
         src = p and dbGet(_G.ObjectDB, p.id, "name")
       end
       if p then
-        a.map, a.x, a.y, a.radius, a.away = p.map, p.x, p.y, HUNT_YD, p.away
+        a.map, a.x, a.y, a.radius, a.away, a.drop = p.map, p.x, p.y, HUNT_YD, p.away, true
         note(format("%s starts it: it drops from %s", tostring(iname), tostring(src or "here")))
         return
       end

@@ -93,7 +93,7 @@ function D:MapState()
         plan = down or (not outer and D.WillName(b, i, from)), area = b.area, one = b.one, src = b }
       if row.plan and not down then nOrder = nOrder + 1; row.order = nOrder end -- #902: run order, 1 = next
       st.bosses[#st.bosses + 1] = row
-      if not b.rare and not b.optional then
+      if not b.rare and not b.optional and not D.Spared(b) then
         st.total = st.total + 1
         if down then st.down = st.down + 1 end
       end

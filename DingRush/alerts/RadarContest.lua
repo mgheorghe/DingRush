@@ -40,7 +40,7 @@ do
     local ids, need, kill = {}, nil, nil
     if ob and type(ob.npcs) == "table" and #ob.npcs > 0 then
       for _, id in ipairs(ob.npcs) do ids[#ids + 1] = tonumber(id) end
-      need, kill = tonumber(ob.need), type(ob.o) == "table" and ob.o.type == "monster"
+      need, kill = tonumber(ob.need), DR.OpenKind(ob) == "kill"
     else
       for id in pairs(want) do ids[#ids + 1] = id end
       table.sort(ids)

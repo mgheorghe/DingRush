@@ -39,10 +39,12 @@ function Supply:ScanMerchant()
   local n = GetMerchantNumItems and GetMerchantNumItems() or 0
   local db = self:Db()
   local npc = npcID()
-  local stock = {}
+  local stock, quest = {}, {}
+  local okQ, qb = pcall(self.QuestNeeds, self)
+  for _, e in ipairs(okQ and qb or {}) do quest[e.item] = true end
   for i = 1, n do
     local id, _, price, qty = merchantRow(i)
-    if id and (self.ITEM[id] or self.patItem[id] or self.BAG[id]) then
+    if id and (self.ITEM[id] or self.patItem[id] or self.BAG[id] or quest[id]) then
       stock[id] = i
       if price then db.prices[id] = { price, max(1, qty or 1) } end
     end
@@ -55,6 +57,27 @@ function Supply:ScanMerchant()
   end
   self.vendorCache, self.version = {}, self.version + 1
   return stock
+end
+
+-- #1427: a quest item this merchant sells that you still need and can pay for, as a buy offer; nil when none.
+function Supply:QuestOffer()
+  local stock = self.merchantStock or self:ScanMerchant()
+  local L = DR.Live
+  if not next(stock) then return nil end
+  if L and L.RefreshUpkeep then L:RefreshUpkeep(GetTime()) end -- (greys sold just now freed slots)
+  if L and tonumber(L.freeSlots) == 0 then return nil end
+  for _, e in ipairs(self:QuestNeeds()) do
+    local i = stock[e.item]
+    local avail = i and select(5, merchantRow(i))
+    local price, per = self:Price(e.item)
+    local n = ceil(e.need / per)
+    if i and not (avail and avail >= 0 and avail < n) and n * price <= money()
+      and not (DR.AdviceRefused and DR.AdviceRefused("buy:" .. e.name)) then
+      return { index = i, id = e.item, name = e.name, count = n * per, cost = n * price, per = per, unit = price / per,
+        maxStack = max(1, tonumber(GetMerchantItemMaxStack and P(GetMerchantItemMaxStack(i))) or 1), quest = true }
+    end
+  end
+  return nil
 end
 
 -- The buy offer at this merchant: the first short supply it sells, {index, id, name, count, cost, per,
@@ -106,6 +129,10 @@ function Supply:MerchantClosed(now)
       if DR.Live and DR.Live.BagTipLeft then DR.Live.BagTipLeft(now) end -- #160: a round
       break
     end
+  end
+  local okQ, qb = pcall(self.QuestNeeds, self)
+  for _, e in ipairs(okQ and qb or {}) do -- #1427: a quest item you left there
+    if stock[e.item] then db.snooze["quest:" .. e.item] = now end
   end
   for _, w in ipairs(self.patterns or {}) do -- #20: a pattern on the counter that you left there
     if stock[w.item] then db.snooze["pattern:" .. w.item] = now end

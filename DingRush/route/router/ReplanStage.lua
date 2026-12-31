@@ -525,7 +525,7 @@ do
         if o then seeds, keep = { o }, o end -- (new #127: a tie keeps the line you are on)
       end
       local sctx = { from = ctx.from, level = ctx.level, xpLeft = ctx.xpLeft, tc = ctx.tc, kappa = SC.STAGE_KAPPA,
-        exitTo = v6s and v6s.exitTo or nil, drop = (v6s and DR.Plan.K.dropByPrice) or nil,
+        exitTo = v6s and v6s.exitTo or nil, drop = v6s and DR.Plan.DropAt(ctx.level) or nil,
         lam = v6s and v6s.lam or lam, tail = v6s and v6s.tail or function(g) return -g / max(1e-6, lam) end }
       -- new #86: held to the plan, the moves of the line (DingRush/route/Moves.lua: the Hearthstone, death as travel, the
       -- stop's bind), each an item of the search
@@ -628,7 +628,7 @@ do
       L.stayWork, L.stayFold = 0, 0 -- new #115: written again by the build that makes the plan (stale when LiveBuild is not reached)
       local Pl = DR.Plan
       if Pl.ClassKeepBegin then Pl.ClassKeepBegin() end -- #260: this build's class-quest seconds, not the last one's
-      Pl.rt.unheld, Pl.rt.away = nil, nil -- (a build that failed half way leaves no hold off)
+      Pl.rt.unheld, Pl.rt.away, Pl.rt.hearthed = nil, nil, nil -- (a build that failed half way leaves no hold off)
       local inner = {}
       for k, v in pairs(req) do inner[k] = v end
       inner.v6in = true
@@ -707,12 +707,23 @@ do
           if r then return r end
         end
       end
+      local awayLine -- #1501: the Hearthstone back for the stay's quests, when that is the cheaper way to 60
+      if away then
+        local r
+        r, awayLine = V6.BackLine(self, inner, p, stay, here, level, ahead)
+        if r then
+          L.v6path = "back"
+          decided(nil)
+          return r
+        end
+      end
       -- (nothing of the stay open now: no held plan to make, straight to its grind or the fallback)
       local route, why, built
       if not stay or V6.StayOpen(stay, level) then route, why = self:LiveBuild(inner); built = true end
       if type(route) == "table" and type(route.steps) == "table" and #route.steps > 0 then
         L.v6path, L.v6line = "stay", { p = p, cur = p.cur, steps = route.steps } -- (#736: V6.NextStep)
         decided(nil)
+        if awayLine and route.live then route.live.hereLine = awayLine end
         if Pl.TagHubs then Pl.TagHubs(route, stay) end -- new #82, new #91: an Atlas stay's steps carry their block's ID
         return route, why
       end
@@ -727,12 +738,16 @@ do
       if away then
         local r, w, c = V6.AwayLine(self, inner, p, stay, here, level, cls)
         if r then
+          r.live.hereLine = awayLine
           L.v6path = "away"
           decided(nil)
           return r, w
         end
         r = c and fallback(c, "a grind here pays more than the quests here")
-        if r then return r end
+        if r then
+          if r.live then r.live.hereLine = awayLine end
+          return r
+        end
       end
       if stay then
         local g = not away and Pl.DueGrind(p, true)

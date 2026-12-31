@@ -433,7 +433,6 @@ function DR.ManaPct(unit)
   return math.floor(cur / mx * 100 + 0.5)
 end
 
-local plain = DR.U.call
 -- #49: the one drop-rate default and Beta prior (#278: the world's 40 %, tools/spawndrops.py DEFAULT_RATE, a prior
 -- worth 10 kills), read by Router, Live, the navigator's ad-hoc rate and the waste check.
 -- #261: DR.DropK is registered (DropK); every reader takes the value from it.
@@ -459,57 +458,6 @@ function DR.DropCounts(spec, rate)
     end
   end
   return math.max(0, k), math.max(0, d)
-end
-
--- #94: are enemy nameplates on? The nameplateShowEnemies CVar: true, false, or nil when it can't be
--- read (then nothing is assumed). Without them, an empty plate list says nothing about the world.
-function DR.PlatesOn()
-  local fn = (C_CVar and C_CVar.GetCVar) or _G.GetCVar
-  local v = plain(fn, "nameplateShowEnemies")
-  if v == nil then return nil end
-  return v == true or v == 1 or v == "1"
-end
--- The nameplates in view: { {unit, guid, npc, name, level, dead, tapped, player, party, hostile} }, every field
--- secret-guarded (nil when unreadable). For the Recorder (tapped mobs in a fight) and Live (contested areas).
-function DR.Plates()
-  local out = {}
-  local units = {}
-  if C_NamePlate and C_NamePlate.GetNamePlates then
-    local ok, list = pcall(C_NamePlate.GetNamePlates)
-    if ok and type(list) == "table" then
-      for _, p in ipairs(list) do
-        local u = type(p) == "table" and (p.namePlateUnitToken or (p.UnitFrame and p.UnitFrame.unit))
-        u = DR.Plain(u)
-        if type(u) == "string" then units[#units + 1] = u end
-      end
-    end
-  end
-  if #units == 0 and UnitExists then
-    for i = 1, 40 do
-      local u = "nameplate" .. i
-      if plain(UnitExists, u) then units[#units + 1] = u end
-    end
-  end
-  for _, u in ipairs(units) do
-    local guid = plain(UnitGUID, u)
-    local npc
-    if type(guid) == "string" then
-      local kind, _, _, _, _, id = strsplit("-", guid)
-      if kind == "Creature" or kind == "Vehicle" then npc = tonumber(id) end
-    end
-    local name = plain(UnitName, u)
-    out[#out + 1] = {
-      unit = u, guid = type(guid) == "string" and guid or nil, npc = npc,
-      name = type(name) == "string" and name or nil,
-      level = plain(UnitLevel, u),
-      dead = plain(UnitIsDead, u) and true or false,
-      tapped = plain(UnitIsTapDenied, u) and true or false,
-      player = plain(UnitIsPlayer, u) and true or false,
-      party = (plain(UnitInParty, u) or plain(UnitInRaid, u)) and true or false,
-      hostile = plain(UnitCanAttack, "player", u) and true or false,
-    }
-  end
-  return out
 end
 
 -- The router when it is loaded with a version 2 route, else nil.
@@ -606,6 +554,33 @@ function DR.Safe(where, fn)
     end
     local ok, err = pcall(fn, ...)
     if not ok then DR:Error(where, err) end
+  end
+end
+
+-- #1499: a job's step on a timer, one chain of it. -> send(sec, again): again (the timer that is out looks lost) sends one
+-- more beside it; the first of them to fire goes on as the chain, the others do nothing (late after a loading screen, not lost)
+function DR.StepChain(where, fn)
+  local cur, out
+  local function link()
+    local l = {}
+    l.fire = DR.Safe(where, function()
+      if l.dead then return end
+      if out then
+        for _, o in ipairs(out) do o.dead = o ~= l end
+        cur, out = l, nil
+      end
+      fn()
+    end)
+    return l
+  end
+  cur = link()
+  return function(sec, again)
+    if again then
+      out = out or { cur }
+      cur = link()
+      out[#out + 1] = cur
+    end
+    C_Timer.After(sec, cur.fire)
   end
 end
 
@@ -896,6 +871,8 @@ function DR:Rec(kind, ...)
   if hook then hook(kind) end
   local wr = self.recWrong -- #646: the "this is wrong" watch
   if wr then wr(kind, select(1, ...)) end
+  local jr = self.recJourney -- #1410: the per-level sums
+  if jr then jr(kind) end
 end
 
 -- #153: locals for the later parts (DR._)

@@ -381,6 +381,7 @@ end
 -- #54: a decision holds HOLD_SEC per item (Live:HoldAdvice) so a mark doesn't flip on every refresh.
 function Live:ItemAdvice(bag, slot)
   local a = self:ItemAdviceNow(bag, slot)
+  if a and a.special then return a end -- #1445: no hold, no merchant decline, no role icon
   local info = bagInfo(bag, slot)
   -- #115: two copies of one item hold their own advice (keep one, vendor the other); gear is held by its slot.
   -- Held by the item, not the advice: a mark that goes to or from "no advice" keeps its hold.

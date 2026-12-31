@@ -18,11 +18,13 @@ local K = {
   LNS_STOPS = 5,     -- stops one try takes out at most
   LNS_FIRST = 4,     -- a pool's first search tries this many times as many neighbourhoods, in as much more time (#1383) ...
   LNS_FIRST_STOPS = 8, -- ... and takes out this many stops at most
+  WAIT_SEC = 30,     -- a search waits this long at most for the travel network and your position (#1510)
   LNS_WORSE = 0.02,  -- a try this share dearer than the line in work is still gone on from, falling to 0
   GAIN_SEC = 120,    -- a running order is replaced only by one that saves more than this (route/PlanPoolHold.lua) ...
   GAIN_SHARE = 0.1,  -- ... and more than this share of the time left
   MOVES = 1,         -- 0: no travel move goes in
   BINDS = 2,         -- binds put in one order at most
+  BIND_INNS = 3,     -- inns a search orders its line round, bound there, before it knows that it pays (#1417); 0: none
   BIND_GAIN = 120,   -- s a bind saves at least, its own time taken off
   FLY_GAIN = 120,    -- s a flight saves at least over the way on foot to be a step of its own
 }

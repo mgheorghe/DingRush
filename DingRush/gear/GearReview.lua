@@ -170,6 +170,7 @@ end
 ---------------------------------------------------------------------------
 local function numGroups() return DR.Talents.Groups() end
 local function activeGroup() return DR.Talents.Group() end
+local function mainGroup() return (DR.GearBuild.Group()) end -- the main set's: the picked build's (#1415), else the one in use
 local function treeOf(group) return (DR.Talents.Tree(group)) end
 
 local function roleOfTree(tree)
@@ -187,7 +188,7 @@ end
 -- The other spec's name (the talent tree's own capitals) and its group when the client has two. Else the profile's off.
 local function offName()
   if numGroups() >= 2 then
-    local other = activeGroup() == 1 and 2 or 1
+    local other = 3 - mainGroup()
     local tree = treeOf(other)
     if type(tree) == "string" and tree ~= "" then return tree:gsub("_", " "), other end
   end
@@ -207,7 +208,7 @@ function GR.DroppedSets(list)
   off = off:lower()
   local words, role = { [off] = true }, roleOfTree(off)
   for _, s in ipairs(DR.Names.SPECS[myClass() or ""] or {}) do if s[1] == off then words[s[2]:lower()] = true end end
-  if role ~= roleOfTree(treeOf(activeGroup())) then
+  if role ~= roleOfTree(DR.Live.MainTree()) then
     for _, w in ipairs(ROLE_SETS[role or ""] or {}) do words[w] = true end
   end
   local any = false
@@ -253,7 +254,7 @@ end
 
 -- What this talent group last wore, if it is still a kept spec and the memory is inside MEM_DAYS.
 local function groupKept(g)
-  if g == activeGroup() then return true end
+  if g == mainGroup() then return true end
   if gs() and not gs().SpecKept(2) then return false end
   return numGroups() >= 2
 end
@@ -318,7 +319,7 @@ local function memoryOf(str)
         if copyKey(s) == ck and roleTakes(rec.role, str) then
           local label = tostring(rec.tree or rec.role or "spec"):lower():gsub("_", " ")
           if not why then why, role = format("worn for your %s set", label), rec.role end
-          if n ~= activeGroup() then second = true end
+          if n ~= mainGroup() then second = true end
         end
       end
     end
@@ -354,9 +355,11 @@ function GR.NoteWorn(group)
   if #items == 0 then return end
   local e = stock(true)
   if not e then return end
-  local tree = treeOf(group)
+  local tree, pick = treeOf(group), DR.GearBuild.Pick()
+  local role = roleOfTree(tree)
+  if pick and group == mainGroup() then tree, role = pick.tree, pick.role end
   e.specWear = type(e.specWear) == "table" and e.specWear or {}
-  e.specWear[group] = { t = time and time() or 0, tree = tree, role = roleOfTree(tree), items = items, slots = slots }
+  e.specWear[group] = { t = time and time() or 0, tree = tree, role = role, items = items, slots = slots }
 end
 
 -- #1301: what each kept talent group last wore, {{tree, role, items, slots}}; a stale copy of the other's is left out
@@ -401,7 +404,7 @@ local function offspecWho(L)
   local off = offName()
   if not (off and R) then return nil end
   if gs() and not gs().SpecKept(2) then return nil end -- #387: no gear kept for a second spec
-  local tree = L.ActiveTree and L.ActiveTree()
+  local tree = L.MainTree and L.MainTree()
   if tree and tree:lower():gsub("_", " ") == off:lower():gsub("_", " ") then return nil end -- the talents are in it: that is the main spec
   local cls = myClass()
   local RW = DR.RoleWait
@@ -437,7 +440,7 @@ function GR.ExtraInfo(L, mainRole)
   if not (allowed and L and L.ModelWeights) or mainRole == "dps" then return nil end
   local off = offspecWho(L)
   if off and off.role == "dps" then return nil end
-  local w = L.ModelWeights(L.ActiveTree and L.ActiveTree() or (L.route and L.route.spec), "dps", true)
+  local w = L.ModelWeights(L.MainTree and L.MainTree() or (L.route and L.route.spec), "dps", true)
   return { role = "dps", label = "damage", weights = w, allowed = allowed, cls = cls, tag = "questing set" }
 end
 

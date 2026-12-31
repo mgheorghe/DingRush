@@ -229,8 +229,44 @@ function Live:GearUnread(bag, slot, info)
   return not (was == info.hyperlink or (was ~= nil and was == info.itemID))
 end
 
+-- #1445: an item that opens a dungeon or a raid (a key, an attunement: DingRushDungeons.maps[k].key) is special: always
+-- kept, marked with what it opens. { item, name, word, opens = { names }, part, icon = client file ID or nil }, or nil.
+local specials, specialsOf
+function Live.SpecialItem(id)
+  local D = _G.DingRushDungeons
+  if specialsOf ~= D then
+    specials, specialsOf = {}, D
+    for _, m in pairs(type(D) == "table" and type(D.maps) == "table" and D.maps or {}) do
+      local k = type(m) == "table" and m.key
+      if type(k) == "table" and tonumber(k.item) then
+        local e = specials[k.item] or { item = k.item, name = k.name, word = (k.word or "Key"):lower(), opens = {} }
+        e.part, e.icon = e.part or k.part, e.icon or k.icon
+        e.opens[#e.opens + 1] = m.name
+        specials[k.item] = e
+      end
+    end
+    for _, e in pairs(specials) do table.sort(e.opens) end
+  end
+  return specials[tonumber(id) or false]
+end
+
+-- A special item's keep advice ("your attunement for Onyxia's Lair: carry it, never sell it"), one table per item; or nil.
+function Live.SpecialKeep(id)
+  local e = Live.SpecialItem(id)
+  if not e then return nil end
+  if not e.keep then
+    local what = table.concat(e.opens, " and ") .. (e.part and (" (" .. e.part .. ")") or "")
+    e.keep = { kind = "keep", special = e,
+      why = format("your %s %s %s: carry it, never sell it", e.word, e.word == "key" and "to" or "for", what) }
+  end
+  return e.keep
+end
+
 function Live:ItemAdviceNow(bag, slot)
-  if self:GearUnread(bag, slot) then return nil end
+  if self:GearUnread(bag, slot) then -- (#1445: a special item waits for no gear verdict)
+    local info = bagInfo(bag, slot)
+    return info and Live.SpecialKeep(info.itemID) or nil
+  end
   local a = self:ItemAdviceRaw(bag, slot)
   if a == nil then return self:GreyAdvice(bag, slot) end
   local M = DR.Market
@@ -257,6 +293,8 @@ end
 function Live:ItemAdviceRaw(bag, slot)
   local info = bagInfo(bag, slot)
   if not info then return nil end
+  local sp = Live.SpecialKeep(info.itemID) -- #1445: a key or an attunement item, before every other rule
+  if sp then return sp end
   local classID, sub = itemInstant(info.itemID)
   if classID == 12 then return nil end -- quest items: never vendor, nothing to say
   if classReagent(info.itemID) then return nil end -- #169: kept, no mark
@@ -325,7 +363,7 @@ function Live:ItemAdviceRaw(bag, slot)
     local r = self:GearSellAdvice(bag, slot, info, ge)
     -- GearReview.lua decides set and banked pieces; the route takes only what is still vendor / ah
     r = GR and GR.Post and GR.Post(self, bag, slot, info, ge, r) or r
-    if r and (r.kind == "vendor" or r.kind == "ah") and not info.isBound then
+    if r and (r.kind == "vendor" or r.kind == "ah" or r.kind == "disenchant") and not info.isBound then
       local net
       if r.kind == "ah" then
         local okV, vendor = pcall(function() return DR.Craft and DR.Craft.SellPrice and DR.Craft.SellPrice(info.itemID) end)

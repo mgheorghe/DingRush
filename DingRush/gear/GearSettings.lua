@@ -11,6 +11,9 @@ local tsort, tconcat = table.sort, table.concat
 
 -- One table for the advisor, the page and the schema. kind check | number (lo..hi, steps = the page's values) | choice (options) | text. cmd: the /dr settings gear word.
 GS.DEFS = {
+  { key = "build", kind = "choice", default = DR.GearBuild.AUTO, cmd = "build", label = "Leveling build", site = false,
+    options = DR.GearBuild.Options(true), optionsNow = DR.GearBuild.Options, parse = DR.GearBuild.Parse,
+    tip = "The build you level as: gear is valued for it from level 1, before you have talent points. From your talents: the tree with the most points. A picked tank or healer build is scored for its role in a group, not for quests." },
   { key = "spec2", kind = "check", default = true, label = "Keep gear for my second spec", cmd = "spec2",
     tip = "The talent set you do not play now: the best pieces you own for it are kept, never offered for sale." },
   { key = "extra", kind = "check", default = false, label = "Keep a damage set for questing alone", cmd = "extra",
@@ -188,8 +191,10 @@ function GS.ModelK()
 end
 
 -- #824: what the verdicts are scored for, {{priority, w}} with the shares adding to 1, and its words.
-function GS.Mix()
+-- pick: the picked leveling build the spec scored is (#1415): a tank or healer build is for its role, so not questing.
+function GS.Mix(pick)
   local p = GS.Get("priority")
+  if pick and pick.role ~= "dps" and p == "questing" then return { { priority = "dungeon", w = 1 } } end
   local q = (tonumber(GS.Get("questMix")) or 0) / 100
   if (p ~= "dungeon" and p ~= "raid") or q >= 1 then return { { priority = "questing", w = 1 } } end
   if q <= 0 then return { { priority = p, w = 1 } } end
@@ -244,6 +249,7 @@ end
 -- The advisor and the bags look again at once; listeners (the page) hear which key moved.
 function GS.Changed(key)
   GS.gen = GS.gen + 1
+  if key == "build" then DR.GearBuild.Changed() end
   local L = DR.Live
   if L then
     L.gearDirty, L.adviceHold = true, {}
@@ -279,7 +285,7 @@ function GS.Set(key, v)
     if not v or v ~= floor(v) or v < d.lo or v > d.hi then return false, format("a whole number from %d to %d", d.lo, d.hi) end
   elseif d.kind == "choice" then
     local ok = false
-    for _, o in ipairs(d.options) do if o.value == v then ok = true end end
+    for _, o in ipairs(d.optionsNow and d.optionsNow() or d.options) do if o.value == v then ok = true end end
     if not ok then return false, "not one of its options" end
   else
     if type(v) ~= "string" then return false, "a text" end
@@ -322,8 +328,10 @@ function GS.Specs()
   local L, GR = DR.Live, DR.GearReview
   if not (L and L.GearWeightsModel) then return out end
   local model, role = L:GearWeightsModel()
-  local tree = L.ActiveTree and L.ActiveTree() or (L.route and L.route.spec)
-  out[1] = specEntry(1, tostring(tree or "your talents"):gsub("_", " "), role, L:GearWeights(), model)
+  local tree = L.MainTree and L.MainTree() or (L.route and L.route.spec)
+  local pick, label = DR.GearBuild.Pick(), tostring(tree or "your talents"):gsub("_", " ")
+  out[1] = specEntry(1, pick and pick.label or label, role, L:GearWeights(), model,
+    pick and { tree = pick.tree, picked = true, own = select(2, DR.GearBuild.Group()), mix = GS.MixLabel(GS.Mix(pick)) })
   if GS.SpecKept(2) then
     local off = GR and GR.OffspecInfo and GR.OffspecInfo(L)
     out[2] = off and specEntry(2, off.label, off.role, off.weights, off.model) or { n = 2, missing = true }

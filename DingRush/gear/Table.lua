@@ -194,38 +194,51 @@ end
 
 -- What the player is wearing, when the client will say. Dodge, parry and block from the client already
 -- include defense against an even-level mob; the table adds defense itself, so that part is taken back out.
+-- In combat the client hides some of these (secret values, #1409): the last number read stands in.
+local seen = {}
 function GT.Player()
   if not UnitExists or not UnitExists("player") or not UnitLevel then return nil end
   local level = UnitLevel("player")
   if not level or level <= 0 then return nil end
+  local hidden = false
+  local function read(key, v)
+    if issecretvalue and issecretvalue(v) then
+      if seen[key] == nil then hidden = true end
+      return seen[key]
+    end
+    seen[key] = tonumber(v)
+    return seen[key]
+  end
   local defense = level * 5
   if UnitDefense then
     local a, b = UnitDefense("player")
-    local total = (tonumber(a) or 0) + (tonumber(b) or 0)
+    local total = (read("defense", a) or 0) + (read("defense_mod", b) or 0)
     if total > 0 then defense = total end
   end
   local per = (K().DEFENSE_PER_POINT) or 0.04
   local from_def = (defense - level * 5) * per
-  local function chance(fn)
+  local function chance(key, fn)
     if not fn then return 0 end
-    return max(0, (tonumber(fn()) or 0) - from_def)
+    return max(0, (read(key, (fn())) or 0) - from_def)
   end
-  local dodge = chance(GetDodgeChance)
-  local parry = chance(GetParryChance)
-  local block = chance(GetBlockChance)
+  local dodge = chance("dodge", GetDodgeChance)
+  local parry = chance("parry", GetParryChance)
+  local block = chance("block", GetBlockChance)
   local armor = 0
   if UnitArmor then
-    local _, eff = UnitArmor("player")
-    armor = tonumber(eff) or tonumber(_) or 0
+    local base, eff = UnitArmor("player")
+    base, eff = read("armor_base", base), read("armor", eff)
+    armor = eff or base or 0
   end
   local _, token = nil, nil
   if UnitClass then _, token = UnitClass("player") end
   return {
     level = level, defense = defense, dodge = dodge, parry = parry, block = block,
     can_parry = parry > 0, can_block = block > 0, armor = armor,
-    hit = (GetHitModifier and tonumber(GetHitModifier()) or 0) or 0,
-    spell_hit = (GetSpellHitModifier and tonumber(GetSpellHitModifier()) or 0) or 0,
+    hit = GetHitModifier and read("hit", (GetHitModifier())) or 0,
+    spell_hit = GetSpellHitModifier and read("spell_hit", (GetSpellHitModifier())) or 0,
     skill = level * 5, taunt = TAUNT[token],
+    hidden = hidden or nil, -- a number was never readable yet: not a sheet to show
   }
 end
 
@@ -351,7 +364,7 @@ function GT.Shortest(sh, rows, meta, hp, root, k, caster, br, cycle)
   for _, m in ipairs(meta) do if m.role == "white" and not m.last then wand, swung = wand or m.base > 0, swung or m.swung end end
   for i, m in ipairs(meta) do
     if swung and m.nuke then held = true
-    elseif m.role and m.role ~= "white" then spells[#spells + 1] = i end
+    elseif m.role and m.role ~= "white" and not m.always then spells[#spells + 1] = i end
   end
   br.abilities = rows
   local plans = wand and 2 ^ #spells or 1

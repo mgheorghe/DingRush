@@ -223,7 +223,10 @@ function Router:GroupNeed(q)
   local r = self:Route()
   local qi = q and r and type(r.quests) == "table" and r.quests[q]
   local W = DR.Waits
-  if W and W.GroupNeed then return (W.GroupNeed(q, qi, nil, nil, true)) end
+  if W and W.GroupNeed then
+    local WL = DR.WaitsLearn -- #1429: deaths on it keep the need at any level
+    return W.GroupNeed(q, qi, nil, nil, true, nil, nil, not (WL and q and WL.Need(q)) and DR.Nav.MyLevel() or nil)
+  end
   local g = type(qi) == "table" and tonumber(qi.group) or nil
   if g and g >= 2 then return min(5, floor(g)) end
   return nil

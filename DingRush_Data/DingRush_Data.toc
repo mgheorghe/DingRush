@@ -11,8 +11,8 @@
 ## X-Credits-ATT: AllTheThings contributors (https://github.com/ATTWoWAddon/AllTheThings, commit ec8da4e62316, 2026-12-10)
 ## X-Provenance: ATT fill, not clean-room (Wowhead accepted as its source); remove by rebuilding without --with-att
 ## X-DingRush-Kind: data
-## X-DingRush-Digest: 93e328571869
-## X-DingRush-Built: 2026-12-29
+## X-DingRush-Digest: a8eff1fb5740
+## X-DingRush-Built: 2026-12-31
 
 Zones.lua
 Supply.lua

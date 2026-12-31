@@ -425,13 +425,14 @@ function Live:TickHunt(map, px, py, now)
   local p = curOK and cur.p or best
   if not p then self.hunt = nil return nil end
   self.hunt = { key = p.key, obj = ob.key, p = p }
-  local mob = self:NpcName(p.npc) or "mob"
+  local ho = self.huntObj
+  local to = DR.CREDIT_TO[DR.OpenKind(ho)] -- #1439: a hand-in or a talk is no hunt
+  local mob = self:NpcName(p.npc) or (to and "its place" or "mob")
   -- q: the quest you're fighting for, else the step's; the window treats another quest's hunt as an errand
   local q = (self.huntActive and a and a.q) or (s and s.q)
   -- the objective row while this is an errand: with the drop rate and kills left (#47)
-  local act = format("Kill %s \194\183 %s %d/%d", mob, ob.label, ob.have, ob.need)
+  local act = format("%s %s \194\183 %s %d/%d", to or "Kill", mob, ob.label, ob.have, ob.need)
   local full, tip = act, nil
-  local ho = self.huntObj
   if q and ho and ho.o and ho.o.type == "item" then
     local e = self:DropInfo(q, ho)
     if e.p then full = format("%s \194\183 %s \194\183 ~%d left", act, fmtRate(e, true), e.killsLeft) end
@@ -450,8 +451,9 @@ function Live:TickHunt(map, px, py, now)
       tip[#tip + 1] = { "If you see it", table.concat(names, ", ") .. " drops it too" }
     end
   end
+  local head = (to or "Hunt") .. ": " .. mob
   return { map = map, x = p.x, y = p.y, prio = 55, kind = "hunt", key = "hunt:" .. p.key, q = q,
-    title = format("Hunt: %s (%s %d/%d)", mob, ob.label, ob.have, ob.need), head = "Hunt: " .. mob,
+    title = format("%s (%s %d/%d)", head, ob.label, ob.have, ob.need), head = head,
     act = full, actShort = full ~= act and { act } or nil, actTip = tip,
     oq = ho and ho.q, oi = ho and ho.i } -- new #129: its objective (Nav:HoldLive drops the hunt once it is done)
 end
@@ -497,8 +499,9 @@ function Live:TickHuntArea(ob, map, px, py, now)
   self.hunt = { key = pick.key, obj = okey, p = pick }
   local mob = type(area.mobs) == "table" and area.mobs[1] and self:NpcName(area.mobs[1])
   local ho = self.huntObj
+  local to = DR.CREDIT_TO[DR.OpenKind(ho)]
   return { map = map, x = pick.x, y = pick.y, prio = 55, kind = "hunt", key = "hunt:" .. pick.key, q = s.q,
-    title = format("Hunt: %s (%s %d/%d)", mob or "mob", ob.label, ob.have, ob.need),
+    title = format("%s: %s (%s %d/%d)", to or "Hunt", mob or (to and "its place" or "mob"), ob.label, ob.have, ob.need),
     oq = ho and ho.q, oi = ho and ho.i } -- new #129
 end
 

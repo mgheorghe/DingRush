@@ -92,9 +92,9 @@ do
     for q, open in pairs(Live.logOpen or {}) do
       for _, ob in ipairs(type(open) == "table" and open or {}) do
         local npcs = type(ob.npcs) == "table" and ob.npcs or {}
-        local kill = type(ob.o) == "table" and ob.o.type == "monster"
-        for _, id in ipairs(npcs) do
-          if self:Named(id, #npcs, ob.need, kill) then watchAdd(watch, id, q, "quest") end
+        local k = DR.OpenKind(ob)
+        for _, id in ipairs(npcs) do -- (#1439: a credit's NPC is no mob to watch for)
+          if not DR.CREDIT_TO[k] and self:Named(id, #npcs, ob.need, k == "kill") then watchAdd(watch, id, q, "quest") end
         end
       end
     end
@@ -525,9 +525,11 @@ do
   -- other NPCs, an item's other droppers with an unknown or >= K.COMMON_PCT QuestieDB rate (an ESTIMATE: stray
   -- sub-percent droppers listed next to the real one don't count). Returns named, common (NPC ID lists).
   function Radar:Split(ob, map)
-    local kill = type(ob.o) == "table" and ob.o.type == "monster"
+    local k = DR.OpenKind(ob)
+    local kill = k == "kill"
     local item = tonumber(ob.item)
     local named, common, others = {}, {}, {}
+    if DR.CREDIT_TO[k] then return named, common end -- #1439: a credit's NPC is not searched for
     for _, id in ipairs(ob.npcs) do
       if self:Named(id, #ob.npcs, ob.need, kill) then named[#named + 1] = id else others[#others + 1] = id end
     end

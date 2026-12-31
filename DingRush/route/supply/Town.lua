@@ -47,6 +47,8 @@ function Supply:Refresh(now, map, px, py)
   self.state = state
   local okP, pl = pcall(self.PatternPlans, self, now)
   if okP then self.patterns = pl else DR:Error("supply patterns", pl); self.patterns = {} end
+  local okQ, qb = pcall(self.QuestNeeds, self)
+  if okQ then self.questBuys = qb else DR:Error("supply quest items", qb); self.questBuys = {} end
   self.planT = { t = now, map = map, ver = self.version }
   if M then M.Set(self.planT, planKey(self, map), true, "supply", snap) end
   return state
@@ -103,6 +105,9 @@ function Supply:Groups(map, px, py, now)
     end
   end
   for _, g in ipairs(self:PatternGroups(now)) do out[#out + 1] = g end
+  local okQ, qg = pcall(self.QuestGroups, self, now)
+  if not okQ then DR:Error("supply quest groups", qg) end
+  for _, g in ipairs(okQ and qg or {}) do out[#out + 1] = g end
   local okB, bg = pcall(self.BagGroup, self, now)
   if not okB then DR:Error("supply bag group", bg) elseif bg then out[#out + 1] = bg end
   return out
@@ -210,6 +215,100 @@ function Supply:PatternGroups(now)
       urgent = false, rank = 6, noFar = true,
       match = function(n) return n.id ~= nil and self:VendorsOf(e.item)[n.id] == true end,
       listOn = function(m) return self:PatternCandidates(e, m) end }
+  end
+  return out
+end
+
+-- #1443: a purchase is asked only for a quest the route does (a step of it ahead) or one worth its time left at the
+-- plan's price: the same test that keeps you on the route (Nav:AdhocWorth), so one quest gets one answer.
+function Supply:QuestWanted(q)
+  local N = DR.Nav
+  if not (N and type(N.steps) == "table" and #N.steps > 0) then return true end
+  local _, i = N:Current()
+  for j = tonumber(i) or 1, #N.steps do
+    local s = N.steps[j]
+    if s.q == q and (s.type == "COMPLETE" or s.type == "TURNIN") then return true end
+  end
+  if not N.AdhocWorth then return true end
+  local ok, worth = pcall(N.AdhocWorth, N, q)
+  return not ok or worth == true
+end
+-- The quests a purchase was shown for (a row, a tip, the counter): the drop card leaves them alone this session.
+function Supply:QuestAsk(only)
+  self.questAsked = self.questAsked or {}
+  for q in pairs(type(only) == "table" and only or {}) do self.questAsked[q] = true end
+end
+function Supply:QuestAsked(q) return self.questAsked ~= nil and self.questAsked[q] == true end
+
+-- #1427: is source s (Live:HereSources) an item only a vendor gives? (QuestieDB lists vendors as droppers too, #362)
+function Supply.OnlySold(s)
+  if not (s.kind == "item" and s.name and #(s.vendors or {}) > 0 and #(s.objects or {}) == 0) then return false end
+  local sold, C = {}, DR.Replan and DR.Replan.LIVE_CRAFT
+  for _, v in ipairs(s.vendors) do sold[v] = true end
+  for _, v in ipairs(s.npcs or {}) do if not sold[v] then return false end end
+  return not (C and C.Made and C.Made(s.item))
+end
+
+-- #1427: the objective items of quests in the log that only a vendor gives
+-- and that the bags and the bank lack: {item, name, need, quests = {names}, only = {q = nothing else is open}}.
+function Supply:QuestNeeds()
+  local L, N, C = DR.Live, DR.Nav, DR.Replan and DR.Replan.LIVE_CRAFT
+  local out, by = {}, {}
+  if not (L and L.HereSources and N and C and C.Need) then return out end
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  for _, q in ipairs(DR.LogQuestIds()) do
+    local buys = {}
+    local open = not N._.objectivesDone(q) and not (DR.AdviceBlocked and DR.AdviceBlocked("step:q:" .. tostring(q)))
+      and self:QuestWanted(q) -- #1443
+    for _, s in ipairs(open and L:HereSources(q) or {}) do
+      local left = Supply.OnlySold(s) and C.Need(q, s.name) or 0
+      if left > 0 then buys[#buys + 1] = { s = s, left = left } end
+    end
+    if #buys > 0 then
+      local nOpen = 0
+      for _, o in ipairs(DR.LogObjectives(q) or {}) do
+        if type(o) == "table" and P(o.finished) ~= true then nOpen = nOpen + 1 end
+      end
+      for _, b in ipairs(buys) do
+        local e = by[b.s.item]
+        if not e then
+          local all = count and tonumber(P(count(b.s.item, true))) or 0
+          local bags = count and tonumber(P(count(b.s.item))) or 0
+          e = { item = b.s.item, name = b.s.name, need = -max(0, all - bags), quests = {}, only = {} } -- (the log counts the bags)
+          by[e.item], out[#out + 1] = e, e
+        end
+        e.need, e.only[q] = e.need + b.left, nOpen <= #buys
+        e.quests[#e.quests + 1] = N.QuestName(q)
+      end
+    end
+  end
+  for k = #out, 1, -1 do if out[k].need <= 0 then table.remove(out, k) end end
+  return out
+end
+
+-- What e's purchase costs: the price seen at a merchant, else the known vendor price; nil when none is known.
+function Supply:QuestCost(e)
+  local price, per, seen = self:Price(e.item)
+  if not seen then price, per = DR.Nodes and DR.Nodes.BuyPrice and DR.Nodes.BuyPrice(e.item) or nil, 1 end
+  return price and price * ceil(e.need / per) or nil
+end
+
+-- Town errand groups, one per item (#1427): NOW within a near turn-in's detour (near), else a stop's; never a far trip.
+function Supply:QuestGroups(now)
+  local out, L, F = {}, DR.Live, DR.Nav and DR.Nav.FocusK
+  if L and tonumber(L.freeSlots) == 0 then return out end -- it would not fit
+  for _, e in ipairs(self.questBuys or {}) do
+    local cost = self:QuestCost(e)
+    if (cost or 0) <= money() and not self:Snoozed("quest:" .. e.item, now) then
+      local items = { e.item }
+      local row = format("%s \195\151%d", e.name, e.need) .. (cost and format(" (%s)", fmtMoney(cost)) or "")
+      out[#out + 1] = { kind = "quest:" .. e.item, what = e.need > 1 and format("Buy %d %s", e.need, e.name) or "Buy " .. e.name,
+        detail = cost and fmtMoney(cost) or "", items = { row }, why = "for " .. table.concat(e.quests, ", "),
+        urgent = false, rank = 4, noFar = true, near = true, only = e.only,
+        nowSec = F and L and L.TOWN_RULES and F.NEAR_DETOUR_SEC + L.TOWN_RULES.talkSec or nil,
+        match = function(n) return n.id ~= nil and self:BestAt(n.id, items) ~= nil end,
+        listOn = function(m) return self:Candidates(items, m) end }
+    end
   end
   return out
 end
@@ -340,7 +439,9 @@ end
 function Supply:BagGroup(now)
   if self:Snoozed("bag", now) then return nil end
   local L = DR.Live
-  if L and L.BagTipQuiet and L.BagTipQuiet(now) then return nil end -- #160: its rounds
+  local quiet, passing
+  if L and L.BagTipQuiet then quiet, passing = L.BagTipQuiet(now) end -- #160: its rounds
+  if quiet and not passing then return nil end
   local items = self:BagWant()
   if not items then return nil end
   local function whatFor(n)
@@ -349,6 +450,7 @@ function Supply:BagGroup(now)
   end
   return { kind = "bag", what = whatFor(nil), whatFor = whatFor, why = "more room before the bags fill",
     detail = "", urgent = false, rank = 4, noFar = true, early = true,
+    passOnly = passing or nil, -- #1426: the tip rests; only a vendor you pass is offered
     match = function(n) return n.id ~= nil and self:BestAt(n.id, items) ~= nil end,
     listOn = function(m) return self:Candidates(items, m) end }
 end
@@ -356,8 +458,9 @@ end
 -- At the counter: the biggest bag this merchant sells that you can pay for, as a buy offer; nil when none is wanted.
 function Supply:BagOffer()
   local stock = self.merchantStock or self:ScanMerchant()
-  local items = self:BagWant()
   local L = DR.Live
+  if L and L.RefreshUpkeep then L:RefreshUpkeep(GetTime()) end -- (greys sold just now freed slots)
+  local items = self:BagWant()
   if L and tonumber(L.freeSlots) == 0 then return nil end -- the purchase would not fit
   if not (items and stock and next(stock)) then return nil end
   local pick

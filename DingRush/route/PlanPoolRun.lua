@@ -6,7 +6,7 @@ local Nav, PC, Pool = DR.Nav, DR.PlanCode, DR.PlanPool
 local format, tonumber, tostring, type, pairs, ipairs = string.format, tonumber, tostring, type, pairs, ipairs
 local min = math.min
 local NONE = {}
-local OWN = { after = true, lines = true, lead = true, want = true, entry = true, nospot = true } -- a task's fields the route step leaves out
+local OWN = { after = true, lines = true, lead = true, want = true, entry = true, nospot = true, givers = true } -- a task's fields the route step leaves out
 
 local function run()
   local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
@@ -123,8 +123,10 @@ function Pool.Route(R)
   local st = Pool.State()
   if not st then return {} end
   fold(R, st)
-  local P = Pool.Build(st.plans, st.held, st.skip)
+  local P = Pool.Givers.Build(st) -- #1416
+  Pool.Givers.Place(P.tasks, herePt(), st) -- #1416
   PC.Fetch.Place(P.tasks, herePt()) -- #1331
+  Pool.Givers.Guess(P, st) -- #1418
   local steps, msAt, all = {}, {}, true
   for i, e in ipairs(R.code.steps) do
     if finished(e) then
@@ -174,7 +176,7 @@ function Pool.Get()
   local st = R.pool and Pool.State()
   if not st then return nil end
   if not (cache.P and cache.state == st and cache.code == R.code) then
-    cache = { state = st, code = R.code, P = Pool.Build(st.plans, st.held, st.skip) }
+    cache = { state = st, code = R.code, P = Pool.Givers.Build(st) }
   end
   return cache.P
 end

@@ -170,7 +170,7 @@ G.confidence = {
     },
     Demonology = {
       group = "classic-only",
-      leveling = "measured",
+      leveling = "classic-only",
     },
     Destruction = {
       group = "classic-only",

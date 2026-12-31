@@ -12,7 +12,8 @@ local tinsert, tremove = table.insert, table.remove
 
 local K = {
   MARGIN_SEC = 30,                     -- a node must win this many seconds' worth at the hurdle rate
-  TRAIN_SEC = 45, TRAIN_GAIN = 0.03, TRAIN_CAP = 0.15, FIGHT_SHARE = 0.6, -- per new spell, of the fight
+  TRAIN_SEC = 45, TRAIN_GAIN = 0.03, TRAIN_CAP = 0.15, -- per new spell, of the fight
+  FIGHT_SHARE = 0.25,                  -- #1433: combat over all play, 21 recorded sessions (26.5 h, tools/review.py)
   TRAINER_STOPS = 16,                  -- #261: stops of the plan the class trainer is priced from (one per 5 % cell)
   TRAIN_NEAR_SEC = 120,                -- #125: spells due now and the trainer this close to the line go in.
                                        -- #399: the plan's trainer stop wins only within this of the nearest
@@ -21,6 +22,7 @@ local K = {
   SHARE_LOW = -0.8,   -- #159: the worst kill share while it rises
                                        -- where the gear weights leave it out (seals and shocks scale with it)
   WEAPON_CANDS = 8, IDX_AHEAD = 3, IDX_BEHIND = 8, VENDOR_YD = 600, AH_SEC = 60, -- #146: weapons beyond the bags
+  TRAIN_LEVELS = 10,                   -- #1436: a new spell serves at most this many levels (Train.Saving; as UTIL_LIFE)
   WEAPON_LEVELS = 2,                   -- a weapon serves this many levels past the plan (the saving it counts)
   -- Hearthstone (tools/hearth.py): where it saves the walk, waiting out the cooldown; tried with each far stop as the
   -- way back (Place:Try). BIND: at the inn by where the plan plays when your Hearthstone lands far away
@@ -299,6 +301,20 @@ function Place:Try(it, why, mandatory, lo)
   return true
 end
 
+-- #1435: the part of a stop's saving (seconds) past the plan: less what its speed takes off the plan's own kills from
+-- the first place it may go (index lo, level req). Score counts those through it.speed, so v is only this rest.
+function Nodes.PastPlan(P, saving, speed, lo, req)
+  local kills, mult, LV = 0, 1, nil
+  if req then LV = select(3, walk(P.seq, P.hc)) end
+  for k, it in ipairs(P.seq) do
+    if not it.run then
+      if (it.rank == 2 or it.kill) and k >= (lo or 1) and (not LV or LV[k] >= req) then kills = kills + (it.w or 0) * mult end
+      if it.speed then mult = mult * (1 - it.speed) end
+    end
+  end
+  return max(0, saving - speed * kills)
+end
+
 -- Services: trainers, inns, masters. The nearest entry of the services index (Live: QuestieDB NPCs with a trainer,
 -- innkeeper, vendor or repair flag, your faction's) that `ok(n)` accepts, to ref: {npc, name, map, x, y}, yards.
 local function nearestService(ref, ok)
@@ -371,16 +387,18 @@ function Nodes.ClassTrainer(ref, stops, need)
 end
 
 -- 1. Class trainer (#111): the share of a kill new spells take off: TRAIN_GAIN of the fight per spell, at most TRAIN_CAP;
--- n can be the want list's spells (Train:Plan(..).train), each with its own gain (less for a heal or a buff).
+-- n can be the want list's spells (Train:Plan(..).train), each with its own gain (less for a heal or a buff); a priced
+-- utility (e.play, #1433) saves a share of the play itself, not of the fight.
 function Nodes.SpellSpeed(n)
-  local g
+  local g, play = 0, 0
   if type(n) == "table" then
-    g = 0
-    for _, e in ipairs(n) do g = g + (tonumber(e.gain) or K.TRAIN_GAIN) end
+    for _, e in ipairs(n) do
+      if e.play then play = play + e.play else g = g + (tonumber(e.gain) or K.TRAIN_GAIN) end
+    end
   else
     g = K.TRAIN_GAIN * max(0, tonumber(n) or 0)
   end
-  return min(K.TRAIN_CAP, g) * K.FIGHT_SHARE
+  return min(K.TRAIN_CAP, min(K.TRAIN_CAP, g) * K.FIGHT_SHARE + play)
 end
 
 -- new #125: the plan's class trainer stop due at `level` (an Atlas plan's stops, tools/atlas.py train_stops): of the
@@ -489,7 +507,7 @@ local function trainerWhy(tr, stops, onPlan)
 end
 
 -- Class trainer: spells to learn now, or at the next level (then only after the level-up in the order). They make
--- the kills after it quicker (it.speed) and the rest of the next level is its value (it.v).
+-- the plan's kills after it quicker (it.speed); the rest of its saving is its value (it.v, Nodes.PastPlan).
 function Nodes.Train(P)
   local T, env = DR.Train, P.env
   if not (T and T.Count) or env.level >= 60 then return end
@@ -557,18 +575,18 @@ function Nodes.Train(P)
     if ps or (tr.sec and tr.sec <= K.TRAIN_NEAR_SEC) then must = true end
   end
   local speed = Nodes.SpellSpeed(spells or n)
-  local after = speed * levelSec(req or level) -- the rest of the level after the plan, as a saving
+  local after = Nodes.PastPlan(P, T.Saving(spells or n, req or level), speed, nil, req) -- the rest of it after the plan
   local cost = T.Cost and tonumber((T:Cost(req or level))) or nil -- #146: the spells' price, held back for them
   if spells then cost = plan.cost end
   local text = T.SpellText and T.SpellText(plan) or nil
   local s = { type = "TRAIN", node = "train", npc = tr.npc, name = tr.name, map = tr.map, x = tr.x, y = tr.y,
     trainLevel = req or level, minutes = K.TRAIN_SEC / 60, speed = speed, v = floor(after + 0.5),
     cost = cost and cost > 0 and cost or nil,
-    note = text or format("%d new spell%s: kills ~%d%% quicker", n, n == 1 and "" or "s", floor(speed * 100 + 0.5)) }
+    note = text or format("%d new spell%s: kills ~%d%% quicker", n, n == 1 and "" or "s", floor(speed / K.FIGHT_SHARE * 100 + 0.5)) }
   s.line = format("Class trainer %s%s: %s", tostring(tr.name), req and format(" at level %d", req) or "",
     text or format("%d new spell%s", n, n == 1 and "" or "s"))
   s.why = why
-  s.vp = { spells = s.v } -- (C2) what the value is, by component: the rest of the level after the plan (D3)
+  s.vp = { spells = s.v } -- (C2) what the value is, by component: the rest of the saving after the plan (D3)
   P:Try({ s = s, pos = s, w = K.TRAIN_SEC, x = 0, v = s.v, vp = s.vp, req = req, speed = speed, node = "train",
     mandatory = must and true or nil }, "the class trainer", must and true or nil)
 end

@@ -1,4 +1,4 @@
--- DingRush: the tunables registry's fourth part: the per-spec table's, Fishing's, the version check's and the quest actions'; same doc format as TunablesReg.lua.
+-- DingRush: the tunables registry's fourth part: the per-spec table's, Fishing's, the version check's, the quest actions' and Go live's; same doc format as TunablesReg.lua.
 local DR = DingRush
 local R = DR.Tunables.Register
 
@@ -111,6 +111,9 @@ R("GearSituational", DR.GearSituational.K, {
 })
 
 -- The craft jobs' settling (prof/Core.lua, #1011): a change starts its build at once, a burst is one more build after it.
+R("ProfGate", DR.ProfGate.K, {
+  ACCEPT_ONWAY = "switch|a Camping 101 quest is taken for mats you get on the way only, priced with its crafts and stops (#1502)|",
+})
 R("CraftJobs", DR.Craft.JobK, {
   SETTLE = "s|a new advice or keep index build starts at least this long after the last one landed|-",
 })
@@ -150,12 +153,6 @@ R("VersionCheck", DR.VersionCheck.K, {
   BLOCK_SEC = "s|a blocked action this soon after a channel call is that call|",
 })
 
--- data/Stream.lua (#1323): Go live's other constants are in TunablesRegB.lua.
-R("Stream", DR.Stream.K, {
-  FLUSH_SEC = "s|this long after a line the chat log is closed and opened, so the game writes it|#1323",
-  HOLD_SEC = "s|no lines after the game blocked one out of a fight|#1323",
-})
-
 -- data/RecorderConfusion.lua (#1223): when a leg marks a spot, and what a jump is.
 R("RecorderConfusion", DR.Recorder.ConfK, {
   SLOW_X = "x|a route step's leg over this many times its estimate marks the spot (sl, #1223)|",
@@ -183,4 +180,44 @@ R("Ways", DR.Ways.K, {
 R("Actions", DR.Actions.K, {
   GO_YD = "yd|a quest's place farther than this makes Go the first action (a COMPLETE's radius 80 plus 30 of hysteresis)|",
   SPOT_SEC = "s|a use action's nearest use spot is looked up at most this often (#1347)|",
+})
+
+-- Stream.lua, StreamTest.lua (#504): Go live.
+R("Stream", DR.Stream.K, {
+  EVERY = "s|one status line this often while Go live is on and something changed|#504",
+  IDLE = "s|the log path's status line this often while nothing changed|",
+  HELD = "bytes|a log's text the game holds in memory before it writes it all to the file|measured 30 Dec 2026 (#1323)",
+  PAD = "chars|one filler line after a status line, so the held text passes HELD|the client cuts a line at 4,089",
+  OVER = "bytes|what the client adds to a log line: the stamp, the tag, the line end|measured",
+  SLACK = "bytes|filler past HELD|",
+  REC_MAX = "chars|a record longer than this is left out of the live feed (#1411)|",
+  REC_QUEUE = "n|feed records kept for the next write; past it the oldest is dropped|",
+  HOLD_SEC = "s|no lines after the game blocked one out of a fight, or after the log refused one|#1323",
+  LOGIN_SEC = "s|after login the stream waits this long for the chat system|",
+  JOIN_SEC = "s|no private channel after this long: the lines go as whispers to yourself|",
+  MISSES = "n|channel lines in a row that do not come back before the lines go as whispers|",
+  EVENTS = "n|events (hand-in, accept, level, death) one line carries at most|",
+  QUEUE = "n|events kept for the next lines|",
+  MAXLEN = "n|characters of a line|chat takes 255",
+})
+R("StreamTest", DR.Stream.Test.K, {
+  ROUNDS = "n|marker lines /dr stream test posts per path|",
+  GAP = "s|between its rounds|",
+  SYNC = "s|between looks at the clock while its second tick is caught|",
+  WAIT = "s|after the last round before the summary|",
+})
+-- ReplanCave.lua (#1428): two objectives in one cave, the deep one first.
+R("ReplanCave", DR.Replan.Cave.K, {
+  WAY_YD = "yd|a cave's spawn this close to the line between two objectives is fought on the way|ESTIMATE (one recording, 30 Dec 2026)",
+  DEEPER_YD = "yd|the deeper of two objectives is at least this much farther from the mouth|ESTIMATE",
+  KILL_MIN = "s|a kill on the way that counts for nothing costs at least this, however well its XP pays|ESTIMATE",
+})
+
+-- The travel network's numbers without the router's cost model (route/travelnet/Core.lua, #1054).
+R("TravelDefaults", DR.TravelNet.DEF, {
+  RUN = "yd/s|the walk's speed when the router's cost model is not there|",
+  PATH_NEAR = "x|a short straight line times this is the walk (without the router's model)|measured (#1054, tools/walk_measure.py)",
+  PATH_FAR = "x|a long straight line times this is the walk (without the router's model)|measured (#1054, tools/walk_measure.py)",
+  PATH_YD = "yd|the length where the path factor turns from near to far|",
+  MOUNT_YD = "yd|a walk this long is ridden when mounted|",
 })

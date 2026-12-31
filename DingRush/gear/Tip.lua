@@ -36,7 +36,7 @@ function T.Specs()
   local cls = myClass()
   local list = cls and SPECS[cls]
   if not (list and L) then return nil end
-  local active = norm(L.ActiveTree and L.ActiveTree() or (L.GearSpec and L:GearSpec()))
+  local active = norm(L.MainTree and L.MainTree() or (L.GearSpec and L:GearSpec()))
   local okO, off = pcall(function() return GR and GR.OffspecWho and GR.OffspecWho(L) end)
   off = okO and type(off) == "table" and off or nil
   local out, mainAt = {}, nil

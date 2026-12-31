@@ -397,23 +397,29 @@ do
     return rec, npc
   end
 
+  -- Runs fn with every merchant item listed (the player's filter put back): fn's pcall ok, true when all were listed, its error
+  function Craft.MerchantAll(fn)
+    local GF, SF, ALL = GetMerchantFilter, SetMerchantFilter, num(LE_LOOT_FILTER_ALL)
+    local full, old = true, nil
+    if type(GF) == "function" and type(SF) == "function" and ALL then
+      local v = num(DR.U.call(GF))
+      if v ~= ALL then
+        if pcall(SF, ALL) then old = v else full = false end
+      end
+    end
+    local ok, err = pcall(fn)
+    if old then pcall(SF, old) end
+    return ok, full, err
+  end
+
   -- Reads the open merchant's recipe items: the record above, or nil.
   function Craft.ReadMerchant()
     if type(GetMerchantNumItems) ~= "function" then return nil end
     local npc = npcOf("npc")
     local o = npc and store()
     if not o then return nil end
-    local GF, SF, ALL = GetMerchantFilter, SetMerchantFilter, num(LE_LOOT_FILTER_ALL)
-    local full, old = true, nil
-    if type(GF) == "function" and type(SF) == "function" and ALL then
-      local okG, v = pcall(GF)
-      v = okG and num(DR.Plain(v)) or nil
-      if v ~= ALL then
-        if pcall(SF, ALL) then old = v else full = false end
-      end
-    end
     local items, n = {}, 0
-    local okR, err = pcall(function()
+    local okR, full, err = Craft.MerchantAll(function()
       local okN, cnt = pcall(GetMerchantNumItems)
       n = okN and num(DR.Plain(cnt)) or 0
       local idx = recipeItemIndex()
@@ -422,7 +428,6 @@ do
         if id and (idx[id] or classOf(id) == RECIPE_CLASS or (DR.ProfPick and DR.ProfPick.IsTool(id))) then items[id] = price or 0 end
       end
     end)
-    if old then pcall(SF, old) end
     if not okR then DR:Error("craft merchant read", err) return nil end
     local map, px, py = DR.Pos()
     local nm = UnitName and DR.Plain(UnitName("npc"))

@@ -539,11 +539,7 @@ do
       end
       if c.craftNo and not c.done then return false, nil, "craft" end -- #160: you can't make its items
       -- new #131: a Camping 101 quest you have not taken is not steered while its crafts to 20 can't be made
-      if not c.inLog and not c.done and c.f and type(c.f.name) == "string" and c.f.name:find("^Camping 101: ")
-        and DR.ProfGate and DR.ProfGate.HoldFor then
-        local prof = PEN.Prof(c.f)
-        if prof and DR.ProfGate.HoldFor(prof, DR.ProfGate.CAMPING_TARGET) then return false, nil, "prof" end
-      end
+      if DR.ProfGate and DR.ProfGate.HoldAccept(c) then return false, nil, "prof" end
       if c.objs and #c.objs > 0 and not c.done then
         local g, open
         ok, why, g, open = GUARD.Check(c.q, c.objs, level)

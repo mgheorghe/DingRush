@@ -233,7 +233,10 @@ local function on(ev, fn) DR:On(ev, DR.Safe("plan hold", fn)) end
 local function zone() local z = GetRealZoneText and DR.Plain(GetRealZoneText()); return type(z) == "string" and z ~= "" and z or "a new zone" end
 
 on("QUEST_TURNED_IN", function(_, q) H.Soon(format("%s is handed in", name(DR.Plain(q)))) end)
-on("QUEST_ACCEPTED", function(_, a, b) H.Soon(format("you took %s", name(DR.Plain(b or a)))) end)
+on("QUEST_ACCEPTED", function(_, a, b)
+  Pool.Givers.Took(DR.Plain(b or a))
+  H.Soon(format("you took %s", name(DR.Plain(b or a))))
+end)
 on("QUEST_REMOVED", function(_, q)
   q = DR.Plain(q)
   if not run() or not q then return end

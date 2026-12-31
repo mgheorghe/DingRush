@@ -177,7 +177,9 @@ do
         v6s, items = Replan.V6.Stage(v6b, { items = items, near = near, chosen = chosen, logged = logged, nLog = nLog,
           inPlan = inPlan, quests = quests, free = free, here = here, level = level, lam = lam, add = add })
       end
+      Replan.Cave.Price(items, lam) -- #1428: two objectives in one cave
       local seq, sinfo, why6 = Replan.V6.Order(self, items, ctx, v6s, lam)
+      Replan.Cave.Name(seq)
       if not alt then L.frac = 0.96 end
       -- new #115: a step whose place is not known goes after the placed objectives, before its own turn-in ("here" is not a
       -- place)

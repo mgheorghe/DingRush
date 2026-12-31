@@ -71,6 +71,7 @@ function Nodes.HearthState()
   if cnt <= 0 then return nil end
   local cd = N.HearthCooldown()
   if cd == nil then return nil end
+  cd = DR.Moves and DR.Moves.CdAfter(cd) or cd -- #1501
   local b = N:BindSpot()
   if not (b and b.map and b.x and b.y) then return nil end
   return { map = b.map, x = b.x, y = b.y, name = b.name, cd = cd }
@@ -475,7 +476,10 @@ local function market(P)
     local ba = alt or (M.BuyAlt and M.BuyAlt())
     if ba then
       local _
-      if hasCands then aBuys, _, aValue = M.BuyPlan(cands, tonumber(ba.money) or 0, level) end
+      if hasCands then
+        aBuys, _, aValue = M.BuyPlan(cands, tonumber(ba.money) or 0, level)
+        aBuys, aValue = M.NotAsked(aBuys, aValue) -- #1421: asked once
+      end
       for _, r in ipairs(staged) do aBuys[#aBuys + 1] = r end
       if #staged > 0 then aValue = aValue + sValue end
       if #aBuys > 0 and not alt then alt, anyAlt = ba, true; aItems, aV = M.ForAlt(items, ba) end

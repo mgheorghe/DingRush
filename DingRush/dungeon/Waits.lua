@@ -26,6 +26,7 @@ Waits.K = {
   GROUP_SETTLE = 60,   -- s a join or a leave holds before the plan looks at it (Replan:SituationCheck)
   CONTEST_BACK = 300,  -- s a contested camp waits on a route planned in the game (Router:VisitTick)
   CONTEST_MIN = 5,     -- ... and the planned minutes it is put back (Nav:DeferQuests)
+  GROUP_ABOVE = 5,     -- #1429: levels over a group quest's targets that make it solo work. ESTIMATE
   LEARN_DEATHS = 2,    -- deaths on a quest that make it group content for you. ESTIMATE (tools/waits.py mines the same)
   LEARN_SLOW = 1200,   -- ... or one death and this many active seconds on it (the clock leaves out waiting). ESTIMATE
 }
@@ -199,21 +200,82 @@ function Waits.NamedBlend(q, w)
   return min(K.NAMED_CAP, (K.NAMED_K * (w or 0) + n * s) / (K.NAMED_K + n))
 end
 
--- The party q needs (2..5) from the static sources, or nil; and why: qi the route's quests[q].group, tag Questie's, sg the log's
--- suggestedGroup, the cMaNGOS group bit (qflags 4). noFlag leaves the bit out (it also marks dungeon and raid quests). learned
--- (the party the quest's deaths and slow runs say, why = its words) applies with noFlag too.
-function Waits.GroupNeed(q, qi, tag, sg, noFlag, learned, lwhy)
+-- A field of a database row (Data.DB: QuestDB, NpcDB, ItemDB), or nil.
+local function get(name, id, field)
+  local D = id and DR.Data and DR.Data.DB and DR.Data.DB(name)
+  if not (type(D) == "table" and D.Get) then return nil end
+  local ok, v = pcall(D.Get, id, field)
+  return ok and v or nil
+end
+
+-- What q asks you to beat: {elite, hi}. elite: it kills a mob of rank 1-3, or an item of it drops from such mobs alone;
+-- hi: the level of its hardest target (an item's easiest dropper), else the quest's.
+function Waits.Targets(q)
+  local C, db, dgen = Waits.targetC, _G.NpcDB, DR.Data and DR.Data.gen
+  if C.db ~= db or C.dgen ~= dgen then C.db, C.dgen, C.q = db, dgen, {} end
+  if C.q[q] then return C.q[q] end
+  local out = { elite = false }
+  local function mob(id)
+    local rank = tonumber(get("NpcDB", id, "rank")) or 0
+    return rank >= 1 and rank <= 3, tonumber(get("NpcDB", id, "maxLevel"))
+  end
+  local function take(elite, lv)
+    out.elite = out.elite or elite
+    if lv and lv > 0 then out.hi = max(out.hi or 0, lv) end
+  end
+  local o = get("QuestDB", q, "objectives")
+  o = type(o) == "table" and o or {}
+  for _, m in pairs(type(o[1]) == "table" and o[1] or {}) do
+    if type(m) == "table" and tonumber(m[1]) then take(mob(tonumber(m[1]))) end
+  end
+  for _, it in pairs(type(o[3]) == "table" and o[3] or {}) do
+    local from = type(it) == "table" and get("ItemDB", it[1], "npcDrops")
+    local objs = type(it) == "table" and get("ItemDB", it[1], "objectDrops")
+    if type(from) == "table" and #from > 0 then
+      local all, lo = not (type(objs) == "table" and #objs > 0), nil
+      for _, n in ipairs(from) do
+        local e, lv = mob(n)
+        all = all and e
+        if lv and lv > 0 then lo = min(lo or lv, lv) end
+      end
+      take(all, lo)
+    end
+  end
+  out.hi = out.hi or tonumber(get("QuestDB", q, "questLevel"))
+  C.q[q] = out
+  return out
+end
+Waits.targetC = { q = {} }
+
+-- #1429: is q a group quest by Questie's tag or the cMaNGOS group bit (dungeon and raid quests too)?
+function Waits.IsGroup(q, tag)
+  return tag == "group" or tag == "dungeon" or tag == "raid" or bit(Waits.QFlags(q), 4)
+end
+
+-- The party q needs (2..5) or nil, and why: qi the route's quest, tag Questie's, sg the log's suggestedGroup (#1429: only a
+-- group quest's size), the cMaNGOS bit unless noFlag (dungeon and raid quests carry it too), learned from deaths (words lwhy).
+-- GROUP_ABOVE levels (yours: level) over the targets: nil, why, the party, the levels above.
+function Waits.GroupNeed(q, qi, tag, sg, noFlag, learned, lwhy, level)
   local need, why = 0, nil
   local g = type(qi) == "table" and tonumber(qi.group) or nil
   if g and g >= 2 then need, why = g, "the route" end
   sg = tonumber(sg)
-  if sg and sg >= 2 and sg > need then need, why = sg, "suggested group" end
+  if sg and sg >= 2 and sg > need then
+    if need >= 2 or Waits.IsGroup(q, tag) or (q and Waits.Targets(q).elite) then need, why = sg, "suggested group" end
+  end
   if need < 2 and tag == "group" then need, why = 2, "group quest" end
   if need < 2 and not noFlag and bit(Waits.QFlags(q), 4) then need, why = 2, "group quest" end
   learned = tonumber(learned)
-  if need < 2 and learned and learned >= 2 then need, why = learned, lwhy or "learned group quest" end
+  learned = learned and learned >= 2 and learned or nil
+  if need < 2 and learned then need, why = learned, lwhy or "learned group quest" end
   if need < 2 then return nil end
-  return min(5, floor(need)), why
+  need = min(5, floor(need))
+  -- (the bit without Questie's group tag may be a dungeon: never soft)
+  if q and level and not learned and (tag == "group" or not Waits.IsGroup(q, tag)) then
+    local hi = Waits.Targets(q).hi
+    if hi and hi > 0 and level - hi >= Waits.K.GROUP_ABOVE then return nil, why, need, level - hi end
+  end
+  return need, why
 end
 
 -- Is a quest with rec = {d deaths, s active seconds on it} group content for you? -> the party (2) and the words.

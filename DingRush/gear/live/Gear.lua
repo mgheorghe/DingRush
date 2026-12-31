@@ -231,9 +231,15 @@ function Live.ActiveTree()
   return ok and type(t) == "string" and t ~= "" and t or nil
 end
 
--- The spec the gear advisor reads ranks for: your talents (GearQuest ranks for them too), else the profile's.
+-- #1415: the talent tree of the main gear set: the picked leveling build's, else the one you have points in, or nil
+function Live.MainTree()
+  local pick = DR.GearBuild and DR.GearBuild.Pick()
+  return pick and pick.tree or Live.ActiveTree()
+end
+
+-- The spec the gear advisor reads ranks for: your build or talents (GearQuest ranks for them too), else the profile's.
 function Live:GearSpec()
-  return Live.ActiveTree() or (self.route and self.route.spec)
+  return Live.MainTree() or (self.route and self.route.spec)
 end
 
 -- #1047: the model's weights of a talent tree in a role, as a weights table; an empty one without the class's gear data.
@@ -244,20 +250,24 @@ function Live.ModelWeights(tree, role, set)
   return S and S.For(tree, role, set) or NONE
 end
 -- The talent tree the stat weights are for and its role: the tree's own with dual spec or when it is a role set in the
--- settings (#1289), else the settings page's (#119), else the tree's (#157: Ret over a Protection profile), else the profile's.
+-- settings (#1289), else the settings page's (#119), else the tree's (#157: Ret over a Protection profile), else the
+-- profile's, else its spec's, else damage (#1408). A picked leveling build says both, whatever you queue as (#1415).
+local function oneRole(cls, tree)
+  local R, role, n = DR.RoleWait, nil, 0
+  local ok, rs = pcall(function() return tree and R and R.SpecRoles and R.SpecRoles(cls, tree) end)
+  for r in pairs(ok and type(rs) == "table" and rs or {}) do n, role = n + 1, r end
+  return n == 1 and role or nil -- a Feral druid tanks or deals damage: the profile says which
+end
 function Live:GearRole()
   local cls = select(2, UnitClass("player"))
+  local pick = DR.GearBuild and DR.GearBuild.Pick()
+  if pick then return pick.tree, pick.role, cls end
   local tree = Live.ActiveTree()
-  local R, treeRole = DR.RoleWait, nil
-  if tree and R and R.SpecRoles then
-    local ok, rs = pcall(R.SpecRoles, cls, tree)
-    local n = 0
-    for r in pairs(ok and type(rs) == "table" and rs or {}) do n, treeRole = n + 1, r end
-    if n ~= 1 then treeRole = nil end -- a Feral druid tanks or deals damage: the profile says which
-  end
+  local treeRole = oneRole(cls, tree)
   local set = treeRole and DR.Roles and DR.Roles()
   local inUse = treeRole and ((set and set[treeRole]) or DR.Talents.Groups() >= 2) and treeRole or nil
-  local role = inUse or (DR.Role and DR.Role(nil)) or treeRole or (DR.Role and DR.Role(self.route)) or "tank"
+  local role = inUse or (DR.Role and DR.Role(nil)) or treeRole or (DR.Role and DR.Role(self.route))
+    or oneRole(cls, self.route and self.route.spec) or "dps"
   return tree or (self.route and self.route.spec), role, cls
 end
 local function baseWeights(self)

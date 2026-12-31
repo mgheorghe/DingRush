@@ -160,6 +160,10 @@ S.ACCOUNT = {
       if DR.commands.uploadnote then DR.commands.uploadnote(v and "on" or "off")
       elseif v then st().uploadNote = nil else st().uploadNote = false end -- nil = on
     end },
+  { key = "journeyLine", area = "data", label = "Chat line at a level-up: how the level went", kind = "check",
+    tip = "How long the level took against the one before, its kills, quests and deaths. All your levels: /dr journey.",
+    get = function() return st().journeyLine ~= false end,
+    set = function(v) if v then st().journeyLine = nil else st().journeyLine = false end end }, -- nil = on
   { key = "questieFocus", area = "maps", label = "Questie shows only the current quest", kind = "check",
     get = function() return st().questieFocus ~= false end,
     set = function(v)

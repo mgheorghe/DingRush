@@ -265,7 +265,7 @@ local function drawBars(self, rows)
     if not b.planBar then self:DrawPace(b) end
     local lbl = self.barLabel
     -- #177: the labels measured again only when they changed (each try is a SetText and a measure in the game)
-    -- #296: the row under the bar says the drift (coloured); the XP/h readouts are the bar's hover
+    -- #1420: the row under the bar says the level-up time (UI.BarLabels); the XP/h readouts are the bar's hover
     local labels = b.planBar and b.labels or UI.BarLabels(rows) or { "" }
     local lsig = table.concat(labels, "\n")
     if lsig ~= self.barLabelSig or not self.barText then
@@ -461,15 +461,16 @@ function UI.BuildStep(by)
   end
   return build ~= nil
 end
-local stepFn = DR.Safe("window slices", function()
+local send = DR.StepChain("window slices", function()
   UI.kicked = nil
   if UI.BuildStep("timer") then kick() end
 end)
 function kick()
   local now = GetTime()
   if UI.kicked and now - (UI.kickT or -1e9) < 1 and now >= (UI.kickT or 0) then return end -- (a lost step: again)
+  local again = UI.kicked
   UI.kicked, UI.kickT = true, now
-  C_Timer.After(0, stepFn)
+  send(0, again)
 end
 -- the nav tick's refresh (and an install's): in slices from the next frame on; one asked meanwhile follows it
 function UI:Soon()

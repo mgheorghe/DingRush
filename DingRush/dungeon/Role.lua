@@ -146,11 +146,18 @@ function R:Roles()
   local specs, dual = {}, false
   local okT, a, b = pcall(R.Talents)
   if okT and type(a) == "table" then specs, dual = a, b and true or false end
+  local pick = not set and DR.GearBuild and DR.GearBuild.Pick()
   if set then
     src = "setting"
   else
     local cls = classFile()
-    for _, name in ipairs(specs) do
+    if pick then -- #1415: the main set's role is the picked build's, the other talent group's its own
+      set, src, specs = { [pick.role] = true }, "build", { pick.label }
+      local other = dual and DR.Talents.Tree(3 - DR.GearBuild.Group())
+      if other then specs[2] = other end
+      for r in pairs(other and R.SpecRoles(cls, other) or {}) do set[r] = true end
+    end
+    for _, name in ipairs(pick and {} or specs) do
       local rs = R.SpecRoles(cls, name)
       if rs then
         set = set or {}
@@ -159,7 +166,7 @@ function R:Roles()
     end
     if not set then set = specApiRole() end
     if set then
-      src = "talents"
+      src = src or "talents"
     else
       local c = dataChar()
       set = c and (R.Parse(c.roles) or R.Parse(c.role)) or nil
@@ -557,6 +564,7 @@ local function srcWords(src, specs, dual)
   if src == "talents" then
     return format("your talents (%s)%s", table.concat(specs or {}, " and "), dual and ", dual spec" or "")
   end
+  if src == "build" then return format("your leveling build (%s)", table.concat(specs or {}, " and ")) end
   if src == "plan" then return "the planner's profile" end
   return "your class"
 end

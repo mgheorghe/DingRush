@@ -165,12 +165,15 @@ function Actions.NearSpot(q, item)
 end
 
 -- The log's (quest, use item) pairs in your bags, kept per quest log and bag change: every use item of an open quest, and
--- of a quest without objectives (its hand-in needs the item: Clarice's Pendant).
+-- of a quest without objectives (its hand-in needs the item: Clarice's Pendant); a done quest's `late` items only (#1457).
 local pairsOf = { n = 0 }
 local acts = {}
+local hasObj = {} -- quests known to have objectives: that never changes
 local function noObjectives(q)
+  if hasObj[q] then return false end
   local QL = C_QuestLog
-  local ok, objs = pcall(QL and QL.GetQuestObjectives or function() end, q)
+  local ok, objs = pcall(QL and QL.GetQuestObjectives or tostring, q)
+  if ok and type(objs) == "table" and #objs > 0 then hasObj[q] = true end
   return ok and type(objs) == "table" and #objs == 0
 end
 local function actionOf(q, item)
@@ -183,24 +186,46 @@ local function actionOf(q, item)
   acts[key] = a
   return a
 end
+-- Quest q's source items, read once per quest database: a log scan makes no garbage here (#179).
+local sources = {}
+local function sourcesOf(q)
+  local QDB = DR.Data.Quests()
+  if sources.db ~= QDB then sources = { db = QDB } end
+  local s = sources[q]
+  if not s then s = Actions.SourceItems(q); sources[q] = QDB and s or nil end
+  return s
+end
+local seen, withItem = {}, {} -- item -> the quest it was looked at for; quest -> UseItem has one for it
+local function add(P, n, q, id)
+  if not id or seen[id] == q then return n end
+  seen[id] = q
+  if itemCount(id) == 0 or not Actions.Usable(q, id) or Actions.Lacks(id) then return n end
+  P[n + 1] = actionOf(q, id)
+  return n + 1
+end
+local NONE = {}
 local function refresh()
   local G, log = DR.Gen or {}, DR.Live and DR.Live.logOpen
   if type(log) ~= "table" then return 0 end
   local P = pairsOf
   if P.quest == G.quest and P.bag == G.bag and P.log == log then return P.n end
+  for k in pairs(seen) do seen[k] = nil end
+  for k in pairs(withItem) do withItem[k] = nil end
+  for i = 1, Actions.UseQuests() do withItem[Actions.UseQuestAt(i)] = true end
   local n = 0
   for q, open in pairs(log) do
-    if type(open) == "table" and (#open > 0 or noObjectives(q)) then
-      local ids, seen = Actions.SourceItems(q), {}
-      ids[#ids + 1] = Actions.UseItem(q)
-      local U = #ids > 0 and spots() or DR.UseSpots
-      for _, id in ipairs(U and U.quest and U.quest[q] and U.quest[q].items or {}) do ids[#ids + 1] = id end
-      for _, id in ipairs(ids) do
-        if not seen[id] and itemCount(id) > 0 and Actions.Usable(q, id) and not Actions.Lacks(id) then
-          n = n + 1
-          P[n] = actionOf(q, id)
-        end
-        seen[id] = true
+    if type(open) == "table" then
+      local src, bare = sourcesOf(q), #open == 0 and noObjectives(q)
+      local own = (withItem[q] or bare) and Actions.UseItem(q) or nil
+      local U = (#src > 0 or own) and spots() or DR.UseSpots
+      local e = U and U.quest and U.quest[q] or NONE
+      if #open > 0 or bare then
+        for _, id in ipairs(e.late or NONE) do seen[id] = q end -- not before the kill
+        for _, id in ipairs(src) do n = add(P, n, q, id) end
+        n = add(P, n, q, own)
+        for _, id in ipairs(e.items or NONE) do n = add(P, n, q, id) end
+      else
+        for _, id in ipairs(e.late or NONE) do n = add(P, n, q, id) end
       end
     end
   end
@@ -208,6 +233,29 @@ local function refresh()
   P.quest, P.bag, P.log, P.n = G.quest, G.bag, log, n
   return n
 end
+
+-- #1457: a Punctured Voodoo Doll makes a class trinket with the four Edge of Madness items; no quest asks for it. Doll ->
+-- {class id, the class enchant quest that takes the doll instead}.
+local DOLLS = { [19813] = { 1, 8184 }, [19814] = { 4, 8186 }, [19815] = { 2, 8185 }, [19816] = { 3, 8187 }, [19817] = { 7, 8188 },
+  [19818] = { 8, 8189 }, [19819] = { 9, 8190 }, [19820] = { 5, 8191 }, [19821] = { 11, 8192 } }
+-- The use action of your class's doll with all it takes in your bags, its enchant quest not in your log; kept per quest
+-- log and bag change. -> a or nil
+local free = { a = false }
+function Actions.FreeUse()
+  local G, log = DR.Gen or {}, DR.Live and DR.Live.logOpen
+  if free.quest == G.quest and free.bag == G.bag and free.log == log then return free.a or nil end
+  local _, _, class = UnitClass("player")
+  free.a, free.quest, free.bag, free.log = false, G.quest, G.bag, log
+  for id, d in pairs(DOLLS) do
+    if d[1] == class and itemCount(id) > 0 and not Actions.Lacks(id) and not (type(log) == "table" and log[d[2]]) then
+      free.a = actionOf(0, id)
+    end
+  end
+  return free.a or nil
+end
+
+-- Is there a use action no open objective asks for: a done quest's, a quest's without objectives, a doll (#1457)?
+function Actions.AnyPlace() return refresh() > 0 or Actions.FreeUse() ~= nil end
 
 -- The use action whose item is used nearest to you, within yd (default SHOW_YD), and its yards. -> a, d or nil
 function Actions.PlaceUse(yd)

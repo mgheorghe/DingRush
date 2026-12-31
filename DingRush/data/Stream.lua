@@ -1,5 +1,5 @@
--- Stream, Go live (#504): one compact status line every K.EVERY s into the chat log (LoggingChat), as a whisper to
--- yourself; the desktop uploader tails Logs\WoWChatLog.txt. /dr stream is the only switch (#1323), off by default.
+-- Stream, Go live (#504): a status line every K.EVERY s into the game's own log (C_Log, Logs\General.log) with filler,
+-- so the game writes it at once (#1323); the uploader tails it. Without C_Log: a whisper to yourself. Off by default.
 -- A line holds no "|" (chat's escape character) and no name: "DR1" and space-separated key=value (docs/LIVE.md).
 local _, DR = ...
 
@@ -15,23 +15,33 @@ local K = {
   QUEUE = 24,     -- events kept for the next lines
   MAXLEN = 250,   -- characters of a line; chat takes 255
   BLOCK_SEC = 1,  -- s: a blocked action this soon after a channel call is that call, whatever name it gets
-  FLUSH_SEC = 1,  -- s: this long after a line the chat log is closed and opened, so the game writes it (#1323)
-  HOLD_SEC = 30,  -- s: no lines after one was blocked out of a fight
+  HOLD_SEC = 30,  -- s: no lines after one was blocked out of a fight, or after the log refused one
+  IDLE = 15,      -- s: the log path's line this often while nothing changed
+  HELD = 49152,   -- bytes of a log the game holds before it writes them all (#1323, measured)
+  PAD = 4000,     -- characters of one filler line; the client cuts a line at 4,089
+  OVER = 31,      -- bytes the client adds to a log line: the stamp, "[N][Lua] ", the line end
+  SLACK = 256,    -- bytes of filler past HELD
+  REC_MAX = 400,  -- characters of a record the feed takes; a longer one is left out (#1411)
+  REC_QUEUE = 300, -- records waiting for the next write; past it the oldest is dropped
   SYS_SEC = 2,    -- s: a "no player named" reply this soon after a whisper of ours is its answer
 }
 Stream.K = K
-Stream.HEAD, Stream.TEST_HEAD, Stream.PREFIX = "DR1", "DRT1", "DRLIVE"
+Stream.HEAD, Stream.TEST_HEAD, Stream.PREFIX, Stream.PAD_HEAD, Stream.REC_HEAD = "DR1", "DRT1", "DRLIVE", "DR0", "DR2"
 
 local floor, min, format, tostring, tonumber, type, pcall, ipairs = math.floor, math.min, string.format, tostring,
   tonumber, type, pcall, ipairs
-local tconcat, tremove = table.concat, table.remove
+local tconcat, tremove, ceil, rep = table.concat, table.remove, math.ceil, string.rep
 
-Stream.path = nil   -- "channel" or "whisper": where the lines go now
+Stream.path = nil   -- "log", "channel" or "whisper": where the lines go now
 Stream.why = nil    -- why they are whispers
 Stream.seq = 0      -- lines sent this session
 Stream.wait = nil   -- the channel line whose echo has not come
 Stream.miss = 0
 Stream.events = {}  -- { s = "T123", left = lines it still rides }
+Stream.recs = {}    -- the feed's record lines waiting for the next write (#1411)
+Stream.recN = 0     -- records queued since the stream started
+-- Kinds the feed leaves out: places (the status line has the place) and the bulky snapshots.
+Stream.NO_REC = { p = true, bs = true, cs = true, tb = true, rk = true }
 
 local function st()
   if type(DingRushDB) ~= "table" then return {} end
@@ -151,7 +161,7 @@ function Stream.NoWhisper()
   if Stream.On() and Stream.path == "whisper" then
     Stream.dead = true
     Stream.Set(false)
-    DR.Print("go live: this client can't whisper to you either; Live is stopped (/dr stream on to try again)")
+    DR.Print("live: this client can't whisper to you either; Live is stopped (/dr stream on to try again)")
   end
 end
 
@@ -184,13 +194,37 @@ function Stream.Logging(on)
   return true
 end
 
--- #1323: the game keeps the chat log's lines in memory; closing the log writes them. True when it did.
-function Stream.Flush()
-  if not Stream.unwritten or type(LoggingChat) ~= "function" then return false end
-  if Stream.last and GetTime() - Stream.last < K.FLUSH_SEC then return false end
-  Stream.unwritten = nil
-  pcall(LoggingChat, false)
-  return (pcall(LoggingChat, true))
+---------------------------------------------------------------------------------------------------- the game's own log
+-- #1323: C_Log.LogMessage writes "<stamp>  [N][Lua] <text>" to Logs\General.log: no chat, no server, nothing a fight
+-- blocks. The game holds a log's lines and writes them all once they reach K.HELD bytes, so filler follows each line.
+local function logFn()
+  local L = C_Log
+  local f = type(L) == "table" and L.LogMessage
+  return type(f) == "function" and f or nil
+end
+function Stream.CanLog() return logFn() ~= nil end
+
+function Stream.Log(text)
+  local f = logFn()
+  if not f then return false end
+  local ok, err = pcall(f, text)
+  if not ok then DR:Error("stream log", err, true) end
+  return ok
+end
+
+-- Filler after `written` characters of ours: the held text passes K.HELD and the game writes the file now.
+-- Returns the filler lines written, false when the client refused one.
+local filler
+function Stream.Pad(written)
+  if not filler or #filler ~= K.PAD then
+    local head = Stream.PAD_HEAD .. " filler: the game writes this log once it holds 48 KB (DingRush Go live) "
+    filler = head .. rep(".", K.PAD - #head)
+  end
+  local n = ceil((K.HELD + K.SLACK - written - K.OVER) / (K.PAD + K.OVER))
+  for _ = 1, n do
+    if not Stream.Log(filler) then return false end
+  end
+  return n
 end
 
 -- The combat log with positions (advanced logging): the uploader's map dot while you fight.
@@ -321,15 +355,18 @@ end
 local function whisper(why)
   if Stream.path == "whisper" then return end
   Stream.path, Stream.why, Stream.wait = "whisper", why, nil
-  DR.Print("go live: " .. why .. "; the lines go as whispers to yourself (hidden)")
+  DR.Print("live: " .. why .. "; the lines go as whispers to yourself (hidden)")
 end
 
--- The path the owner forced (/dr stream path), else the channel where a test proved it, else whispers: trying the
--- channel first got the addon blocked on Forever (#1323). Second value: true when forced.
+-- The path the owner forced (/dr stream path), else the game's own log where the client has it (#1323), else the
+-- channel where a test proved it, else whispers: trying the channel first got the addon blocked on Forever.
+-- Second value: true when forced.
 function Stream.Forced()
   local id = Stream.Store()
   if not id then return nil end
+  if id.path == "log" and Stream.CanLog() then return "log", true end
   if id.path == "channel" or id.path == "whisper" then return id.path, true end
+  if Stream.CanLog() then return "log", false end
   local w = id.works
   if type(w) == "table" and w.channel == true then return "channel", false end
   return "whisper", false
@@ -366,13 +403,46 @@ function Stream.Locked()
   return quiet ~= nil and fighting() and (quiet == "all" or inside())
 end
 
+-- #1411: a record for the feed, as DR:Rec wrote it: "DR2 g=<id> n=<number> t=<unix s> <record>", sent before the
+-- next status line. Log path only: a chat line is too short and goes through the server.
+function Stream.Rec(kind, text)
+  if Stream.path ~= "log" or Stream.NO_REC[kind] or type(text) ~= "string" or #text > K.REC_MAX then return false end
+  local guid = DR.Plain(UnitGUID and UnitGUID("player"))
+  if type(guid) ~= "string" or guid == "" then return false end
+  local q = Stream.recs
+  Stream.recN = Stream.recN + 1
+  q[#q + 1] = format("%s g=%s n=%d t=%d %s", Stream.REC_HEAD, guid:gsub("[^%w:_%.%-/,]", "_"):sub(1, 40), Stream.recN, time(), text)
+  if #q > K.REC_QUEUE then tremove(q, 1) end
+  return true
+end
+
+-- The log path's turn: the waiting records, then the line, when a record waits, what the line says changed or
+-- K.IDLE s passed; then the filler. Clock, rested XP, health, power and drift alone are no change.
+local function logTick(now)
+  local line = Stream.Line()
+  if not line then return false end
+  local body = line:gsub(" [trhwd]=%S+", "")
+  local q = Stream.recs
+  if #q == 0 and body == Stream.body and Stream.last and now - Stream.last < K.IDLE then return false end
+  local ok = true
+  for i = 1, #q do ok = ok and Stream.Log(q[i]) end
+  if not (ok and Stream.Log(line) and Stream.Pad(#line)) then
+    Stream.nextAt = now + K.HOLD_SEC -- the client refused it: again later, never every tick; the records wait
+    return false
+  end
+  for i = #q, 1, -1 do q[i] = nil end
+  Stream.seq, Stream.last, Stream.body = Stream.seq + 1, now, body
+  rode()
+  return true
+end
+
 -- Sends the line when one is due; true when it went out.
 function Stream.Tick()
   if not Stream.On() then return false end
   local now = GetTime()
-  Stream.Flush()
   if Stream.nextAt and now < Stream.nextAt then return false end
   Stream.nextAt = now + K.EVERY
+  if Stream.path == "log" then return logTick(now) end
   if Stream.Locked() then return false end -- #786: the events stay queued for the next line
   local _, hard = Stream.Forced()
   if Stream.path ~= "whisper" then
@@ -400,7 +470,7 @@ function Stream.Tick()
     end
   end
   if ok then
-    Stream.seq, Stream.last, Stream.unwritten = Stream.seq + 1, now, true
+    Stream.seq, Stream.last = Stream.seq + 1, now
     rode()
   end
   return ok
@@ -437,10 +507,16 @@ end
 function Stream.Start()
   if not Stream.Store() then return false end
   Stream.since, Stream.miss, Stream.wait, Stream.nextAt, Stream.dead = GetTime(), 0, nil, nil, nil
-  Stream.path, Stream.why, Stream.hold, Stream.holdTo = Stream.Forced(), nil, nil, nil
-  Stream.Logging(true)
-  Stream.Hide()
-  if Stream.path == "channel" then Stream.Join() end
+  Stream.path, Stream.why, Stream.hold, Stream.holdTo, Stream.body = Stream.Forced(), nil, nil, nil, nil
+  for i = #Stream.recs, 1, -1 do Stream.recs[i] = nil end
+  Stream.recN = 0
+  if Stream.path == "log" then
+    Stream.Logging(false) -- the chat logging an earlier chat path turned on is not needed
+  else
+    Stream.Logging(true)
+    Stream.Hide()
+    if Stream.path == "channel" then Stream.Join() end
+  end
   if st().streamCombat == true then Stream.Combat(true) end
   if not Stream.ticker and C_Timer and C_Timer.NewTicker then
     Stream.ticker = C_Timer.NewTicker(1, DR.Safe("stream", function() Stream.Tick() end))
@@ -451,8 +527,9 @@ end
 function Stream.Stop()
   local t = Stream.ticker
   if t and t.Cancel then t:Cancel() end
-  Stream.ticker, Stream.path, Stream.wait, Stream.unwritten = nil, nil, nil, nil
+  Stream.ticker, Stream.path, Stream.wait, Stream.body = nil, nil, nil, nil
   for i = #Stream.events, 1, -1 do Stream.events[i] = nil end
+  for i = #Stream.recs, 1, -1 do Stream.recs[i] = nil end
   local chan = Stream.Ident()
   if chan and Stream.ChannelId() and type(LeaveChannelByName) == "function" then pcall(LeaveChannelByName, chan) end
   Stream.Logging(false)
@@ -465,6 +542,16 @@ function Stream.Set(on)
 end
 
 ---------------------------------------------------------------------------------------------------- events, /dr stream
+-- #1411: the feed takes each record as the writer made it (wrapped here: core/Core.lua is at its size cap).
+local rec0 = DR.Rec
+function DR:Rec(kind, ...)
+  local s = Stream.path == "log" and self.session
+  local r = s and s.recs
+  local n = r and #r
+  rec0(self, kind, ...)
+  if n and r[n + 1] ~= nil then Stream.Rec(kind, r[n + 1]) end
+end
+
 local safe = function(fn) return DR.Safe("stream", fn) end
 DR:On("CHAT_MSG_CHANNEL", safe(function(_, text) if Stream.wait or (Stream.Test and Stream.Test.busy) then Stream.Echo(text, "channel") end end))
 DR:On("CHAT_MSG_WHISPER", safe(function(_, text) if Stream.Test and Stream.Test.busy then Stream.Echo(text, "whisper") end end))
@@ -490,12 +577,12 @@ DR:On("PLAYER_LOGIN", function()
   if Stream.On() and C_Timer and C_Timer.After then C_Timer.After(K.LOGIN_SEC, safe(function() if Stream.On() then Stream.Start() end end)) end
 end)
 
-local PATH_WORDS = { channel = "the private channel", whisper = "whispers to yourself" }
+local PATH_WORDS = { log = "the game's own log", channel = "the private channel", whisper = "whispers to yourself" }
 function Stream.StatusText()
-  if not Stream.On() then return "go live: off (/dr stream on; /dr stream test checks the chat log)" end
+  if not Stream.On() then return "live: off (/dr stream on; /dr stream test checks it)" end
   local how = PATH_WORDS[Stream.path or ""] or "not started"
   local ago = Stream.last and format(", last %d s ago", floor(GetTime() - Stream.last)) or ""
-  return format("go live: on, a line every %d s over %s (%d sent%s)%s", K.EVERY, how, Stream.seq, ago,
+  return format("live: on, a line every %d s over %s (%d sent%s)%s", K.EVERY, how, Stream.seq, ago,
     st().streamCombat == true and ", combat log on" or "")
 end
 
@@ -504,23 +591,23 @@ DR.commands.stream = function(rest)
   local a, b = tostring(rest or ""):lower():match("^(%S*)%s*(%S*)")
   if a == "on" or a == "off" then
     Stream.Set(a == "on")
-    say(a == "on" and "go live on: your page on the site follows you while the DingRush Uploader runs" or "go live off")
+    say(a == "on" and "live: on, your page on the website follows you while the DingRush Uploader runs" or "live: off")
   elseif a == "test" then
     if Stream.Test then Stream.Test.Run() end
   elseif a == "combat" and (b == "on" or b == "off") then
     st().streamCombat = b == "on" or nil
     if Stream.On() then Stream.Combat(b == "on") end
-    say("go live: combat log positions " .. b)
-  elseif a == "path" and (b == "auto" or b == "channel" or b == "whisper") then
+    say("live: combat log positions " .. b)
+  elseif a == "path" and (b == "auto" or b == "log" or b == "channel" or b == "whisper") then
     local id = Stream.Store()
     if id then id.path = b ~= "auto" and b or nil end
     if Stream.On() then
       Stream.Stop()
       Stream.Start()
     end
-    say("go live: path " .. b)
+    say("live: path " .. b)
   else
     say(Stream.StatusText())
-    if a ~= "" and a ~= "status" then say("usage: /dr stream on | off | test | combat on|off | path auto|channel|whisper") end
+    if a ~= "" and a ~= "status" then say("usage: /dr stream on | off | test | combat on|off | path auto|log|channel|whisper") end
   end
 end

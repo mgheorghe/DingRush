@@ -22,7 +22,7 @@ local function dialogNpc(kind, q)
   return f and f(kind, q) or nil
 end
 
--- the subzone and inside or out where you are now (nil, nil when unknown), for the qa / qt records
+-- the subzone and inside or out where you are now (nil, nil when unknown), for the qa / qt / v records
 local function where()
   local sub = GetSubZoneText and DR.Plain(GetSubZoneText())
   if type(sub) ~= "string" or sub == "" then sub = nil end
@@ -33,6 +33,12 @@ local function where()
     if v ~= nil then ind = v and 1 or 0 end
   end
   return sub, ind
+end
+
+-- a window opened at an NPC (#1444: with the subzone and indoors, for tools/hintgen.py's "Inside, ")
+local function visit(kind, id)
+  local m, x, y = Pos()
+  Rec("v", kind, id, m, x, y, where())
 end
 
 -- #369: XP the bar gained that no k/xo record names (discovery and the like): kept as the x record's last field.
@@ -142,6 +148,7 @@ function DR:OnSessionStart()
   if DR.PetSnapshot then DR.PetReset(); DR.PetQueue("login") end -- #498
   if DR.RepSnapshot then DR.RepReset(); DR:RepSnapshot("login") end -- #500
   if DR.GroupQueue then DR.GroupReset(); DR.GroupQueue() end -- #499
+  if DR.MountLogin then DR:MountLogin() end -- #1434
 end
 
 -- The planner's starting point, in the session table (not records) 2 s after login (the completed list can arrive
@@ -497,8 +504,8 @@ local function noteAttacker(unit)
   DR.lastAttacker = { name = name, level = DR.Num(UnitLevel, unit), t = GetTime(), player = pl }
 end
 
-local function scanTapped(f)
-  for _, p in ipairs(DR.Plates()) do
+local function scanTapped(f, plates)
+  for _, p in ipairs(plates) do
     if p.tapped and not p.dead and p.guid and not f.tapped[p.guid] then
       f.tapped[p.guid] = true
       f.nTapped = f.nTapped + 1
@@ -538,6 +545,7 @@ function DR:FightStart()
   end
   local hp, mp = DR.HealthPct("player"), DR.ManaPct("player")
   Recorder._.fight = { t0 = GetTime(), low = hp, kills = 0, tapped = {}, nTapped = 0, nextPlates = 0 }
+  if DR.Kills then DR.Kills.Sample() end
   local map, x, y = Pos()
   if spawn then Rec("c1", map, x, y, npc, tlvl, hp, mp, spawn) else Rec("c1", map, x, y, npc, tlvl, hp, mp) end
 end
@@ -548,11 +556,13 @@ function DR:FightSample()
   local hp = DR.HealthPct("player")
   if hp and (not f.low or hp < f.low) then f.low = hp end
   noteAttacker("target")
-  local now = GetTime()
+  local now, plates = GetTime(), nil
   if now >= f.nextPlates then
     f.nextPlates = now + K.PLATE_SAMPLE
-    scanTapped(f)
+    plates = DR.Plates()
+    scanTapped(f, plates)
   end
+  if DR.Kills then DR.Kills.Sample(plates) end -- #1410
 end
 
 function DR:FightKill()
@@ -563,6 +573,7 @@ end
 function DR:FightEnd()
   local f = Recorder._.fight
   if not f then Rec("c0") return end -- combat began before the login: nothing measured
+  if DR.Kills then DR.Kills.Sample(DR.Plates()) end -- #1410: the last mob's death ends the fight
   Recorder._.fight = nil
   f.t1 = GetTime()
   Recorder._.ending = f
@@ -676,7 +687,7 @@ DR:On("PLAYER_DEAD", function()
   if a and GetTime() - a.t > K.ATTACKER_RECENT then a = nil end
   local map, x, y = Pos()
   local i, q = routeStep()
-  Rec("dd", map, x, y, a and a.name, a and a.level, i, q)
+  Rec("dd", map, x, y, not (a and a.player) and a and a.name or nil, a and a.level, i, q) -- #1511: never a player's name
   if q and DR.WaitsLearn and not (a and a.player) then DR.WaitsLearn.Died(q, Recorder.DeathGap(a)) end -- #138
   spiritAt = nil
 end)
@@ -726,7 +737,7 @@ if type(TakeTaxiNode) == "function" then
 end
 
 DR:On("TAXIMAP_OPENED", function()
-  Rec("v", "taxi", npcID("npc"), Pos())
+  visit("taxi", npcID("npc"))
   taxiFrom = DR.Plain(GetRealZoneText and GetRealZoneText()) -- fl: the zone you board in, unless a node says more
   if not (C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and GetTaxiMapID) then return end
   local mapID = GetTaxiMapID()
@@ -816,7 +827,7 @@ local VISITS = {
 for event, kind in pairs(VISITS) do
   DR:On(event, function()
     local id = npcID("npc")
-    Rec("v", kind, id, Pos())
+    visit(kind, id)
     if DR.AdviceHit then DR:AdviceHit("npc", id) end
     if DR.StayWindow then DR:StayWindow(kind, true) end
   end)

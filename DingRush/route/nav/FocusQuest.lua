@@ -136,17 +136,14 @@ local function insideSpot(q, fb)
   return nil
 end
 
--- field "finishedBy" (turn-in: Nav.QuestieTurnin) or "startedBy" (giver: Nav.QuestieStart)
-local function questieSpot(q, field)
+-- fn(spot) for each world spawn of q's enders ("finishedBy") or givers ("startedBy"), NPCs and objects -> the ids, or nil
+local function eachSpot(q, field, fn)
   local GF = DR.GiverFix or {}
   local via = field == "startedBy" and GF.via and GF.via[q] -- #857: the giver appears where this NPC dies
   local fb = via and { { via } } or questieGet(DR.Data.Quests(), q, field)
   if type(fb) ~= "table" then return nil end
     -- Questie's ZoneDB, else the data plugin's area table (as Router's questie())
   local ZoneDB = DR.Data and DR.Data.Questie and DR.Data.Questie("ZoneDB") or nil
-  local pm, px, py = DR.Pos()
-  local here = pm and px and { map = pm, x = px, y = py } or nil
-  local best, bestD, any
   for kind, db in pairs({ [1] = _G.NpcDB, [2] = _G.ObjectDB }) do
     local ids = fb[kind]
     if type(ids) == "table" then
@@ -161,10 +158,7 @@ local function questieSpot(q, field)
               for _, p in ipairs(pts) do
                 local x, y = tonumber(p[1]), tonumber(p[2])
                 if x and y and x >= 0 and y >= 0 then
-                  local cand = { map = ui, x = x, y = y, npc = kind == 1 and id or nil, object = kind == 2 and id or nil }
-                  any = any or cand
-                  local d = here and Nav.PointDistance(here, cand)
-                  if d and (not bestD or d < bestD) then best, bestD = cand, d end
+                  fn({ map = ui, x = x, y = y, npc = kind == 1 and id or nil, object = kind == 2 and id or nil })
                 end
               end
             end
@@ -173,12 +167,30 @@ local function questieSpot(q, field)
       end
     end
   end
-  if best or any then return best or any end
-  return insideSpot(q, fb)
+  return fb
+end
+
+-- field "finishedBy" (turn-in: Nav.QuestieTurnin) or "startedBy" (giver: Nav.QuestieStart): the nearest
+local function questieSpot(q, field)
+  local pm, px, py = DR.Pos()
+  local here = pm and px and { map = pm, x = px, y = py } or nil
+  local best, bestD, any
+  local fb = eachSpot(q, field, function(cand)
+    any = any or cand
+    local d = here and Nav.PointDistance(here, cand)
+    if d and (not bestD or d < bestD) then best, bestD = cand, d end
+  end)
+  return best or any or fb and insideSpot(q, fb) or nil
 end
 function Nav.QuestieTurnin(q) return questieSpot(q, "finishedBy") end
 -- q's nearest giver (NPC or object spawn): dungeon mode places the quests the offline guide left out by it
 function Nav.QuestieStart(q) return questieSpot(q, "startedBy") end
+-- every giver of q in the world, not only the nearest (#1416): { { map, x, y, npc or object }, ... }
+function Nav.GiverSpots(q)
+  local out = {}
+  eachSpot(q, "startedBy", function(p) out[#out + 1] = p end)
+  return out
+end
 
 -- Ad-hoc steps for a quest the route doesn't cover, kept in nav.adhoc across reloads. The COMPLETE has no position
 -- (Live's "hunt" waypoint points at the nearest source mob); the TURNIN takes its NPC and spot from QuestieDB.
@@ -314,6 +326,7 @@ function Nav:FocusQuest(q, objs)
   if cur and cur.q == q then return false end
   if cur and cur.q and self:Sticky(cur.q) then return false end
   if self:HoldGround(cur) then return false end -- #162
+  if DR.Replan.Cave.Holds(self, cur, q) then return false end -- #1428: its kills count on the way to the deep one
   if self:NearHold(cur) then return false end -- a free action next to you comes first (#48)
   return self:FocusOn(q, objs, "objective progress")
 end
@@ -334,6 +347,7 @@ function Nav:ActiveFocus()
   end
   if self:NearHold(cur) then return false end -- a ready turn-in or accept next to you (#48)
   if self:HoldGround(cur) then return true end -- #162: the step you work here keeps NOW
+  if DR.Replan.Cave.Holds(self, cur, q) then return true end -- #1428
   local why = type(reason) == "string" and reason ~= "" and reason or "you're fighting for its objective"
   -- Live sends "kill Fetid Corpse" or "target Fetid Corpse".
   if why:find("^kill ") then why = "you're killing " .. why:sub(6)

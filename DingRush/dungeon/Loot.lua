@@ -112,7 +112,11 @@ end
 
 local function setSide(r, side)
   r.from = r.from or side -- the side the run began on: which gate you came in by
-  if r.side ~= side then r.side = side; if D.Dirty then D.Dirty("state") end end
+  if r.side == side then return end
+  r.side = side
+  local e = r.finished and D.Entry(r.key)
+  if e and D.BossLeft(e) then r.finished = nil end -- #1506: crossed to a side with bosses alive
+  if D.Dirty then D.Dirty("state") end
 end
 
 -- A creature seen inside: the first one of a side names yours; SIDE_MOBS different ones of another side in a row move it.
@@ -179,7 +183,21 @@ function D.OneDown(list, killed)
   return out
 end
 
-local function plain(b) return not b.trash and not b.rare and not b.optional and b.npc ~= nil end
+-- #1508: b.spare = quests that want this boss alive (Princess Moira): with one in your log, seen once per run, never needed.
+local function spared(b)
+  if not b.spare then return false end
+  local r = run()
+  for _, q in ipairs(b.spare) do
+    if questInLog(q) then
+      if r then r.spared = r.spared or {}; r.spared[b.npc] = true end
+      return true
+    end
+  end
+  return (r and r.spared and r.spared[b.npc]) and true or false
+end
+D.Spared = spared
+
+local function plain(b) return not b.trash and not b.rare and not b.optional and b.npc ~= nil and not spared(b) end
 
 local function nodeOf(map, b)
   local g = b and DR.DungeonWalk and DR.DungeonWalk[map]
@@ -252,9 +270,47 @@ local function kept(e, r, killed, last, nx)
   return memo.out
 end
 
+-- #1506: bosses that only a puzzle, an item or an event off the way brings (dungeon_boss_places.json: Atal'alarion's
+-- statues, the Avatar of Hakkar's summoning, Kirtonos's brazier); Goto.BOSS_ITEM adds Gahz'rilla.
+D.ABSENT = { [8580] = true, [8443] = true, [10506] = true }
+
+-- D.BossesLeft(e) -> the bosses of your side this run can still kill, a one-of group once. Never a rare, one that may
+-- not be there or a spared one; an optional one only for a quest in your log. A side not known, yours or his, counts.
+function D.BossesLeft(e)
+  local r = run()
+  local list = type(e.bosses) == "table" and e.bosses or NONE
+  local killed = D.OneDown(list, D.RunKilled(e))
+  local item = DR.Goto and DR.Goto.BOSS_ITEM or NONE
+  local out, grp = {}, {}
+  for _, b in ipairs(list) do
+    local npc = b.npc
+    if npc and not (b.trash or b.rare or D.ABSENT[npc] or item[npc]) and (not b.optional or needsBoss(b))
+      and not killed[npc] and not questBossDown(b) and not spared(b) and not (b.one and grp[b.one]) then
+      local s = sideOf(e.key, npc)
+      if not (s and r and r.side and s ~= r.side) then
+        out[#out + 1] = b
+        if b.one then grp[b.one] = true end
+      end
+    end
+  end
+  return out
+end
+
+-- nil: the run is over.
+function D.BossLeft(e) return D.BossesLeft(e)[1] end
+
+-- "2 bosses left: Hamhock, Bazil Thredd" and its short form, nil when none is.
+function D.LeftText(e)
+  local list, names = D.BossesLeft(e), {}
+  if #list == 0 then return nil end
+  for _, b in ipairs(list) do names[#names + 1] = tostring(b.name) end
+  local n = #list == 1 and "1 boss left" or (#list .. " bosses left")
+  return n .. ": " .. concat(names, ", "), n
+end
+
 -- #901: whether D:NextBoss names boss b (index i, from = D.LastDown) once it is the first alive; the route's bosses.
 function D.WillName(b, i, from)
-  if b.trash or b.rare or questBossDown(b) then return false end
+  if b.trash or b.rare or questBossDown(b) or spared(b) then return false end
   local need = needsBoss(b) ~= nil
   if b.optional and not need then return false end
   if type(from) ~= "table" then return i > (from or 0) or need end
@@ -315,6 +371,29 @@ function D:NextBoss(e)
     end
   end
   return nil
+end
+
+-- D.NearestLeft(e) -> boss, walk node: with no D:NextBoss left to name, the living boss of your side with the shortest walk
+-- from the last kill (#1462). A guess for the position estimate alone; nothing names it as the next boss.
+local left = {}
+function D.NearestLeft(e)
+  local map, r = tonumber(e.instance), run()
+  local list, seq = type(e.bosses) == "table" and e.bosses or NONE, type(r) == "table" and r.seq
+  if not (type(seq) == "table" and seq[1] and (r.key == nil or r.key == e.key) and D.WalkPath and DR.DungeonWalk and DR.DungeonWalk[map]) then return nil end
+  local sig = concat(seq, ",") .. "/" .. (r.side or 0)
+  if left.list == list and left.sig == sig then return left.boss, left.node end
+  left = { list = list, sig = sig }
+  local killed, at, best = D.OneDown(list, r.killed or NONE), nil, huge
+  for _, b in ipairs(list) do if b.npc and b.npc == seq[#seq] then at = nodeOf(map, b) end end
+  for _, b in ipairs(at and list or NONE) do
+    local s = b.npc and sideOf(e.key, b.npc)
+    if plain(b) and not killed[b.npc] and not questBossDown(b) and not (s and r.side and s ~= r.side) then
+      local node = nodeOf(map, b)
+      local _, yd = D.WalkPath(map, at, node)
+      if yd and yd < best then best, left.boss, left.node = yd, b, node end
+    end
+  end
+  return left.boss, left.node
 end
 
 -- #153: the locals the later parts use

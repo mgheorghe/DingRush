@@ -161,15 +161,18 @@ local function myLevel(Nav)
   return tonumber(plain(UnitLevel, "player")) or 1
 end
 
--- The party quest q needs: the route's quests[q].group, the log's suggestedGroup, an elite target
--- or a route objective flagged group (a duo); nil for a solo quest.
-local function groupNeed(Nav, q, info, elites)
+-- The party quest q needs: the route's quests[q].group, the log's suggestedGroup (#1429: of a group quest; known: it is
+-- one), an elite target or a route objective flagged group (a duo); nil for a solo quest.
+local function groupNeed(Nav, q, info, elites, known)
   local need = 0
   local qi = routeQuest(Nav, q)
   local g = type(qi) == "table" and tonumber(qi.group) or nil
   if g and g >= 2 then need = g end
   local sg = info and tonumber(DR.Plain(info.suggestedGroup)) or nil
-  if sg and sg >= 2 then need = max(need, sg) end
+  local W, T = DR.Waits, DR.Replan and DR.Replan.Tagged
+  if sg and sg >= 2 and (known or need >= 2 or W.IsGroup(q, T and T(q)) or W.Targets(q).elite) then
+    need = max(need, sg)
+  end
   if need == 0 and #elites > 0 then need = 2 end
   if need == 0 and type(qi) == "table" and type(qi.obj) == "table" then
     for _, o in ipairs(qi.obj) do if type(o) == "table" and o.group then need = 2 end end
@@ -198,7 +201,7 @@ local function entry(Nav, q, info, title)
   local need = groupNeed(Nav, q, info, elites)
   if not need then return nil end
   -- #233 (M5): the elite setting "solo" drops a quest that needs a group only for its elite target (advice only)
-  if #elites > 0 and DR.Pref and DR.Pref("elite") == "solo" and not groupNeed(Nav, q, info, {}) then return nil end
+  if #elites > 0 and DR.Pref and DR.Pref("elite") == "solo" and not groupNeed(Nav, q, info, {}, true) then return nil end
   title = title or (Nav.QuestName and Nav.QuestName(q)) or ("quest " .. q)
   local names = { title }
   local target = elites[1] and elites[1].name or nil

@@ -301,7 +301,7 @@ end
 local function questDef(kind, q, why, ref)
   local a = { type = kind, q = q, name = questName(q), note = why }
   if kind == "ACCEPT" then
-    local g = Nav.QuestieStart(q)
+    local g = DR.PlanPool and DR.PlanPool.Givers.Kept(q) or Nav.QuestieStart(q) -- #1416
     if g then
       a.npc, a.object, a.map, a.x, a.y = g.npc, g.object, g.map, g.x, g.y
       if g.inside then a.note = format("%s; inside %s", tostring(why), g.inside) end -- #899
@@ -324,12 +324,35 @@ local function questDef(kind, q, why, ref)
   return a
 end
 
--- #1291: the data knows quest q, lists nothing to do for it and its hand-in is outside: taking it is all its work. A
--- quest in the log goes by the log (objectivesDone); one handed in inside a dungeon keeps the step its run does.
+-- #1418: is all that quest q asks for (its objectives o) the one item that starts it or that its giver hands you: in
+-- your bags as you take it
+local function inHand(q, o)
+  local by, from, any = {}, qdb(q, "startedBy"), false
+  by[tonumber(qdb(q, "sourceItemId")) or 0] = true
+  for _, id in pairs(type(from) == "table" and type(from[3]) == "table" and from[3] or {}) do by[tonumber(id) or 0] = true end
+  by[0] = nil
+  for kind, v in pairs(o) do
+    if type(v) ~= "table" or kind ~= 3 and next(v) then return false end
+    for _, it in pairs(kind == 3 and v or {}) do
+      if not by[tonumber(type(it) == "table" and it[1] or it) or -1] then return false end
+      any = true
+    end
+  end
+  local n = any and qdb(q, "objCounts")
+  for _, c in pairs(type(n) == "table" and type(n[3]) == "table" and n[3] or {}) do if (tonumber(c) or 1) > 1 then return false end end
+  return any
+end
+
+-- #1291: the data knows quest q, lists nothing to do for it and its hand-in is outside: taking it is all its work (so too
+-- when it asks only for an item you get with it, #1418). A quest in the log goes by the log (objectivesDone); one handed
+-- in inside a dungeon keeps the step its run does.
 local function noWork(q)
   if inLog(q) or not qdb(q, "name") or qdb(q, "triggerEnd") then return false end
   local o = qdb(q, "objectives")
-  for _, v in pairs(type(o) == "table" and o or {}) do if type(v) ~= "table" or next(v) then return false end end
+  o = type(o) == "table" and o or {}
+  local bare = true
+  for _, v in pairs(o) do bare = bare and type(v) == "table" and not next(v) end
+  if not (bare or inHand(q, o)) then return false end
   return not DR.PlanPool.Runs.Inside(q, true)
 end
 Goto.NoWork = noWork

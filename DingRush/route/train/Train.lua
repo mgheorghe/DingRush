@@ -155,7 +155,7 @@ local K = {
   UTIL_LIFE = 10,     -- levels a utility rank is used (at most the levels left to 60)
   CITY_TRIPS = 1,     -- city trips per level a teleport replaces (trainer, bank, auction house; ESTIMATE)
   TELEPORT_SEC = 30,  -- a teleport's cast and loading screen
-  FIGHT_SHARE = 0.6,  -- Nodes.K.FIGHT_SHARE when Nodes isn't loaded: a gain's seconds are this share of a level
+  FIGHT_SHARE = 0.25, -- Nodes.K.FIGHT_SHARE when Nodes isn't loaded: a gain's seconds are this share of a level
 }
 Train.K = K
 
@@ -293,6 +293,14 @@ function Train.Rule(cls, spec, role, name, rank)
   return nil
 end
 
+-- The tree the want list weighs for: the picked leveling build's (#1455), else your talents'.
+local function picked() return DR.GearBuild and DR.GearBuild.Pick() end
+function Train.WantSpec()
+  local pick = picked()
+  local t = pick and pick.tree
+  return t and t:sub(1, 1):upper() .. t:sub(2):lower() or Train.Spec()
+end
+
 -- Your talent tree ("Protection"): the tree you have points in, else the route's spec, else nil.
 function Train.Spec()
   local L = DR.Live
@@ -305,9 +313,11 @@ function Train.Spec()
   return t:sub(1, 1):upper() .. t:sub(2):lower()
 end
 
--- new #65: the role the want list weighs for ("tank", "healer", "dps"): the settings page's (else the route's,
--- DR.Role), else the one role of your tree (DR.RoleWait.SpecRoles); nil when the tree has two (Feral) or none.
+-- new #65: the role the want list weighs for ("tank", "healer", "dps"): the picked build's, else the settings page's (else
+-- the route's, DR.Role), else the one role of your tree (DR.RoleWait.SpecRoles); nil when the tree has two (Feral) or none.
 function Train.Role(cls, spec)
+  local pick = picked()
+  if pick then return pick.role end
   local r = DR.Role and DR.Role(DR.Nav and DR.Nav.route)
   if r == "tank" or r == "healer" or r == "dps" then return r end
   local R = DR.RoleWait
@@ -387,7 +397,7 @@ local function secText(s)
   return format("%d s", s)
 end
 
--- A utility service priced: tier, gain, why.
+-- A utility service priced: tier, gain (as of the fight, to rank it), why, the share of the play it saves.
 function Train.Price(e, row, why)
   why = why or "utility"
   local L = num(e.level) or (DR.Nav and DR.Nav.MyLevel and DR.Nav.MyLevel()) or 30
@@ -406,7 +416,8 @@ function Train.Price(e, row, why)
   local levelSec = V and V.LevelSec and num(V.LevelSec(L)) or 3600
   local NK = DR.Nodes and DR.Nodes.K
   local share = NK and num(NK.FIGHT_SHARE) or K.FIGHT_SHARE
-  return "normal", max(K.MIN_GAIN, sec / (levelSec * share)), format("%s: about %s a level", why, secText(sec))
+  local gain = max(K.MIN_GAIN, sec / (levelSec * share))
+  return "normal", gain, format("%s: about %s a level", why, secText(sec)), gain * share
 end
 
 -- Your own pick per spell: right-click a service in the class trainer window to train or skip (every rank, this character:
@@ -451,6 +462,11 @@ function Train.Picks()
   end
   table.sort(out, function(a, b) return a.name < b.name end)
   return out
+end
+-- The leveling build changed (GearBuild.Changed): the want list again, and the marks of an open trainer window
+function Train.BuildChanged()
+  changed("you picked another leveling build")
+  if Train.classWindow and Train.Window then Train.Window.PaintAll() end
 end
 function Train.ClearPicks()
   if type(DingRushLog) ~= "table" or not DingRushLog.trainPick then return end
@@ -587,14 +603,14 @@ function Train:Plan(level, noWindow)
   local plan
   if list then
     local cls = classInfo()
-    local spec = Train.Spec()
+    local spec = Train.WantSpec()
     local role = Train.Role(cls, spec)
     local want, skips = {}, {}
     local named = false
     for _, e in ipairs(list) do
-      local tier, gain, why = Train.Want(e, cls, spec, role)
+      local tier, gain, why, play = Train.Want(e, cls, spec, role)
       local x = { name = e.name, rank = num(e.rank), level = num(e.level), cost = num(e.cost) or 0, spell = e.spell,
-        tier = tier, gain = gain, why = why }
+        tier = tier, gain = gain, why = why, play = play }
       if e.name then named = true end
       if tier == "skip" then skips[#skips + 1] = x else want[#want + 1] = x end
     end
@@ -842,4 +858,4 @@ end
 Train._ = {}
 Train._.GAIN, Train._.LEAVE, Train._.cache, Train._.num = GAIN, LEAVE, cache, num
 Train._.call, Train._.nav, Train._.classInfo, Train._.book, Train._.milestone = call, nav, classInfo, book, milestone
-Train._.names = names
+Train._.names, Train._.clock, Train._.CACHE_SEC = names, clock, CACHE_SEC

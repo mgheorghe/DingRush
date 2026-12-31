@@ -8,6 +8,7 @@ R("Plan", DR.Plan.K, {
   minHandins = "hand-ins|a visit of this many hand-ins or more is a stay|",
   guard = "s|play in a stay without XP or objective progress (#654) before moving on to the next stay|",
   exhaust = "switch|a stay reached with none of its planned hand-ins open moves on|",
+  awayBack = "switch|off the stay's land with no ride back, the Hearthstone back for its open quests is priced against going on (#1501)|gate, played (#1501)",
   backStay = "switch|a stay left by level comes back in its zone when its open hand-ins pay|",
   holdRoots = "switch|on an Atlas plan the hold lets the chain roots of a stay's hand-ins through|",
   itemBonus = "switch|the hold lets through a quest of no stay that an item started|",
@@ -31,6 +32,7 @@ R("Plan", DR.Plan.K, {
   gatherCurve = "switch|gathering on the curve: a learned gathering profession is planned|",
   craftCurve = "switch|a crafting goal's skill-ups, ranks and hours to its target are in the plan|#482",
   dropByPrice = "switch|a line may leave a quest of the stay when its price says so (off: the whole stage)|measured",
+  dropFrom = "level|dropByPrice acts from this level on (#1503)|",
   foldIn = "switch|off-plan quests of your log are folded in where they pay|",
   foldDone = "switch|a complete off-plan quest whose turn-in is on the way is folded in at any rung|measured",
   foldSide = "switch|an off-plan quest is folded in when every place of it is on the way (owner's decision)|measured",
@@ -256,13 +258,25 @@ R("PoolSearch", DR.PlanPool.K, {
   LNS_STOPS = "stops|stops one try of the repair takes out at most|",
   LNS_FIRST = "times|a pool's first search tries this many times as many neighbourhoods, in as much more time (#1383)|",
   LNS_FIRST_STOPS = "stops|and one try of it takes out this many stops at most|",
+  WAIT_SEC = "s|a search of the pool's order waits this long at most for the travel network and your position (#1510)|ESTIMATE",
   LNS_WORSE = "share|a repair try this much dearer than the order in work is still gone on from, falling to 0|ESTIMATE",
   GAIN_SEC = "s|the order in hand is replaced only by one that saves more than this|owner's rule (#1232)",
   GAIN_SHARE = "share|and more than this share of the time left|owner's rule (#1232)",
   MOVES = "switch|a bind, a Hearthstone or a flight that pays goes into a plan's route as a step with its minutes|",
   BINDS = "binds|binds put into one order at most|",
+  BIND_INNS = "inns|a search orders its line round a bind at this many inns, before it knows that the bind pays (#1417); 0: none|",
   BIND_GAIN = "s|a bind goes into a plan's order when it saves at least this, its own time taken off|ESTIMATE",
   FLY_GAIN = "s|a flight is a step of its own when it saves at least this over the way on foot|ESTIMATE",
+})
+-- #1416: a quest with several givers in a plan (route/PlanPoolGivers.lua).
+R("PlanGivers", DR.PlanPool.Givers.K, {
+  ON = "switch|a plan's quest with several givers keeps the giver its order was made with; 0: the nearest at every build|",
+  SEARCH = "switch|the search of the plans' order tries a quest's other givers|",
+  MOST = "givers|givers of one quest the search tries at most, the nearest ones|ESTIMATE",
+  SAME_YD = "yd|givers this close are one choice; this far from a giver you have left it|ESTIMATE",
+  THERE_YD = "yd|this close to a giver with its quest still to take you are at it|ESTIMATE",
+  THERE_SEC = "s|this long at a giver that gives nothing, then left: it is not there, another one is taken|ESTIMATE",
+  GUESS = "switch|a plan's step with no known place goes to a stop the route makes in its zone; 0: the middle of the zone|",
 })
 -- #1336: what a plan's steps need with you (route/PlanPoolCost.lua, Pool.Items).
 R("PlanItems", DR.PlanPool.Items.K, {
@@ -280,6 +294,24 @@ R("PlanHold", DR.PlanHold.K, {
 -- #1232: the flip counter (data/RecorderFlips.lua).
 R("RecorderFlips", DR.Recorder.FlipK, {
   EVENT_SEC = "s|a change of NOW this soon after an event is the event's, else it is a flip|ESTIMATE",
+})
+-- #1450: group loot records (data/RecorderRolls.lua).
+R("RecorderRolls", DR.Recorder.RollK, {
+  GOT_MIN = "quality|in an instance, another's loot without a roll is recorded (rw got) from this quality up|",
+  WON_SEC = "s|the winner's \"receives loot\" line this soon after the win is the same item, not a second record|",
+})
+R("RecorderKills", DR.Kills.K, {
+  CAP = "level|from here a kill gives no XP, so the recorder counts it itself (kn, #1410)|",
+  KEEP = "mobs|remembered before the older half is forgotten|",
+  LOOT_AFTER = "s|a corpse looted this long after a fight can still be your kill|ESTIMATE",
+  SKIN_CAST = "s|a loot window this soon after Skinning is a skin, no kill|ESTIMATE",
+  RECAP_TRY = "s|between reads of the death recap (dk)|",
+  RECAP_TRIES = "reads|the recap can fill a moment after the death|",
+  RECAP_OLD = "s|an older killing blow is the death before's|",
+})
+R("Journey", DR.Journey.K, {
+  WHOLE = "s|counting that began this soon into a level still has the whole level (#1410)|",
+  DING_SAME = "s|a kill or quest this soon after a level-up is the one that gave it|",
 })
 -- #1233: group steps of the plans' dungeon runs (route/PlanPoolGroup.lua).
 R("PlanGroup", DR.PlanGroup.K, {
@@ -328,6 +360,7 @@ R("UIBags", DR.UI.BagsK, {
 
 -- #1309: a healer's mana in a boss fight (gear/HealMana.lua); CAST_REGEN_LOSS (TunablesReg2.lua) stays everyone else's.
 R("GearMath", DR.GearMath.K, {
+  GAP_S = "s|one solo fight to the next pull, no stop (#1470): the median of 2,020 recorded gaps up to 120 s|measured",
   HEAL_REGEN_LOSS_RAID = "x|share of a raid healer's spirit regeneration lost to casting: 5% of the fight is out of the five second rule|ESTIMATE",
   HEAL_REGEN_LOSS_DUNGEON = "x|the same in a dungeon boss fight: 15% of it|ESTIMATE",
   HEAL_RAID_BUFFS = "x|share of a raid's mana buffs a healer has: Wisdom, Kings, Intellect, Mark, Divine Spirit|ESTIMATE",

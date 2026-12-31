@@ -235,6 +235,7 @@ end
 commands.debug = function()
   DingRushDB.settings.debug = not DingRushDB.settings.debug
   say("debug " .. (DingRushDB.settings.debug and "on" or "off"))
+  if DingRushDB.settings.debug and DR.MountLine then DR:MountLine() end -- #1434
 end
 
 commands.mark = function(rest)
@@ -258,7 +259,7 @@ DR.COMMAND_HELP = {
   sync = "- re-read your quest log",
   reroute = "- put the closer steps first", ask = "<question> - save a snapshot for Claude and reload",
   pace = "- XP/h against the plan", auto = "- toggle auto accept and hand-in (Shift bypasses)",
-  arrow = "auto | journeys | tomtom | both | dingrush - how the way is shown", focus = "on | off - Questie focus on the current quest",
+  arrow = "auto | journeys | tomtom | both | dingrush - how the way is shown; show | hide - the arrow on or off", focus = "on | off - Questie focus on the current quest",
   leave = "- put the current quest off, come back later", why = "- what NOW and NEXT are worth, the last decisions",
   plan = "[n | tail [n] | status | stays | log [n] | values | set <name> <value> | perf | dungeon [set <NAME> <value>]] - the "
     .. "plan: its stays, or stay n's quests, grinds and hand-ins, the tail table of the next n stays, its status, decisions, "
@@ -273,10 +274,11 @@ DR.COMMAND_HELP = {
   ["dungeon!"] = "<name> - that dungeon alone", class = "[<class> | off] - class mode: every class quest, by chain, with your state", role = "[auto | tank | healer | dps | tank+healer] - the role you group as",
   sell = "[reset] - the items you kept at a merchant", cleanup = "[reset] - quests worth dropping",
   prof = "[on | off | smart | all] - the professions tile", here = "[on | off] - the Here tile", lock = "[on | off] - lock the window",
-  live = "[on | off] - live hints and their status", stream = "[on | off | test | combat on|off | path auto|channel|whisper] - Go live: status lines through the chat log for the uploader; test: which lines reach the log",
+  live = "[on | off] - live hints and their status", stream = "[on | off | test | combat on|off | path auto|channel|whisper] - Live on the website: status lines through the chat log for the uploader; test: which lines reach the log",
   gather = "[where | soft|nudge|sound|track on | off] - where to gather here, gathering helpers and status",
   profession = "mining|herbalism [<node>] | skinning [<leather>] | off - profession mode: node to node (or beast to beast) for the most skill (or that node/leather and up)",
   radar = "[on | off | add <name> | remove <name>] - the named-mob radar", skin = "[on | off] - skinning marks",
+  journey = "[on | off] - your levels: time, kills, quests and deaths; on, off: the chat line at a level-up",
   uploadnote = "[on | off] - the chat line to upload your play",
   bank = "[show | <name> | me] - the bank alt of this realm", market = "- the AH: what sells, the set pieces to buy, the mail that waits", account = "[send | take | helper] - your other characters as last seen, the helper's list", map = "[on | off] - the route on the world map",
   setup = "[back] - what a fresh character still needs", overrides = "[clear] - what you told the router",
@@ -296,6 +298,7 @@ DR.COMMAND_HELP = {
 -- first words, num = a number too, list = a list of numbers ("4128,+4126"), second = the allowed second words (after
 -- those in `with`, when it is given).
 DR.COMMAND_ARGS = {
+  journey = { words = { "on", "off" }, usage = "on | off" },
   map = { words = { "on", "off" }, usage = "on | off" }, skin = { words = { "on", "off" }, usage = "on | off" },
   live = { words = { "on", "off", "test" }, usage = "on | off | test" }, perf = { words = { "all", "reset", "chat" }, usage = "all | reset | chat" },
   overrides = { words = { "clear" }, usage = "clear" }, setup = { words = { "back" }, usage = "back" },

@@ -291,6 +291,7 @@ local function buyPrice(id)
   local sell = C and C.SellPrice and tonumber((C.SellPrice(id))) or nil
   return sell and sell > 0 and sell * 4 or nil
 end
+Nodes.BuyPrice = buyPrice
 
 -- Every weapon worth a master's stop: the bags', and the index's as quest rewards on this plan, from a vendor
 -- or on the auction house. Sorted by share, best first.
@@ -424,16 +425,16 @@ end
 
 -- #159: what a weapon saves over WEAPON_LEVELS levels from the stop on: until the skill is up (Nodes.SkillUp) its DPS
 -- part lands at the time-weighted share below the cap, after that at full worth. Returns the seconds saved (negative:
--- it costs), the kill speed during and after the skill-up, the skill-up's play seconds.
+-- it costs), the share of play it takes off during and after the skill-up (#1424: of the fighting only), its play seconds.
 function Nodes.WeaponSaving(c, level)
   local fight, mbar = Nodes.SkillUp(level, c.ranged)
   local play = fight / K.FIGHT_SHARE
   local horizon = levelSec(level) * K.WEAPON_LEVELS
   local wt = c.share / max(0.001, min(1, c.gain)) -- the class's weight of this slot in a kill
-  local full = c.share / (1 + c.share) -- a kill takes 1 / (1 + share) of the time
+  local full = K.FIGHT_SHARE * c.share / (1 + c.share) -- a kill takes 1 / (1 + share) of the time
   local gEff = (1 + c.gain) * (1 - (c.dpsPart or 1) * (1 - mbar)) - 1 -- the loadout's gain while the skill is low
   local sEff = max(K.SHARE_LOW, wt * min(1, gEff))
-  local early = sEff / (1 + sEff)
+  local early = K.FIGHT_SHARE * sEff / (1 + sEff)
   local tu = min(play, horizon)
   return full * (horizon - tu) + early * tu, early, full, play
 end
@@ -496,8 +497,9 @@ function Nodes.Weapon(P)
   local than = tostring(c.than or "one you use")
   local s = { type = "TRAIN", node = "weapon", npc = m.npc, name = m.name, map = m.map, x = m.x, y = m.y,
     weapon = c.sub, skill = c.skill, item = c.item, src = c.src, fee = best.fee, price = c.price, cost = best.copper,
-    minutes = floor(w / 6 + 0.5) / 10, speed = speed, v = floor(best.saving + 0.5) }
-  -- (C2) its value: the quicker kills past the skill-up over WEAPON_LEVELS levels; the fee and the price are on its
+    minutes = floor(w / 6 + 0.5) / 10, speed = speed,
+    v = floor(Nodes.PastPlan(P, best.saving, speed, c.lo) + 0.5) }
+  -- (C2) its value: the saving over WEAPON_LEVELS levels past the plan's own kills (#1435: `speed` has those); the fee and the price are on its
   -- clock (w, at your time's value), so they are not in v again (D6)
   s.vp = { weapon = s.v }
   -- #159: "[Train] Polearms at Woo Ping for Gutrender" on the step rows, the why on hover

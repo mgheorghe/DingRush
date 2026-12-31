@@ -367,6 +367,10 @@ function Nav:SkipSatisfied(catchUp, how)
     local s = self.steps[i]
     if s.q and DR.ProfGate and DR.ProfGate.Waits(s) then
       i = i + 1 -- #1394: a skill quest's hand-in before the log says complete, or its crafts with the mats gone
+    elseif DR.Market and DR.Market.AskOnly and DR.Market.AskOnly(s) then
+      local ok, err = pcall(DR.Market.Ask, s) -- #1421: nothing to mail: the alt is asked, the route goes on
+      if not ok then DR:Error("market ask", err) end
+      i = i + 1
     elseif not condFails(s.cond) and self:Satisfied(s, i == start, i) then
       if s.type == "NOTE" and s.note then self:AddTip(s.note) end
       if s._focus and s.q then self.doneQuests[s.q] = true end -- (c): its turn-in next, then re-sequence

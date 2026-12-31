@@ -10,7 +10,7 @@ local type, pairs, ipairs, pcall, tonumber, tostring, select = type, pairs, ipai
 local Pos = { K = { NP_YD = 20, NEAR_YD = 10, FOLLOW_YD = 28, KILL_MELEE_YD = 8, KILL_RANGED_YD = 36, KILL_SEC = 3,
   WANDER_YD = 6, STEP_YD = 2, MAX_CAND = 200, RUN_YDS = 7, DRIFT = 0.15, TICK = 0.5, LEARN_YD = 50, ZONE_PAD = 20,
   ZONE_MIN = 3, DT_MAX = 2, PROBES = 3, PROBE_SEC = 5, SEED_YD = 10, RESTORE_SEC = 300, OUT_SEC = 600, BOSS_YD = 25,
-  PULL_YD = 30, YOU_YD = 8, ROUTE_DRIFT = 0.15, ROUTE_MAX = 100, DOOR_YD = 8,
+  PULL_YD = 30, YOU_YD = 8, ROUTE_DRIFT = 0.15, GUESS_DRIFT = 0.3, ROUTE_MAX = 100, DOOR_YD = 8,
   DOOR_SEC = 15, JUMPS = 60, NAV_SEC = 1, TURN_FRAMES = 6000, TURN_IDLE_SEC = 0.5,
   NPC_YD = 6, LOOT_YD = 30, WATER_YD = 10, WATER_WIN = 40, WATER_STEP = 2 } } -- docs: Loaded.lua
 D.Pos = Pos
@@ -154,7 +154,8 @@ end
 
 -- Pos.Goal(map, e) -> walk node, boss, direct: the first boss still to kill, in D:NextBoss's order, that the walk graph
 -- places (its node, else the node nearest its room's anchor, as the map's route); direct: it is the card's next boss.
-function Pos.Goal(map, e)
+-- orGuess (the estimate's own leg): with none left to name, the nearest living one, and a fourth value true (#1462).
+function Pos.Goal(map, e, orGuess)
   local g = DR.DungeonWalk and DR.DungeonWalk[map]
   if not (g and e and D.OneDown) then return nil end
   local list = type(e.bosses) == "table" and e.bosses or {}
@@ -168,13 +169,17 @@ function Pos.Goal(map, e)
       if to then return to, b, nth == 1 end
     end
   end
+  if orGuess and nth == 0 and D.NearestLeft then
+    local b, to = D.NearestLeft(e)
+    if b then return to, b, false, true end
+  end
   return nil
 end
 
 -- Pos.Leg(map, e, x, y, z) -> {pts, z, nodes, at = 0, len, who, npc, direct}: the walk from x, y to Pos.Goal's boss,
 -- never back to a node behind you first (nodes: its walk nodes); nil without a graph, a boss with a place or a way.
 function Pos.Leg(map, e, x, y, z)
-  local to, nb, direct = Pos.Goal(map, e)
+  local to, nb, direct, guess = Pos.Goal(map, e, true)
   local g = to and DR.DungeonWalk[map]
   local here = to and walkNode(map, x, y, z)
   local path = here and D.WalkPath and D.WalkPath(map, to, here) -- the boss's cached tree; reversed below
@@ -191,15 +196,15 @@ function Pos.Leg(map, e, x, y, z)
     pts[#pts + 1], pts[#pts + 2], zs[#zs + 1], nodes[#nodes + 1] = n[2 * k - 1], n[2 * k], gz[k], k
     len = len + dist(pts[#pts - 3], pts[#pts - 2], pts[#pts - 1], pts[#pts])
   end
-  return { pts = pts, z = zs, nodes = nodes, at = 0, len = len, who = nb.name, npc = nb.npc, direct = direct }
+  return { pts = pts, z = zs, nodes = nodes, at = 0, len = len, who = nb.name, npc = nb.npc, direct = direct, guess = guess }
 end
 
 -- Pos.Follow(map, e, st, dt, speed, cap) -> true when it moved st (#880): no facing but moving, the estimate walks
 -- Pos.Leg (a new one when its boss changes, #1088) by the distance run, stops at its end and carries the height (#1004);
--- the radius grows ROUTE_DRIFT per yard up to cap. A fix is a new st: a new leg.
+-- the radius grows ROUTE_DRIFT (a guessed boss's leg: GUESS_DRIFT) per yard up to cap. A fix is a new st: a new leg.
 function Pos.Follow(map, e, st, dt, speed, cap, zone, reach)
   if not (st and dt and dt > 0 and speed and speed > 0) or st.r > K.ROUTE_MAX or st.src == "area" then return false end
-  local _, nb = Pos.Goal(map, e)
+  local _, nb = Pos.Goal(map, e, true)
   local who = nb and nb.name
   if st.followWho ~= who then st.follow, st.followWho = nil, who end
   local f = st.follow
@@ -210,7 +215,7 @@ function Pos.Follow(map, e, st, dt, speed, cap, zone, reach)
     if not f then return false end
   end
   if f.at >= f.len then -- at the boss: off the route, plain reckoning
-    if st.src == "route" then st.src, st.who = "reckon", nil end
+    if st.src == "route" or st.src == "guess" then st.src, st.who = "reckon", nil end
     return false
   end
   local step = min(dt, K.DT_MAX)
@@ -224,15 +229,15 @@ function Pos.Follow(map, e, st, dt, speed, cap, zone, reach)
   f.at = f.at + d
   f.far, f.farAt = min(f.len, max(far, f.at)), f.at
   st.x, st.y, st.z = along(f, f.at)
-  st.src, st.who = "route", f.who
-  st.r = max(st.r, min(st.r + d * K.ROUTE_DRIFT, cap or huge))
+  st.src, st.who = f.guess and "guess" or "route", f.who
+  st.r = max(st.r, min(st.r + d * (f.guess and K.GUESS_DRIFT or K.ROUTE_DRIFT), cap or huge))
   return true
 end
 
 -- Pos.Ahead(st) -> the walk nodes of st's leg from the estimate to the farthest the yards run can have carried you
 -- (#1375); nil off a route, or with none in between.
 function Pos.Ahead(st)
-  local f = st and st.src == "route" and st.follow
+  local f = st and (st.src == "route" or st.src == "guess") and st.follow
   if type(f) ~= "table" or not f.far or f.farAt ~= f.at or f.far <= f.at then return nil end
   local out, s, pts = {}, 0, f.pts
   for q = 1, #f.nodes do
@@ -589,7 +594,7 @@ function Pos.Tick(now)
     state.st, state.map, state.hits = seed(map, spawns, sv, epoch), map, {}
     state.zone, state.down, state.room, Pos.blind = nil, nil, nil, nil
     if state.st then Pos.Count(sv, "seed") end
-    if Pos.Fight then Pos.Fight.Seed(map, state.st) end
+    if Pos.Fight then Pos.Fight.Seed(map, state.st, sv and sv.last) end
   end
   local dt = state.t and now and (now - state.t) or 0
   state.t = now
@@ -601,12 +606,15 @@ function Pos.Tick(now)
   local areaR = boxes and Pos.AreaR(boxes)
   if not areaR then boxes = nil end
   local speed, cap = DR.Speed and DR.Speed(), areaR or Pos.MapR(map)
+  local T = Pos.Trace -- #1375: the run's trace (PosTrace.lua)
+  if T then T.Before(map, state.st) end
   local reach = speed -- #1375: outside a fight every yard run can be a yard of the route
   if Pos.Fight then speed = Pos.Fight.Run(speed, dt) end -- #1091: a yard run in a fight is not a yard of progress
   if Pos.Fight and Pos.Fight.on then reach = speed end
   if state.st and not (not facing and Pos.Follow(map, e, state.st, dt, speed, cap, boxes and zone, reach)) then
     Pos.Reckon(state.st, dt, facing, speed, cap)
   end
+  if T then T.Mark(state.st) end
   local zb = sv and sv.zones[zone]
   if zb and (zb.n or 0) < K.ZONE_MIN then zb = nil end
   local obs, nk = Pos.Observe(spawns, sv, map)
@@ -652,7 +660,7 @@ function Pos.Tick(now)
   -- new sub-zone keeps it
   local s = state.st
   local pinned = s and s.src == "area" and s.zone == zone
-  local agree = s and s.src == "route" and boxes and boxDist(boxes, s.x, s.y) <= s.r
+  local agree = s and (s.src == "route" or s.src == "guess") and boxes and boxDist(boxes, s.x, s.y) <= s.r
   if boxes and not fix and not bf and not pf and not df and not ff and not xf and (not s or (state.zone and state.zone ~= zone and not agree)
     or (not pinned and s.r >= areaR - 1e-9) or (s.src ~= "door" and boxDist(boxes, s.x, s.y) > s.r)) then
     local rf = s and Pos.Room and Pos.Room.Place(map, e, s, zone) -- #1098: on the leg's stretch through the room first
@@ -667,9 +675,11 @@ function Pos.Tick(now)
   end
   if boxes then state.zone = zone end
   local st = state.st
+  if T then T.After(map, st, now or 0, zone) end
   if st and sv then
     local l = sv.last or {}
     l.x, l.y, l.z, l.r, l.t = st.x, st.y, st.z, st.r, epoch
+    if Pos.Fight then l.o, l.i = Pos.Fight.odoOut, Pos.Fight.odoIn end -- #1461: the yards run since entering
     sv.last = l
   elseif not st then
     local fn = (C_CVar and C_CVar.GetCVar) or _G.GetCVar
@@ -702,7 +712,7 @@ function Pos.OnLeaving()
 end
 
 -- D.MapPos() -> wx, wy, radius_yd, source ("game", "entry", "restored", "plates", "kill", "pull", "you", "door",
--- "route", "reckon", "area", "fight", "npc", "water", "room"), height wz (nil unknown), the boss or room it names (kill, pull, route, door); nil outside.
+-- "route", "guess", "reckon", "area", "fight", "npc", "water", "room"), height wz (nil unknown), the boss or room it names (kill, pull, route, guess, door); nil outside.
 function D.MapPos()
   local st = state.st
   if not st then return nil end
@@ -720,6 +730,7 @@ function D.MapPosWords(src, who)
   if src == "kill" then return w and ("estimated from the " .. w .. " kill") or "estimated from your last kill" end
   if src == "pull" then return w and ("estimated from the " .. w .. " pull") or "estimated from a boss pull" end
   if src == "route" then return "estimated along the route" .. (w and (" to " .. w) or "") end
+  if src == "guess" then return "a guess" .. (w and (", on the way to " .. w .. ", the nearest boss left") or "") end
   if src == "npc" then return w and ("at " .. w .. ", whom you spoke to") or "at the one you spoke to" end
   if src == "area" and Pos.blind then return "estimated from the room and your kills" end -- #866: no plate can fix here
   return WORDS[src] or "estimated"
@@ -731,6 +742,9 @@ function D.MapPosNote()
   local st = state.st
   if st and st.door and state.t and st.doorT and state.t - st.doorT <= K.DOOR_SEC then
     return "You just came through the door from " .. (D.The and D.The(st.door) or st.door) .. "."
+  end
+  if st and st.src ~= "area" and st.r > K.ROUTE_MAX and state.map and not Pos.Goal(state.map, D.Here and D:Here(), true) then
+    return "No boss is left to walk to, so your place is not known." -- #1462
   end
   return Pos.blind and "Here only kills and doorways place you." or nil
 end

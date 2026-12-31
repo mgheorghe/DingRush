@@ -259,7 +259,7 @@ end
 
 -- Each talent group's spec and ranks; no spec for a group with no points, no points either for one that can't be read.
 -- A client without the old talent API and no spec known yet: the class's first spec, the one it levels as.
-local function groups(doc)
+local function groupsOf(doc)
   local T = DR.Talents
   local out, known = {}, false
   for g = 1, T.Groups() do
@@ -271,6 +271,30 @@ local function groups(doc)
     return { { group = T.Group(), spec = (doc.spec_order or {})[1], talents = {} } }
   end
   return out
+end
+
+-- #1415: the same with the picked leveling build as the main group's spec: its own points when they are in the build's
+-- tree, else none (gear/Sheet.lua then fills in the standard build). real: what the talents said.
+local function groups(doc)
+  local out, B = groupsOf(doc), DR.GearBuild
+  local pick = B and B.Pick()
+  if not (pick and G.spec_row(doc, pick.key)) then return out end
+  local at, own = B.Group()
+  for _, g in ipairs(out) do
+    if g.group == at then
+      g.real, g.picked = { spec = g.spec, talents = g.talents }, pick
+      g.spec, g.talents = pick.key, own and g.talents or {}
+    end
+  end
+  return out
+end
+local function mainOf(list)
+  for _, g in ipairs(list) do if g.picked then return g end end
+  return list[1]
+end
+local function talentsOf(list, name)
+  for _, g in ipairs(list) do if g.spec == name then return g.talents end end
+  for _, g in ipairs(list) do if g.real and g.real.spec == name then return g.real.talents end end
 end
 
 local function liveSheet()
@@ -430,8 +454,8 @@ function GM:Kept()
   for _, g in ipairs(groups(doc)) do
     if g.spec then
       local _, row = G.spec_row(doc, g.spec)
-      local role = (row and row.role) or "dps"
-      out[#out + 1] = { name = g.spec, key = g.spec, role = role, icon = ICON[role] or "sword",
+      local role = g.picked and g.picked.role or (row and row.role) or "dps"
+      out[#out + 1] = { name = g.picked and g.picked.label or g.spec, picked = g.picked, key = g.spec, role = role, icon = ICON[role] or "sword",
         group = g.group, talents = g.talents }
     end
   end
@@ -441,47 +465,48 @@ end
 local function liveChar(spec)
   local class, race, level = playerBits()
   if not class then return nil end
-  local specName, talents
-  if type(spec) == "table" then specName, talents = spec.key or spec.name, spec.talents
+  local specName, talents, picked
+  if type(spec) == "table" then specName, talents, picked = spec.key or spec.name, spec.talents, spec.picked
   elseif type(spec) == "string" then specName = spec end
   local doc = M.Ensure(class)
   if not (specName and G.spec_row(doc, specName)) then
-    local g = groups(doc)[1]
-    specName = g and g.spec
+    local g = mainOf(groups(doc))
+    specName, picked = g and g.spec, g and g.picked
     talents = talents or (g and g.talents)
   end
   if not specName then return nil end
-  if talents == nil then
-    for _, g in ipairs(groups(doc)) do
-      if g.spec == specName then talents = g.talents break end
-    end
-  end
+  if talents == nil then talents = talentsOf(groups(doc), specName) end
   local items = worn()
   if #items == 0 then items = nil end
-  return M.Character(race, class, specName, level, {
+  local char = M.Character(race, class, specName, level, {
     items = items, talents = talents, live = liveSheet(), defaults = items == nil,
     pvp_type = DR.GearSettings and DR.GearSettings.PvpType and DR.GearSettings.PvpType() or nil,
   })
+  char.picked = picked
+  return char
 end
 
 -- #1047: the model's spec of a talent tree ("Feral Combat", "beast_mastery") with its group's talents, none when no
--- group has it; a tank's Feral is the Bear. Without a tree the first group's. nil: no gear data for the class.
+-- group has it; a tank's Feral is the Bear. Without a tree the picked build's (#1415), else the first group's. nil: no gear data for the class.
 function GM.SpecOf(tree, role)
   local class = playerBits()
   if not class then return nil end
   local ok, doc = pcall(M.Ensure, class)
   if not (ok and doc) then return nil end
   local list = groups(doc)
-  local name = matchSpec(doc, tree)
+  local name, main = matchSpec(doc, tree), mainOf(list)
+  local pick = main and main.picked
   for _, n in ipairs(not name and doc.spec_order or {}) do -- (a tree the data lacks: the role's first spec)
     if not name and tree and role and doc.specs[n].role == role then name = n end
   end
-  name = name or (list[1] and list[1].spec) or (doc.spec_order or {})[1]
+  name = name or (main and main.spec) or (doc.spec_order or {})[1]
   if not name then return nil end
-  local talents = {}
-  for _, g in ipairs(list) do if g.spec == name then talents = g.talents break end end
+  if pick and not role and (name == pick.key or name == matchSpec(doc, pick.tree)) then role = pick.role end
+  local tree1 = name
   if role == "tank" and name == "Feral" and G.spec_row(doc, "Bear") then name = "Bear" end
-  return { name = name, key = name, role = role or (doc.specs[name] or {}).role, talents = talents }
+  role = role or (doc.specs[name] or {}).role
+  return { name = name, key = name, role = role, talents = talentsOf(list, name) or talentsOf(list, tree1) or {},
+    picked = pick and name == pick.key and role == pick.role and pick or nil }
 end
 
 -- The sliders' shares in the model's constants (#1047); nil at the defaults: the model's own
@@ -552,15 +577,16 @@ local function verdict(char, left, right, item, wornItem, ctx, quick, pause)
     proc = (procWorth(item) - procWorth(wornItem)) / den } }
 end
 
--- #824: the gear page's mix (DR.GearSettings.Mix) and its words; mix overrides it (a test, a second opinion)
-local function mixNow(mix)
+-- #824: the gear page's mix (DR.GearSettings.Mix) and its words; mix overrides it (a test, a second opinion).
+-- who: the spec or character scored; a picked tank or healer build is scored for its role (GS.Mix, #1415)
+local function mixNow(mix, who)
   local GS = DR.GearSettings
-  mix = mix or (GS and GS.Mix and GS.Mix()) or { { priority = "questing", w = 1 } }
+  mix = mix or (GS and GS.Mix and GS.Mix(who and who.picked)) or { { priority = "questing", w = 1 } }
   return mix, GS and GS.MixLabel and GS.MixLabel(mix) or mix[1].priority
 end
 GM.MixNow = mixNow
 local function blended(char, mix, fn)
-  local list, label = mixNow(mix)
+  local list, label = mixNow(mix, char)
   local got = M.Blend(char, list, ctxNow(), fn)
   if got then got.label = label end
   return got
@@ -643,7 +669,7 @@ local function atShare(spec, m, role)
   if not char then return nil end
   char.role = role or char.role
   if not m then
-    for _, x in ipairs((mixNow())) do if not m or x.w > m.w then m = x end end
+    for _, x in ipairs((mixNow(nil, char))) do if not m or x.w > m.w then m = x end end
   end
   char.purpose = M.PriorityPurpose(m.priority, M.RoleOf(char), char.pvp_type)
   if m.priority == "pvp" then for i, it in ipairs(char.items) do char.items[i] = M.Effects.ForPvp(it) end end
@@ -653,7 +679,7 @@ end
 -- The gains are the mix's weighted sum (#824); the goal is the main share's. mix: another one than the settings' (#950).
 -- pause: the gear scan job's, after each goal (#1012)
 function GM:Gains(spec, items, mix, pause)
-  local list = mixNow(mix)
+  local list = mixNow(mix, type(spec) == "table" and spec or nil)
   local main = list[1]
   for _, x in ipairs(list) do if x.w > main.w then main = x end end
   local out, goal = {}, nil
@@ -717,9 +743,9 @@ local function pvpFor(tree, role)
   local ok, doc = pcall(M.Ensure, (playerBits())) -- (no gear data for the class: no score)
   local name = ok and doc and G.spec_row(doc, tree)
   if not name then return false end
-  local talents = {}
-  for _, g in ipairs(groups(doc)) do if g.spec == name then talents = g.talents break end end
+  local list, tree1 = groups(doc), name
   if role == "tank" and G.spec_row(doc, "Bear") == "Bear" and name == "Feral" then name = "Bear" end
+  local talents = talentsOf(list, name) or talentsOf(list, tree1) or {}
   local char, ctx = atShare({ key = name, talents = talents }, PVP)
   if not char then return false end
   for _, it in ipairs(char.items) do it.id = it.id or tonumber(tostring(it.link):match("item:(%d+)")) or 0 end

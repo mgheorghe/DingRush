@@ -8,6 +8,7 @@ The quests, NPCs, objects and items in this folder are DingRush's quest brackets
 - Drop Tables by valcheffnet (data CC BY-SA 4.0): CC BY-SA 4.0, one-way compatible with GPL-3.0; owner, 21 Dec 2026 (#1075), https://github.com/valcheffnet/DropTables
 - Data from Efficient Games (EG Link output), licensed under CC BY 4.0: CC BY 4.0; owner, 21 Dec 2026 (#1075), https://github.com/JIVESCORP/eg-link-output-wowf
 - DingRush (one-word labels, sides): CC0-1.0, our own words and computation
+- DingRush play records (quest, NPC and place only): CC0-1.0, our own recordings
 - DingRush quest database (tools/questdb.py): mixed: QuestieDB, cMaNGOS, the game's cache, own play, all shippable; owner, 21 Dec 2026 (#1075)
 - QuestieDB by the Questie team and contributors: GPL-3.0 grant of the QuestieDB contributors; owner, 21 Dec 2026 (#1075), https://github.com/Questie/QuestieDB
 - VMaNGOS by its contributors: GPL-2.0-or-later (its source headers); owner, 21 Dec 2026 (#1075), https://github.com/vmangos/core

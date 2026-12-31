@@ -133,6 +133,55 @@ function UI.TripThen(legs)
   return out[1] and concat(out, ", ") or nil
 end
 
+-- #1467: in flight or on board, what the ride is for: the rest of the way from where it lands, then the step.
+local OWN_RIDE = { FLY = true, BOAT = true, HEARTH = true, RUN = true } -- the step is a way there: name the one after
+local STEP_VERB = { TURNIN = "Turn in", ACCEPT = "Accept", COMPLETE = "Do", GRIND = "Grind", TRAIN = "Train", BUY = "Buy",
+  BIND = "Bind" }
+local NEXT_RIDE = { flight = "fly", boat = "boat", zeppelin = "zeppelin", tram = "tram", portal = "portal",
+  hearth = "Hearthstone" }
+
+local function restLegs(legs)
+  local out = {}
+  for i, l in ipairs(legs or {}) do
+    local nxt = legs[i + 1]
+    if l.mode ~= "walk" then
+      out[#out + 1] = l.words or ((NEXT_RIDE[l.mode] or l.mode) .. " to " .. short(l.name))
+    elseif nxt then
+      if (l.sec or 0) >= K.WALK_SEC then
+        out[#out + 1] = "on foot" .. (nxt.fromName and (" to " .. short(nxt.fromName)) or "")
+      end
+    elseif (l.sec or 0) >= (tonumber(UI.CoreK.TRAVEL_SHOW_SEC) or 120) then
+      out[#out + 1] = "on foot" -- the last walk ends at the step: said only when it is a leg of its own
+    end
+  end
+  return out
+end
+
+-- The texts for the card, longest first (middle legs are cut before the step); nil when the step has no name.
+function UI.RideRest(Nav, errand, s)
+  local n = DingRushLog and DingRushLog.nav
+  if s and OWN_RIDE[s.type] and Nav.NextOpen and n and n.step then s = Nav:NextOpen(n.step) end
+  if not s then return nil end
+  local name = s.name
+  if (type(name) ~= "string" or name == "") and s.q and Nav.QuestName then name = Nav.QuestName(s.q) end
+  if type(name) ~= "string" or name == "" then return nil end
+  local step = (STEP_VERB[s.type] or "Do") .. " " .. name
+  local T, legs = DR.TravelNet, {}
+  if T and T.Way and errand.map and s.map and s.x and s.y then
+    local off = Nav.HearthRideOff and Nav:HearthRideOff() or false
+    local ok, w = pcall(T.Way, { map = errand.map, x = errand.x, y = errand.y }, { map = s.map, x = s.x, y = s.y }, off)
+    if not ok then DR:Error("ui ride rest", w)
+    elseif type(w) == "table" then legs = restLegs(w.legs) end
+  end
+  local forms, k = {}, #legs
+  local function add(list) forms[#forms + 1] = "then " .. concat(list, ", ") .. ": " .. step end
+  if k > 0 then add(legs) end
+  if k > 2 then add({ legs[1], legs[k] }) end
+  if k > 1 then add({ legs[1] }) end
+  forms[#forms + 1] = step
+  return forms
+end
+
 local function wayTo(Nav, s)
   local T = DR.TravelNet
   if not (T and T.Way and s and s.map and s.x and s.y) or (Nav.Flag and Nav.Flag(UnitOnTaxi)) then return nil end

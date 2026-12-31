@@ -340,6 +340,7 @@ do
       end
       return nil
     end
+    Replan.Tagged = tagged
     -- #144: a battleground quest (Questie's tag, else its zone is a battleground or QuestSort -25, else it
     -- asks for Marks of Honor): never a questing step. One in the log is parked and left alone (#279).
     local PVP_SORT = { [-25] = true, [3277] = true, [2597] = true, [3358] = true }
@@ -496,7 +497,7 @@ do
     end
     -- new #130: the party quest q needs (2..5) or nil: the route's group field, Questie's tag (tag: given, else read),
     -- the quest log's suggestedGroup (not read with noLog: a quest you have not taken), the cMaNGOS group flag
-    -- (Waits.GroupNeed, the one rule).
+    -- (Waits.GroupNeed, the one rule: its other returns too).
     function Replan.GroupNeedOf(q, tag, noLog)
       local W = DR.Waits
       if not W then return nil end
@@ -516,7 +517,7 @@ do
       local WL = DR.WaitsLearn
       local ln, lw
       if WL and q then ln, lw = WL.Need(q) end
-      return (W.GroupNeed(q, qi, tag, sg, nil, ln, lw))
+      return W.GroupNeed(q, qi, tag, sg, nil, ln, lw, DR.Nav and DR.Nav.MyLevel and DR.Nav.MyLevel())
     end
     -- Seconds the preferences add to candidate c (negative: a preferred zone), and why (short words).
     -- sit = DR.Situation(). A quest already in your log pays only the zone term: you took it.

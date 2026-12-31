@@ -40,29 +40,35 @@ function Nav:RunSpeed()
   return (v and v > 1) and v or Nav.CoreK.RUN_SPEED
 end
 
--- #170: the mount you own: a class mount by its spell, else a riding skill line (75: x1.6, 150: x2.0), else the
+-- #170: the mount you own: your class's mount by its spell, else a riding skill line (75: x1.6, 150: x2.0), else the
 -- speed the router saw you ride (Replan.COST.mount); else on foot. -> factor, source
-local MOUNT_SPELLS = { [5784] = 1.6, [23161] = 2.0, [13819] = 1.6, [23214] = 2.0 } -- Felsteed, Dreadsteed, Warhorse, Charger
+-- #1434: {factor, class, spell level} (client SpellLevels): another class's mount can read as known
+local MOUNT_SPELLS = { [5784] = { 1.6, "WARLOCK", 40 }, [23161] = { 2.0, "WARLOCK", 60 }, -- Felsteed, Dreadsteed
+  [13819] = { 1.6, "PALADIN", 40 }, [23214] = { 2.0, "PALADIN", 60 } } -- Warhorse, Charger
 local RIDING = { "Riding$", "Horsemanship$", "Piloting$" }
 function Nav:MountFactor()
   local now = GetTime()
   local c = self.mountF
   if c and now - c.t < K.MOUNT_READ_SEC then return c.f, c.src end
-  local f, src
+  local f, src, what, rank -- what: the spell id, skill line or seen speed that said so (#1434)
   local known = _G.IsPlayerSpell or _G.IsSpellKnown
-  for id, m in pairs(known and MOUNT_SPELLS or {}) do
-    local ok, v = pcall(known, id)
-    if ok and v and (not f or m > f) then f, src = m, "spell" end
+  local cls, level = DR.Plain(select(2, UnitClass("player"))), tonumber(DR.Plain(UnitLevel("player"))) or 0
+  for id, d in pairs(known and MOUNT_SPELLS or {}) do
+    local m = d[1]
+    if d[2] == cls and level >= d[3] and (not f or m > f) then
+      local ok, v = pcall(known, id)
+      if ok and v then f, src, what = m, "spell", id end
+    end
   end
   if not f and GetNumSkillLines and GetSkillLineInfo then
     local okN, n = pcall(GetNumSkillLines)
     for k = 1, (okN and tonumber(n)) or 0 do
-      local ok, name, isHeader, _, rank = pcall(GetSkillLineInfo, k)
+      local ok, name, isHeader, _, skill = pcall(GetSkillLineInfo, k)
       if ok and type(name) == "string" and not isHeader then
         for _, pat in ipairs(RIDING) do
-          local r = tonumber(rank) or 0
+          local r = tonumber(skill) or 0
           local m = name:find(pat) and (r >= 150 and 2 or r >= 75 and 1.6) or nil
-          if m and (not f or m > f) then f, src = m, "skill" end
+          if m and (not f or m > f) then f, src, what, rank = m, "skill", name, r end
         end
       end
     end
@@ -70,10 +76,11 @@ function Nav:MountFactor()
   if not f then
     local RP = DR.Replan
     local v = RP and RP.COST and tonumber(RP.COST.mount)
-    if v then f, src = v >= K.MOUNT_EPIC_YD and 2 or 1.6, "seen" end
+    if v then f, src, what = v >= K.MOUNT_EPIC_YD and 2 or 1.6, "seen", floor(v * 10 + 0.5) / 10 end
   end
   f, src = f or 1, src or "none"
-  self.mountF = { t = now, f = f, src = src }
+  self.mountF = { t = now, f = f, src = src, what = what }
+  if DR.MountNote then DR:MountNote(f, src, what, rank) end
   return f, src
 end
 -- #170: foot speed times that mount: the time to a giver ("Here first")
@@ -170,6 +177,7 @@ function Nav:NearFirst()
   local dCur = curPos and Nav.StepDistance(curPos)
   local speed = self:OwnedSpeed() -- #170: foot speed times the mount you own, not what you do right now
   local W = DR.Walk and DR.Walk.NearYards and DR.Walk -- #669: a spot behind a wall is as far as the walk
+  local held = self:PullHolds("reroute", cur) -- #1425: no detour from a re-route's step, only what is next to you
   local cands, ready = {}, self.nearReady or {}
   self.nearReady = ready
   for k = #ready, 1, -1 do ready[k] = nil end
@@ -210,7 +218,7 @@ function Nav:NearFirst()
       if d and Dg and Dg.Outside and Dg:Outside(j and self.steps[j] or { type = "TURNIN", q = q }, true) then d = nil end
       if d and j ~= i then
         local ok, sec = d <= K.NEAR_TURNIN_YD, d / speed
-        if not ok and (d <= K.NEAR_DETOUR_MAX_YD or d / speed <= K.NEAR_DETOUR_MAX_SEC) and dCur and curPos then
+        if not ok and not held and (d <= K.NEAR_DETOUR_MAX_YD or d / speed <= K.NEAR_DETOUR_MAX_SEC) and dCur and curPos then
           local via = Nav.PointDistance(spot, curPos)
           if via then
             sec = (d + via - dCur) / speed
@@ -399,9 +407,12 @@ function Nav:AdhocRate(q)
   end
   local kills, gap = 0, nil
   local objs = DR.LogObjectives(q)
+  local PG = DR.ProfGate
+  local buy = PG and PG.BuyTrip and PG.BuyTrip(q, objs) or nil -- #1443: a vendor's item is a trip, not kills
+  if buy then gap = buy.travel + buy.work end
   for k, o in ipairs(type(objs) == "table" and objs or {}) do
     local have, need = tonumber(DR.Plain(o.numFulfilled)), tonumber(DR.Plain(o.numRequired))
-    if have and need and need > have and not DR.Plain(o.finished) then
+    if have and need and need > have and not DR.Plain(o.finished) and not (buy and buy.set[k]) then
       local p = 1
       if o.type == "item" then
         p = DR.DropK.DEFAULT_P
@@ -418,7 +429,12 @@ function Nav:AdhocRate(q)
   local kxp = kills * kx1 / share
   local t = Nav.QuestieTurnin(q)
   local d = t and Nav.StepDistance(t)
-  sec = sec + (d and d / self:RunSpeed() or 60) + 20
+  local home = d and d / self:RunSpeed() or 60
+  if buy then
+    local ok, v = pcall(DR.TravelNet.Seconds, buy.at, t) -- (from the last vendor)
+    sec, home = sec + buy.travel + buy.work, ok and tonumber(v) or home
+  end
+  sec = sec + home + 20
   xp = xp + kxp
   return xp / max(1, sec), lam, sec, xp, kxp, gap
 end
@@ -464,6 +480,14 @@ local function adhocWorthWhy(Pl, q, sec, xp, kxp)
       .. "plan's price", left, floor(xp + 0.5), floor(kxp + 0.5), net / 60, floor(restXP + 0.5), restXP * (tonumber(ask) or 0) / 60)
   end
   return format("%s for %d XP, worth ~%.1f min at the plan's price", left, floor(xp + 0.5), xp * (tonumber(ask) or 0) / 60)
+end
+
+-- #1443: is quest q worth its time left at the plan's price? AdhocOK's value test alone (no progress test, no record).
+function Nav:AdhocWorth(q)
+  local rate, lam, sec, xp, kxp = self:AdhocRate(q)
+  local Pl = DR.Plan
+  if Pl and Pl.K and Pl.K.focusLedger and Pl.QuestWorth then return adhocWorthWhy(Pl, q, sec, xp, kxp) == nil end
+  return not (rate and rate < K.ADHOC_VALUE_MIN * lam)
 end
 
 local adhocSaid = {}

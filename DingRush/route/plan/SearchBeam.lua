@@ -77,7 +77,7 @@ PS.K = {
 }
 -- #545 (P.teach, tools/teach.py): kill and grind seconds x (1 + this) from the level a class quest teaches it until done
 PS.TEACH = { pet = 0.35, voidwalker = 0.25, bearForm = 0.10, fireTotem = 0.08, poisons = 0.08, waterTotem = 0.05,
-  airTotem = 0.04, earthTotem = 0.03, defStance = 0.02 }
+  airTotem = 0.04, earthTotem = 0.03, succubus = 0.03, defStance = 0.02 }
 
 -- the draws
 -- A Park-Miller stream (the same numbers under Lua 5.1 and 5.5).

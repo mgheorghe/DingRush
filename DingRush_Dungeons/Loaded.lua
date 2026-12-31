@@ -28,6 +28,7 @@ R("DungeonPos", D.Pos.K, {
   PULL_YD = "yd|a boss pull (ENCOUNTER_START) is a fix this near its spawn (#880)|ESTIMATE",
   YOU_YD = "yd|shift-click on the dungeon map sets the position this near the walk node clicked (#880)|-",
   ROUTE_DRIFT = "share|with no facing but moving, the estimate follows the route to the next boss; its radius grows this per yard (#880)|ESTIMATE",
+  GUESS_DRIFT = "share|the same on the way to a guessed boss, the nearest living one when the list has none left to name (#1462): twice the route's, it was right in 4 of 6 kills|ESTIMATE",
   ROUTE_MAX = "yd|the route is followed only while the radius is below this; wider, the radius grows with every yard run (#880)|ESTIMATE",
   DOOR_YD = "yd|a sub-zone change between two rooms of the floor plan is a fix this near their door (#1004)|ESTIMATE",
   DOOR_SEC = "s|the map footer says which door you just came through for this long after it (#1004)|-",
@@ -43,6 +44,16 @@ R("DungeonPos", D.Pos.K, {
   RESTORE_SEC = "s|after a /reload inside, the last estimate is restored when younger than this|-",
   OUT_SEC = "s|the open-world position recorded before a load screen picks the entrance when younger than this|-",
 })
+
+-- PosTrace.lua: the trace of a dungeon run (#1375)
+if D.Pos.Trace then
+  R("DungeonTrace", D.Pos.Trace.K, {
+    SEC = "s|the estimate is written this often while you move|-",
+    MAX = "records|a run's trace stops at this many (its size on disk)|-",
+    RUNS = "runs|the last this many traces are kept, all dungeons together|-",
+    JOIN_SEC = "s|back in the same instance map within this long, the trace goes on (a wipe, a reload)|-",
+  })
+end
 
 -- MapRun.lua: the words under the dungeon map (#902, #1019); sizes in pixels
 R("DungeonRun", D.RUN, {

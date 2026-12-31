@@ -52,6 +52,7 @@ Schema.ACCOUNT_META = {
   soulShardKeep = { default = 10, site = true },
   skin = { display = true, default = true, site = true },
   uploadNote = { default = true, site = false },
+  journeyLine = { default = true, site = false },
   questieFocus = { display = true, default = true, site = true },
   profVis = { display = true, default = true, site = true, scope = "character",
     store = "DingRushDB.settings.profVis[<character>].smart" },
@@ -75,7 +76,7 @@ Schema.PLAIN = {
   { key = "autoSellJunk", area = "bags", label = "Sell grey items at a vendor", kind = "check", default = true },
   { key = "autoRepair", area = "bags", label = "Repair at a vendor", kind = "check", default = true },
   { key = "live", area = "window", label = "Live hints (/dr live)", kind = "check", default = true, cmd = "/dr live on | off" },
-  { key = "stream", area = "data", label = "Go live: your page on the site follows you (/dr stream)", kind = "check", default = false,
+  { key = "stream", area = "data", label = "Live on the website: your page follows you (/dr stream)", kind = "check", default = false,
     cmd = "/dr stream on | off",
     get = function() return st().stream == true end,
     set = function(v) if DR.Stream then DR.Stream.Set(v == true) else st().stream = v == true or nil end end },
@@ -113,6 +114,8 @@ Schema.PLAIN = {
   { key = "hereHidden", area = "window", label = "Here tile hidden", kind = "check", default = false, display = true,
     cmd = "/dr here on | off" },
   { key = "navHidden", area = "window", label = "Step window hidden", kind = "check", default = false, display = true },
+  { key = "arrowHidden", area = "maps", label = "Arrow hidden", kind = "check", default = false, display = true,
+    cmd = "/dr arrow show | hide", set = function(v) DR.Nav.SetArrowHidden(v == true) return true end },
   { key = "navLocked", area = "window", label = "Step window locked", kind = "check", default = false, display = true,
     cmd = "/dr lock on | off" },
   { key = "bigItemOff", area = "window", label = "Big quest item button off", kind = "check", default = false, display = true,
@@ -366,7 +369,7 @@ local function gearEntries(add)
   for _, d in ipairs(GS.DEFS) do
     local key = d.key
     local e = { key = "gear." .. key, label = d.label, group = "gear", kind = d.kind, scope = "character",
-      default = d.default, replans = false, site = true, display = false, tip = d.tip, lo = d.lo, hi = d.hi,
+      default = d.default, replans = false, site = d.site ~= false, display = false, tip = d.tip, lo = d.lo, hi = d.hi,
       store = "DingRushLog.prefs.gear." .. key, cmd = "/dr settings gear " .. d.cmd .. " <value>",
       get = function() return GS.Get(key) end, set = function(v) return GS.Set(key, v) end }
     if d.steps then e.options = opts(d.steps)

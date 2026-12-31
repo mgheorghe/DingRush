@@ -157,7 +157,7 @@ function DR:AdviceReset(key)
   end
   for k in pairs(DR.adviceSkip) do if key == nil or k == tostring(key) then DR.adviceSkip[k] = nil end end
   for k in pairs(DR.adviceIgn) do if key == nil or k == tostring(key) then DR.adviceIgn[k] = nil end end
-  for k in pairs(DR.craftLines) do if key == nil or k == tostring(key) then DR.craftLines[k] = nil end end
+  for k in pairs(DR.craftLineStore()) do if key == nil or k == tostring(key) then DR.craftLines[k] = nil end end
   Rec("rf", key ~= nil and tostring(key) or "", "reset", n)
   return n
 end
@@ -169,16 +169,39 @@ DR.ADVICE_QUIET_N, DR.ADVICE_QUIET_SEC = 3, 300
 DR.adviceIgn = {}
 local QUIET_KINDS = { craft = true }
 local function zoneNow() return DR.Pos and (DR.Pos()) or nil end
--- #1400: each craft line's showings: craftLines[key][shape] = {t = last start, n = gone unfollowed}.
--- GAP: s between showings' starts; TRIES: misses before it waits for its place; MAIL_SEC: s a closed mailbox counts.
-local CL = { GAP = 600, TRIES = 2, MAIL_SEC = 60 }
-local craftLines, mail = {}, { open = false }
-DR.CRAFT_LINE, DR.craftLines, DR.craftMail = CL, craftLines, mail
+-- #1400, #1432: each craft line's showings: craftLines[key][meaning] = {t = last record (epoch), n = gone unfollowed}.
+-- GAP: s between a line's records; TRIES: misses before it waits for its place; MAIL_SEC: s a closed mailbox counts;
+-- KEEP: s a line's misses are kept (saved in DingRushLog, so over a /reload).
+local CL = { GAP = 600, TRIES = 2, MAIL_SEC = 60, KEEP = 14400 }
+local mail = { open = false }
+DR.CRAFT_LINE, DR.craftLines, DR.craftMail = CL, {}, mail
 DR:On("MAIL_SHOW", function() mail.open = true end)
 DR:On("MAIL_CLOSED", function() if mail.open then mail.open, mail.closed = false, GetTime() end end)
 
--- nil: the line names no place to act on it (only the gap holds it)
-local function atPlace(text)
+local function epoch() return time and time() or GetTime() end
+local function lines()
+  local log = type(DingRushLog) == "table" and DingRushLog or nil
+  if log then
+    if type(log.craftLines) ~= "table" then log.craftLines = DR.craftLines or {} end
+    DR.craftLines = log.craftLines
+  end
+  DR.craftLines = DR.craftLines or {}
+  return DR.craftLines
+end
+DR.craftLineStore = lines
+
+-- What the line asks for: a gathering row by its verb and nodes ("mine Copper", wherever it points: new nodes are a new
+-- line), else its text without the numbers
+local VERB = { skin = true, fish = true }
+local function meaning(text)
+  local verb = (text:match("^%s*(%a+)") or ""):lower()
+  if verb == "mine" or verb == "pick" then return shape((text:gsub("%s*\194\183.*$", ""))) end
+  if VERB[verb] then return verb end
+  return shape(text)
+end
+
+-- true: at the place the line is acted on; false: not there; nil: it names no place (only the gap holds it)
+local function atPlace(key, text)
   local low = text:lower()
   if low:find("^mail .- from ") then
     return mail.open or (mail.closed ~= nil and GetTime() - mail.closed <= CL.MAIL_SEC)
@@ -186,29 +209,60 @@ local function atPlace(text)
   if low:find("^craft ") then
     return (IsResting and DR.Plain(IsResting()) and not (InCombatLockdown and InCombatLockdown())) and true or false
   end
+  if low:find("^mine ") or low:find("^pick ") then -- a confirmed node of that profession
+    local L = DR.Live
+    return (L and L.NodeTarget and L:NodeTarget(key:match("^craft:(.+)$"))) and true or false
+  end
+  if low:find("^%s*fish here") then return true end
   return nil
 end
 
-function DR.CraftLineHeld(key, text)
-  key, text = tostring(key), clean(text) or ""
-  local sh = shape(text)
-  local st = craftLines[key] and craftLines[key][sh]
-  if not st then return false end
-  local tried = st.n >= CL.TRIES
-  local at = tried and atPlace(text)
-  if at ~= nil and at ~= false then return false end
-  if tried and at == false then return true end
-  local a = DR.advice[key]
-  if a and a.shape == sh then return false end -- still the same showing
-  return GetTime() - st.t < CL.GAP
+-- A line's saved state; one older than KEEP is forgotten.
+local function stateOf(key, m)
+  local of = lines()[key]
+  local st = of and of[m]
+  if st and epoch() - st.t > CL.KEEP then of[m], st = nil, nil end
+  return st
 end
 
-local function craftLine(key, sh)
-  local of = craftLines[key]
-  if not of then of = {}; craftLines[key] = of end
-  local st = of[sh]
-  if not st then st = { n = 0, t = GetTime() }; of[sh] = st end
-  return st
+-- #1511: a line never asked for again is dropped at login.
+DR:On("PLAYER_LOGIN", function()
+  local all = lines()
+  for key, of in pairs(all) do
+    for m in pairs(of) do stateOf(key, m) end
+    if not next(of) then all[key] = nil end
+  end
+end)
+
+function DR.CraftLineHeld(key, text)
+  key, text = tostring(key), clean(text) or ""
+  local m = meaning(text)
+  local st = stateOf(key, m)
+  if not st then return false end
+  local at = atPlace(key, text)
+  if at then return false end -- never silenced where it can be done
+  if st.n >= CL.TRIES and at == false then return true end
+  local a = DR.advice[key]
+  if a and a.shape == m then return false end -- still the same showing
+  return epoch() - st.t < CL.GAP
+end
+
+-- A showing starts. True: the same line was recorded within GAP, so this one writes no new record.
+local function craftLine(key, m)
+  local st = stateOf(key, m)
+  if st and epoch() - st.t < CL.GAP then return true end
+  local all = lines()
+  all[key] = all[key] or {}
+  all[key][m] = { n = st and st.n or 0, t = epoch() }
+  return false
+end
+
+-- Followed: the key's lines start over, but a craft or skill-up says nothing about a "mail from an alt" line.
+local function followedLines(key)
+  local of = lines()[key]
+  if not of then return end
+  for m in pairs(of) do if not m:lower():find("^mail .- from ") then of[m] = nil end end
+  if not next(of) then lines()[key] = nil end
 end
 
 local function noteIgnore(key, kind, outcome)
@@ -229,33 +283,33 @@ function DR.AdviceQuiet(key)
 end
 function DR.AdviceWake(key)
   if key == nil then return end
-  DR.adviceIgn[tostring(key)], DR.craftLines[tostring(key)] = nil, nil
+  DR.adviceIgn[tostring(key)], lines()[tostring(key)] = nil, nil
 end
 
 local function close(key, a, outcome, secs)
   if a.closed then return end
   a.closed = outcome
+  if a.mute and outcome ~= "followed" then return end -- #1432: a re-show within GAP
   Rec("ao", key, outcome, floor((secs or (GetTime() - a.t0)) + 0.5))
   noteIgnore(key, a.kind, outcome)
-  if a.kind == "craft" and not a.free and (outcome == "ignored" or outcome == "expired") then
-    local st = craftLine(key, a.shape)
-    st.n = st.n + 1
+  if a.kind == "craft" and (outcome == "ignored" or outcome == "expired") then
+    local st = stateOf(key, a.shape)
+    if st then st.n = st.n + 1 end
   end
 end
 
-function DR:Advice(kind, key, text, target, free) -- free: a craft row that is never held (gathering)
+function DR:Advice(kind, key, text, target)
   if not self.session or key == nil or kind == nil then return end
   key = tostring(key)
   if DR.AdviceRefused(key) then return end -- blocked (X) or put off (next): not offered
   if DR.AdviceQuiet(key) then return end -- #173: folded into the quiet line, not shown
   text = clean(text) or ""
-  if kind == "craft" and not free and DR.CraftLineHeld(key, text) then return end -- #1400: no new ad while held
-  local now, sh = GetTime(), shape(text)
+  if kind == "craft" and DR.CraftLineHeld(key, text) then return end -- #1400: no new ad while held
+  local now, sh = GetTime(), kind == "craft" and meaning(text) or shape(text)
   local a = advice[key]
-  if kind == "craft" and not free and not (a and a.shape == sh) then craftLine(key, sh).t = now end
   local tgt = normTarget(target)
   if a then
-    a.seen, a.free = now, free
+    a.seen = now
     if not a.closed and QUIET_KINDS[a.kind] and now - (a.tq or a.t0) >= DR.ADVICE_QUIET_SEC then
       a.tq = now
       noteIgnore(key, a.kind, "ignored")
@@ -264,8 +318,12 @@ function DR:Advice(kind, key, text, target, free) -- free: a craft row that is n
     if a.shape == sh or a.closed then a.text = text; return end
     a.text, a.shape = text, sh
   else
-    a = { kind = tostring(kind), text = text, shape = sh, t0 = now, seen = now, tgt = tgt, free = free }
+    a = { kind = tostring(kind), text = text, shape = sh, t0 = now, seen = now, tgt = tgt }
     advice[key] = a
+  end
+  if a.kind == "craft" then
+    a.mute = craftLine(key, sh)
+    if a.mute then return end
   end
   local m = floor(now / 60)
   if m ~= adviceMin then adviceMin, adviceN = m, 0 end
@@ -278,8 +336,12 @@ end
 function DR:AdviceDone(key, outcome)
   if not self.session or key == nil then return end
   key = tostring(key)
-  if (outcome or "followed") == "followed" then DR.adviceIgn[key], craftLines[key] = nil, nil end -- #173: (also while quiet)
   local a = advice[key]
+  if (outcome or "followed") == "followed" then -- #173: (also while quiet)
+    DR.adviceIgn[key] = nil
+    followedLines(key)
+    if a and a.kind == "craft" and a.shape:lower():find("^mail .- from ") then return end -- #1432
+  end
   if a then close(key, a, outcome or "followed") return end
   for k, b in pairs(advice) do
     if b.kind == key then close(k, b, outcome or "followed") end

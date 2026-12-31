@@ -181,6 +181,11 @@ local function build(D, sig)
   end
   -- walks inside an area: every pair of its nodes, along the road where one is known (Roads.Walk, cached)
   local sf = farF()
+  local danger, dg = TN.DangerOf and TN.DangerOf() or nil, nil -- #1504: a camp above you on the way; dg[i][j]: its s
+  if danger then
+    dg = {}
+    for i = 1, #nodes do dg[i] = {} end
+  end
     -- (in the roads job a pause between two walks too)
   local RJ = DR.Roads and DR.Roads.JOB
   local pz = RJ and RJ.Inside() and RJ.pause or nil
@@ -192,6 +197,8 @@ local function build(D, sig)
         local d = PD(nodes[i], nodes[j])
         if d then
           local yd, s = walkOf(nodes[i], nodes[j], d, sf)
+          local x = danger and danger(nodes[i], nodes[j]) or 0
+          if x > 0 then s, dg[i][j], dg[j][i] = s + x, x, x end
           edge(i, j, s, "walk", nil, yd)
           edge(j, i, s, "walk", nil, yd)
         end
@@ -213,7 +220,7 @@ local function build(D, sig)
   end
   TN.stats.builds = TN.stats.builds + 1
   -- key: what it was built for (signature()); sig: that and the build's number (TN.Way's cache goes with the graph)
-  return { nodes = nodes, byKey = byKey, adj = adj, bordered = bordered, rows = {}, key = sig,
+  return { nodes = nodes, byKey = byKey, adj = adj, bordered = bordered, rows = {}, key = sig, danger = dg,
     sig = sig .. "|" .. TN.stats.builds, side = mySide, run = S.footRun(C), links = links }
 end
 
@@ -246,8 +253,8 @@ local function graph()
   local p = inPlan()
   if p and S.G and p.tnGraph == S.G then return S.G end
   local wp, pd = C_Map and C_Map.GetWorldPosFromMapPos, DR.Nav and DR.Nav.PointDistance
+  local P = plugin() -- (before the signature: its camps are in it, #1504)
   local sig = signature()
-  local P = plugin()
   if stale(D, sig, wp, pd, P) then
     local R = DR.Roads
     local J = R and R.JOB
@@ -283,6 +290,11 @@ local function graph()
 end
 -- #114: the graph in use now, without making one
 function TN.Current() return S.G end
+-- #1510: is there no graph yet and is the roads job making one (till then a place over the sea is not known)
+function TN.Waits()
+  local R = DR.Roads
+  return R ~= nil and R.JOB ~= nil and R.Async() and not S.over and graph() == nil and R.JOB.Pending("tngraph") or false
+end
 function TN.GraphTask()
   local R = DR.Roads
   if R and R.GraphStale and R:GraphStale() then R:BuildNow(R.JOB.pause) end
@@ -299,8 +311,9 @@ function TN.Ready(budget, wait)
   if not (J and debugprofilestop and type(D) == "table") then return end
   if R:GraphStale() then J.Want("graph", "graph", nil, nil, R.GraphTask) end
   local wp, pd = C_Map and C_Map.GetWorldPosFromMapPos, DR.Nav and DR.Nav.PointDistance
+  local P = plugin()
   local sig = signature()
-  if stale(D, sig, wp, pd, plugin()) and failedSig ~= sig then
+  if stale(D, sig, wp, pd, P) and failedSig ~= sig then
     J.Want("tngraph", "tngraph", nil, nil, TN.GraphTask)
   end
   J.Finish({ "graph", "tngraph" }, budget, wait)

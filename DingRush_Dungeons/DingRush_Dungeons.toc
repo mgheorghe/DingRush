@@ -30,6 +30,7 @@ PosFight.lua
 PosFixes.lua
 PosRoom.lua
 PosProbe.lua
+PosTrace.lua
 MapArt.lua
 Plan.lua
 PlanDraw.lua

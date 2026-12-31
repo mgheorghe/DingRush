@@ -35,6 +35,7 @@ do
 
     -- The plan for the situation as it is: a route table, or nil and why there is none.
     function Replan:LiveBuild(req)
+      req.level = req.level or DR.Nav.MyLevel() -- #1442: the level this plan is made for (LiveDone)
       if not req.v6in and DR.Plan then return Replan:V6Build(req) end -- held to the plan's stay (V6, new #77)
       local TQ = Replan.Timed -- #328 (route/router/ReplanTimed.lua)
       L.stayWork, L.stayFold = 0, 0 -- new #115: written before Nodes:Place by the build that makes the plan
@@ -65,7 +66,7 @@ do
       while not (N.logReady and (Replan.PlanPos())) and GetTime() - t0 < K.WAIT_SEC do pause(true) end
       local m, px, py = Replan.PlanPos()
       if not (m and px and py) then return nil, "no position" end
-      local here = { map = m, x = px, y = py }
+      local here = req.from or { map = m, x = px, y = py } -- (#1501: from where the Hearthstone lands: V6.BackLine)
       -- #218: /dr goto's steps come first: the plan starts where they end, their time and XP count in it
       local ahead = DR.Goto and DR.Goto.Ahead and DR.Goto.Ahead(here) or nil
       if ahead and ahead.pos then here = ahead.pos end
@@ -402,6 +403,7 @@ do
             local holdP, whyP = DR.ProfGate.Hold(q, f, PEN.Prof(f))
             if holdP then profWhy = whyP or "it waits until you have the mats" end
             if noPlace and not profWhy then profWhy = DR.ProfGate.NoCraft(q) end
+            profWhy = profWhy or DR.GoodsGate.Why(q) -- #1481: a delivery without its goods waits the same way
           end
           if pvpQuest(q, f) then
             held = "pvp"

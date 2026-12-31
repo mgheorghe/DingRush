@@ -494,6 +494,11 @@ local function mailPattern(global, fallback)
   local head = g:match("^(.-)%%s") or g
   return "^" .. head:gsub("([%^%$%(%)%.%[%]%*%+%-%?%%])", "%%%1")
 end
+-- #1511: only your own characters' names are kept; anyone else's sender is "?".
+local function ownSender(sender)
+  for _, n in ipairs(DR.Text.OwnNames()) do if n == sender then return n end end
+  return "?"
+end
 local function onTakeMail(i)
   mailSrc, mailCod, mailT = nil, false, GetTime()
   if not GetInboxHeaderInfo then return end
@@ -508,7 +513,7 @@ local function onTakeMail(i)
   elseif subject:find(mailPattern("AUCTION_REMOVED_MAIL_SUBJECT", "Auction cancelled: "))
       or subject:find(mailPattern("AUCTION_EXPIRED_MAIL_SUBJECT", "Auction expired: ")) then mailSrc = "ah-cancel"
   elseif subject:find("^COD Payment") then mailSrc = "cod"
-  else mailSrc = "alt:" .. (type(sender) == "string" and sender or "?") end
+  else mailSrc = "alt:" .. ownSender(sender) end
 end
 hook(nil, "TakeInboxMoney", onTakeMail)
 hook(nil, "AutoLootMailItem", onTakeMail)

@@ -72,7 +72,7 @@ function P.Verdict(slots)
     local word = spec.name
     for _, s in ipairs(DR.Names.SPECS[cls] or {}) do if s[1] == norm(spec.key) then word = s[2] end end
     local row = { word = word, key = spec.key, d = d }
-    if norm(spec.key) == active then table.insert(rows, 1, row) else rows[#rows + 1] = row end
+    if spec.picked or norm(spec.key) == active then table.insert(rows, 1, row) else rows[#rows + 1] = row end
   end
   if #rows == 0 then return nil end
   got = { stamp = stamp, slots = slots, links = pair, kind = KIND[slots[1]], rows = rows }

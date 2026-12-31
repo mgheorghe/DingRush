@@ -360,6 +360,11 @@ function Mini.Words()
   if not Mini.why and Mini.later then
     return "The next boss has no known place yet: the grey dots lead to " .. tostring(Mini.later) .. "."
   end
+  if Mini.why == "done" then -- #1508: no next boss named is not "none left"
+    local e = D:Here()
+    local text = e and D.LeftText(e)
+    if text then return text end
+  end
   return Mini.Reason(Mini.why)
 end
 

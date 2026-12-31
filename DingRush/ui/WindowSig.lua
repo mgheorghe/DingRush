@@ -325,17 +325,19 @@ end
 
 -- a skipped tick: what ticks without the rows (the caption's level-up estimate, the bars, the Here and dungeon tiles)
 local function tickParts(self, N, last)
+  local upMoved = false
   if N.route and type(last.levelUp) == "string" then
     local lu = UI.LevelUpText(N)
     if lu ~= last.levelUp then
       last.levelUp = lu
       UI._.fitHead(self, last)
       self:DrawCards()
+      upMoved = true
     end
   end
   if type(last.bar) == "table" and not last.progress and not last.planning then
     local ok, b = pcall(UI.BarValues, N)
-    if ok and not same(b, last.bar, 1) then
+    if ok and (upMoved or not same(b, last.bar, 1)) then -- (#1420: the row under the bar says the level-up time)
       last.bar = b
       UI._.drawBars(self, last)
     end
@@ -425,6 +427,8 @@ function UI:TickSoon()
   tickParts(self, N, last)
   if UI.sigVerify then UI.SigVerify(N) end
 end
+
+UI._.tickParts = tickParts
 
 -- tests (UI.sigVerify): a skipped tick builds the rows anyway; a difference from the shown ones is a missed input
 function UI.SigVerify(N)

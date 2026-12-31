@@ -97,32 +97,36 @@ function PP.Drift(p)
   return type(p) == "table" and type(p.eta) == "table" and p.eta.drift or nil
 end
 
--- The band in hours: lo, hi (numbers) or nil. eta.lo and hi are pace factors, or hours when above 10.
-function PP.BandHours(e)
-  local sec = tonumber(e.sec)
+-- The arrival in hours {h, lo, hi, gather, craft} or nil; lo, hi nil without a band. eta.lo/hi: pace factors, hours above 10.
+function PP.Arrival(p)
+  local e = type(p) == "table" and p.eta
+  if type(e) ~= "table" then return nil end
+  local sec, pace = tonumber(e.sec), tonumber(e.pace)
+  if not sec or sec < 0 or not pace or pace <= 0 then return nil end
+  local parts = DR.Plan and DR.Plan.EtaParts and DR.Plan.EtaParts(p)
+  local gh, ch = parts and parts.gather or 0, parts and parts.craft or 0
+  local a = { h = sec * pace / 3600 + gh + ch, gather = gh, craft = ch }
   local lo, hi = tonumber(e.lo), tonumber(e.hi)
-  if not (sec and lo and hi and lo > 0 and hi >= lo) then return nil end
-  local f = (hi <= 10) and (sec / 3600) or 1 -- pace factors: hours = sec x factor
-  return lo * f, hi * f
+  if lo and hi and lo > 0 and hi >= lo then
+    local f = (hi <= 10) and (sec / 3600) or 1
+    -- #1430: the band has the number's side hours, and always holds the number
+    a.lo, a.hi = math.min(lo * f + gh + ch, a.h), max(hi * f + gh + ch, a.h)
+  end
+  return a
 end
 
 -- The arrival forms, longest first: "60 in ~200 h of play (155 to 240)", "60 in ~200 h of play", "60 in ~200 h";
 -- and the hours. nil without a usable eta. A drift of 5 min or more adds a "· 12 min behind" copy of each form, so
 -- the caption keeps the drift (the news) before the band.
 function PP.Eta(p)
-  local e = type(p) == "table" and p.eta
-  if type(e) ~= "table" then return nil end
-  local sec, pace = tonumber(e.sec), tonumber(e.pace)
-  if not sec or sec < 0 or not pace or pace <= 0 then return nil end
+  local a = PP.Arrival(p)
+  if not a then return nil end
   local top = GetMaxPlayerLevel and DR.Plain and DR.Plain(GetMaxPlayerLevel())
   if type(top) ~= "number" or top <= 1 then top = 60 end
-  local parts = DR.Plan and DR.Plan.EtaParts and DR.Plan.EtaParts(p)
-  local gh, ch = parts and parts.gather or 0, parts and parts.craft or 0
-  local h = sec * pace / 3600 + gh + ch
+  local h, gh, ch = a.h, a.gather, a.craft
   local base = format("%d in ~%s h", top, hours(h))
   local long = base .. " of play"
-  local lo, hi = PP.BandHours(e)
-  if lo then long = format("%s (%s to %s)", long, hours(lo), hours(hi)) end
+  if a.lo then long = format("%s (%s to %s)", long, hours(a.lo), hours(a.hi)) end
   local forms = { long, base .. " of play", base }
   -- 5 min or more of gathering or crafting (#482): the long form says how much of the hours it is
   local side = {}

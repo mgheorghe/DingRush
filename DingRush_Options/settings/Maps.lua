@@ -2,6 +2,8 @@
 local DR = DingRush
 local S = DR.Settings
 
+local function st() return DingRushDB and DingRushDB.settings or {} end
+local function arrowShown() return not st().arrowHidden end
 local function reset()
   local D = DR.Dungeon
   if D and D.MapReset then D.MapReset() return end
@@ -11,7 +13,14 @@ end
 
 S.AddPage({ id = "maps", name = "Maps", area = "maps", rows = {
   { head = "Open world" },
-  { key = "arrow", label = "Arrow to the current step" },
+  { kind = "check", entry = "arrowHidden", label = "Show the arrow to the current step", scope = "account",
+    tip = "Off: no DingRush arrow, TomTom waypoint or game waypoint. Same as /dr arrow show | hide and the minimap button's menu.",
+    get = arrowShown,
+    set = function(v)
+      local c = DR.commands and DR.commands.arrow
+      if c then c(v and "show" or "hide") end
+    end },
+  { key = "arrow", label = "Which arrow", indent = true, shownIf = arrowShown },
   { key = "mapRoute", label = "Route on the world map" },
   { key = "mapArrows", label = "Direction arrows on the route", indent = true, shownIf = "mapRoute" },
   { key = "minimapRoute", label = "Route dots on the minimap" },

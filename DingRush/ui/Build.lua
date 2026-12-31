@@ -20,7 +20,7 @@ end
 local OBJ_TICK = "|TInterface\\Buttons\\UI-CheckBox-Check:11:11|t "
 local OBJ_OPEN = "|TInterface\\Buttons\\UI-CheckBox-Up:11:11|t "
 local OBJ_MARK = "|TInterface\\ChatFrame\\ChatFrameExpandArrow:11:11|t "
-local OBJ_VERB = { monster = "Kill", item = "Loot" }
+local OBJ_VERB = { kill = "Kill", loot = "Loot", deliver = "Deliver", talk = "Talk" } -- by DR.ObjectiveKind
 local objLast = {} -- [q] = the last plain list (in combat a count can read as a secret value)
 
 -- Quest q's objectives from the quest log, in its order: {{i, label, have, need, done, kind}}, or nil without any.
@@ -42,10 +42,11 @@ function UI.QuestObjectives(q)
       if was and was.i == i then -- (unreadable now: the last plain values)
         if label == "" then label = was.label end
         if not (have and need) then have, need = was.have, was.need end
+        if type(text) ~= "string" then text = was.text end
       end
       if label == "" then label = "Objective " .. i end
       local fin = DR.Plain(o.finished)
-      out[#out + 1] = { i = i, label = label, have = have, need = need, kind = DR.Plain(o.type),
+      out[#out + 1] = { i = i, label = label, have = have, need = need, kind = DR.Plain(o.type), text = text,
         done = fin == true or (have ~= nil and need ~= nil and have >= need) }
     end
   end
@@ -197,9 +198,17 @@ end
 local function errandQuestRows(rows, Nav, errand, head, q, act)
   local objs = UI.QuestObjectives(q)
   local mark = UI.MarkedObjective(Nav, q, objs, errand, nil)
-  local kind
-  for _, o in ipairs(objs) do if o.i == mark then kind = o.kind end end
-  local verb = OBJ_VERB[kind] or "Do"
+  local verb
+  for _, o in ipairs(objs) do
+    if o.i == mark then -- (#1439: its first NPC, from Live's open list, tells a talk from a kill)
+      local npc
+      for _, ob in ipairs(DR.Live and type(DR.Live.logOpen) == "table" and DR.Live.logOpen[q] or {}) do
+        if type(ob) == "table" and ob.i == o.i and type(ob.npcs) == "table" then npc = ob.npcs[1] end
+      end
+      verb = OBJ_VERB[DR.ObjectiveKind(o.kind, o.text, npc)]
+    end
+  end
+  verb = verb or "Do"
   rows.nowQ = q
   rows.title = "|cff" .. (UI._.TYPE_COLOR.COMPLETE or "ff9040") .. "[" .. verb .. "]|r " .. UI.QuestLabel(Nav, q, nil, true)
   rows.short.title = nil
@@ -352,6 +361,16 @@ function UI.BuildRows(Nav)
     -- #395: a ride says the whole leg and the step it serves, and does not repeat its title
     if errand.kind == "ride" and type(errand.ride) == "table" and not errand.ride.riding then
       UI.TravelLegRows(rows, Nav, s, errand)
+    end
+    -- #1467: in flight the landing place is in the title already: this row says the rest of the way and the step
+    if errand.kind == "ride" and type(errand.ride) == "table" and errand.ride.riding then
+      local forms = UI.RideRest(Nav, errand, s)
+      if forms then
+        rows.tips.what = { { title = forms[1] } }
+        for i = 1, #forms do forms[i] = "|c" .. OBJECTIVE_COLOR .. forms[i] .. "|r" end
+        rows.what = table.remove(forms, 1)
+        rows.short.what = forms
+      end
     end
     rows.next = thenText(Nav, s)
     pushed = nextText(Nav, n, afterNow)

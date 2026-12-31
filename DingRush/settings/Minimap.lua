@@ -24,24 +24,63 @@ do
   -- the actions (each one guarded: a missing piece is not an error)
   function M.OpenSettings() return S:Open() end
   function M.ToggleWindow() local UI = DR.UI; if UI and UI.Toggle then UI:Toggle() end end
+  function M.ToggleArrow() if DR.commands.arrow then DR.commands.arrow(S.Get("arrowHidden") and "show" or "hide") end end -- #1441
   function M.ToggleProf() local UI = DR.UI; if UI and UI.ToggleProf then UI:ToggleProf() end end
   function M.Cleanup() if DR.Waste and DR.Waste.CleanupOpen then DR.Waste.CleanupOpen(DR.Nav) end end
-  function M.OpenPlans() DR.PlansView.Open() end -- #1334
-  function M.ImportPlan() DR.PlanCodeView.Open("paste") end
-  M.ENTRIES = {
-    { "Settings", "OpenSettings" }, { "Show / hide window", "ToggleWindow" },
-    { "Plans", "OpenPlans" }, { "Import a plan code", "ImportPlan" },
-    { "Professions panel", "ToggleProf" }, { "Clean up quest log", "Cleanup" },
+  function M.Dungeons() if DR.commands.dungeon then DR.commands.dungeon("") end end
+  function M.GearReview() if DR.commands.gear then DR.commands.gear("review") end end
+  function M.Journey() if DR.commands.journey then DR.commands.journey("") end end
+  function M.DataPage() return S.OpenPage("data") end
+  function M.BugReport() if DR.Report and DR.Report.Show then DR.Report.Show() end end
+  function M.Help() if DR.PrintHelp then DR.PrintHelp() end end
+
+  -- #1406: the tick rows. cmd: the slash command that sets it (its side effects, its chat line), else S.Set;
+  -- off: the setting stores the opposite (hereHidden).
+  M.SWITCHES = {
+    stream = { text = "Live on the website", cmd = "stream" },
+    navLocked = { text = "Lock the window", cmd = "lock" },
+    live = { text = "Live hints", cmd = "live" },
+    autoQuest = { text = "Accept and hand in quests" },
+    radar = { text = "Named-mob radar", cmd = "radar" },
+    mapRoute = { text = "Route on the world map", cmd = "map" },
+    hereHidden = { text = "Here tile", cmd = "here", off = true },
   }
+  function M.IsOn(key) return (S.Get(key) == true) ~= (M.SWITCHES[key].off == true) end
+  function M.Flip(key)
+    local sw, on = M.SWITCHES[key], not M.IsOn(key)
+    local cmd = sw.cmd and DR.commands[sw.cmd]
+    if cmd then
+      cmd(on and "on" or "off")
+      S:Refresh()
+    else
+      S.Set(key, on ~= (sw.off == true))
+      DR.Print(sw.text .. ": " .. (on and "on" or "off"))
+    end
+  end
+
+  local function row(text, name) return { key = name, text = text, func = function() return M[name]() end } end
+  local function tick(key)
+    return { key = key, text = M.SWITCHES[key].text, checked = function() return M.IsOn(key) end, func = function() M.Flip(key) end }
+  end
+  -- The menu's rows (UI.MenuAdd's entries): the window, the plans (the step window's own list), Live on the website, then two submenus.
+  function M.Entries()
+    local out = { { title = true, text = "DingRush" }, row("Settings", "OpenSettings"), row("Show / hide window", "ToggleWindow"),
+      row("Show / hide arrow", "ToggleArrow"), tick("navLocked"), row("Professions panel", "ToggleProf"), { divider = true } }
+    for _, e in ipairs(DR.Plans and DR.Plans.MenuEntries() or {}) do out[#out + 1] = { key = e[1], text = e[1], func = e[2] } end
+    out[#out + 1] = row("Clean up quest log", "Cleanup")
+    out[#out + 1] = { divider = true }
+    out[#out + 1] = tick("stream")
+    out[#out + 1] = { key = "switches", text = "Switches",
+      sub = { tick("live"), tick("autoQuest"), tick("radar"), tick("mapRoute"), tick("hereHidden") } }
+    out[#out + 1] = { key = "more", text = "More", sub = { row("Dungeons for my level", "Dungeons"), row("Gear review", "GearReview"),
+      row("Your journey", "Journey"),      row("Data page", "DataPage"), row("Bug report", "BugReport"), row("Commands", "Help") } }
+    return out
+  end
 
   function M.Menu(owner)
-    if MenuUtil and MenuUtil.CreateContextMenu then
-      local ok = pcall(MenuUtil.CreateContextMenu, owner, function(_, root)
-        root:CreateTitle("DingRush")
-        for _, e in ipairs(M.ENTRIES) do
-          root:CreateButton(e[1], function() call(M[e[2]]) end)
-        end
-      end)
+    local add = DR.UI and DR.UI.MenuAdd
+    if add and MenuUtil and MenuUtil.CreateContextMenu then
+      local ok = pcall(MenuUtil.CreateContextMenu, owner, function(_, root) add(root, M.Entries()) end)
       if ok then return true end
     end
     call(M.ToggleWindow)

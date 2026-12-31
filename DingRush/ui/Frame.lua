@@ -110,7 +110,8 @@ do
   function UI.Layout(shown)
     shown = type(shown) == "table" and shown or {}
     local slots = shown.slots or {}
-    local L = { rows = {}, order = {}, cards = {}, captions = {}, heads = {}, slots = slots }
+    local L = { rows = {}, order = {}, cards = {}, captions = {}, heads = {}, slots = slots, shown = shown,
+      nextBelow = shown.nextBelow }
     local function put(k, y, x, w)
       local h = H[k] * (slots[k] and slots[k].lines or 1)
       L.rows[k] = { y = y, h = h, x = x, w = w }
@@ -204,9 +205,9 @@ do
   HEIGHT = UI.LAYOUT_FULL.height
 end
 
--- #142: the xp card's caption. With a plan (rows.eta) it leads with the arrival and the drift (#296): "60 in ~200 h of play - 12 min behind - Level 31 -> 32 - level up in 2h10m", then what the
+-- #142: the xp card's caption. With a plan (rows.eta) it leads with the arrival and the drift (#296): "60 in ~200 h of play - 12 min behind - Level 31 -> 32", then what the
 -- header said besides the level band ("held", "Recalculating...", "route 3 h old"). Without one: "Level 31 -> 32 - level up in 2h10m". Without a route (or a level in the header) the header as it is.
--- variant: the arrival form (rows.eta[variant], 0 none); dropUp leaves the level-up time out. Pure.
+-- variant: the arrival form (rows.eta[variant], 0 none); dropUp, or a row under the bar (#1420: it says the level-up time there), leaves that time out. Pure.
 function UI.XPCaption(rows, variant, dropUp)
   rows = type(rows) == "table" and rows or {}
   local head = tostring(rows.head or "")
@@ -217,7 +218,7 @@ function UI.XPCaption(rows, variant, dropUp)
   rest = rest:gsub("^%s+", ""):gsub("%s+$", "")
   local maxLevel = UI.MaxLevel()
   local text = lvl < maxLevel and format("|cffe0e0e0Level %d -> %d|r", lvl, lvl + 1) or format("|cffe0e0e0Level %d|r", lvl)
-  local up = dropUp and "" or tostring(rows.levelUp or "")
+  local up = (dropUp or type(rows.bar) == "table") and "" or tostring(rows.levelUp or "")
   if up ~= "" then text = text .. "|cff999999" .. DOT .. up .. "|r" end
   -- the arrival ("60 in ~200 h of play (155 to 240)") when the plan has one; its forms (rows.eta) run longest to shortest.
   -- A form's drift tail ("· 12 min behind") is the one coloured part (rows.driftText, rows.driftHex).
@@ -668,6 +669,36 @@ do
     if DR.Fishing and DR.Fishing.ApplyButton then DR.Fishing:ApplyButton() end
   end
 
+  -- #1431: a frozen layout whose "next" row changed between step and how row: the step rows change places inside the same
+  -- height (font strings and hovers only, nothing secure), else the 2nd is drawn under the rule
+  function UI:ReorderNext(cur, below)
+    local shown, slots = {}, {}
+    for k, v in pairs(cur.shown) do shown[k] = v end
+    for k, v in pairs(cur.slots) do slots[k] = { head = v.head, lines = v.lines } end
+    if below then -- the first header passes to next2
+      if slots.next and slots.next.head and slots.next2 then slots.next2.head = true end
+      slots.next = nil
+    else -- and back up to next
+      local head = false
+      for _, k in ipairs(UI.STEP_ROWS) do
+        if k ~= "next" and slots[k] and slots[k].head then slots[k].head, head = false, true; break end
+      end
+      slots.next = { head = head, lines = 1 }
+    end
+    shown.slots, shown.nextBelow = slots, below
+    local L = UI.Layout(shown)
+    L.moved = true -- the rest of the card waits for the end of combat
+    self.layout = L
+    for _, k in ipairs(UI.STEP_ROWS) do
+      local r, fs = L.rows[k], self.rows[k]
+      if r and fs then
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", self.frame, "TOPLEFT", r.x, r.y)
+      end
+    end
+    return L
+  end
+
   -- Refresh: the layout for these rows and the accent's colour. In combat the layout stays (the quest item,
   -- Hearthstone, XP buff and lure buttons are secure and can't move) until PLAYER_REGEN_ENABLED.
   function UI:PlaceCards(rows, now)
@@ -675,10 +706,11 @@ do
     self.nextFit = self:NextPlan(rows)
     shown.slots = self:NextSlots(self.nextFit, rows, shown)
     local L = UI.Layout(shown)
-    if cur and cur.sig == L.sig then
+    if cur and cur.sig == L.sig and not cur.moved then
       self.layoutPending = nil
     elseif cur and InCombatLockdown and InCombatLockdown() then
       self.layoutPending = true
+      if shown.next and cur.rows.next and cur.nextBelow ~= shown.nextBelow then cur = self:ReorderNext(cur, shown.nextBelow) end
       self.nextFit = self:NextPlan(rows, cur) -- #1343: the texts cut to the lines on screen
     else
       self.layoutPending = nil

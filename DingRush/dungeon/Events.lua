@@ -448,10 +448,15 @@ function D:OnKill(enc, name, npc)
   self:Killed(b.npc)
   local r = run()
   if r then r.guess = nil end -- new #115: a boss names the wing
-  if r and not self:NextBoss(e) then r.finished = true; D.WingDone(e.key) end
+  if r then
+    r.finished = not D.BossLeft(e) or nil -- #1506: not "no next boss named": a skipped one is still alive
+    if r.finished then D.WingDone(e.key) end
+  end
   return b
 end
 
+-- #1461: D.KillPlace's values (the dungeon maps addon) when it ran, else none: the bk record ends at the room
+local function placed(ok, ...) if ok then return ... end end
 -- #1059: the room a boss dies in (bk record), once per boss per instance visit; any event naming it counts as seen
 local roomSeen, roomMap, roomAt, roomEnc = {}, nil, nil, nil
 function D.BossRoom(enc, name, b)
@@ -470,7 +475,9 @@ function D.BossRoom(enc, name, b)
   if roomAt and t - roomAt < 2 and not npc and not (enc and roomEnc) then hit = true end -- one kill's XP line and encounter event
   if hit or not (npc or enc or name) then return end
   roomAt, roomEnc = t, enc
-  DR:Rec("bk", map, enc, npc, name, GetSubZoneText and GetSubZoneText(), GetMinimapZoneText and GetMinimapZoneText())
+  local sub, mini = GetSubZoneText and GetSubZoneText(), GetMinimapZoneText and GetMinimapZoneText()
+  if not D.KillPlace then return DR:Rec("bk", map, enc, npc, name, sub, mini) end
+  DR:Rec("bk", map, enc, npc, name, sub, mini, placed(pcall(D.KillPlace, name, b and b.name)))
 end
 
 -- #1071: the boss of this dungeon (or a wing of it) with this npc id, a pure lookup (no run bookkeeping)
@@ -526,7 +533,9 @@ function D:TipLine(Nav)
       local text, short, tip = D.Memo("boss", bossLine, here, b, D.AdviceWarm()) -- #177, #845
       return { text = text, color = "e0a0ff", prio = true, kind = "boss", short = short, tip = tip, boss = b }
     end
-    if mode then
+    if mode and D.WingKnown(here) then
+      local text, short = D.LeftText(here) -- #1508: nobody to name is not "cleared"
+      if text then return { text = text, color = "e0a0ff", prio = true, kind = "left", short = { short }, tip = { { title = mode.name }, text } } end
       local left, keys = self:RunsLeft(mode.key)
       local line = format("%s cleared: %s", mode.name, D.RunLine(left, keys))
       return { text = line, color = "e0a0ff", prio = true, kind = "run", tip = { { title = mode.name }, line } }
@@ -724,7 +733,8 @@ DR.commands.dungeon = function(rest, mode)
   end
   if cmd == "next" then
     local b = D:NextBoss()
-    if b then D:Killed(b.npc); say(tostring(b.name) .. " marked down") else say("no boss left") end
+    local e = D:Here() or D:Active()
+    if b then D:Killed(b.npc); say(tostring(b.name) .. " marked down") else say(e and D.LeftText(e) or "no boss left") end
     return
   end
   local e = D.Find(rest)

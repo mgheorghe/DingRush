@@ -106,10 +106,12 @@ function PP.EtaTip(p)
   if not (forms and type(e) == "table") then return {} end
   local out = { { gap = true }, { title = "Arrival" } }
   out[#out + 1] = { "Time", forms[#forms] .. " of play" } -- the shortest form is the bare "60 in ~200 h"
-  local lo, hi = PP.BandHours(e)
+  local a = PP.Arrival(p)
+  local lo, hi = a.lo, a.hi
+  local side = a.gather + a.craft >= 5 / 60 and ", plus gathering and crafting" or ""
   -- #365: lo, hi are the re-time's mean -+ 1.2816 sd (Plan.AtlasRetime): its 10th and 90th percentiles
-  out[#out + 1] = { "Band", lo and format("%s to %s h: 8 in 10 of the model's tries of this plan end in it, x the pace",
-    hours(lo), hours(hi)) or "not measured yet" }
+  out[#out + 1] = { "Band", lo and format("%s to %s h: 8 in 10 of the model's tries of this plan end in it, x the pace%s",
+    hours(lo), hours(hi), side) or "not measured yet" }
   out[#out + 1] = { "Pace", format("x%.2f: the priced plan x the pace", tonumber(e.pace) or 0) }
   local d = PP.DriftText(PP.Drift(p))
   out[#out + 1] = { "Drift", (d or "under 5 min") .. ": your play since your first plan against its price for the "

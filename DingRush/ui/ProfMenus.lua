@@ -116,6 +116,7 @@ local function menuUtilAdd(parent, list)
     end
   end
 end
+UI.MenuAdd = menuUtilAdd -- the minimap button's menu builds with it too
 
 -- Show a menu at the cursor: "menuutil", or nil when the client has no MenuUtil.
 function UI:ShowMenu(owner, entries)
@@ -264,7 +265,7 @@ function UI.WhyValue(Nav)
     if s.node and tonumber(s.gain) and need and bid then
       line = line .. format("; put in: it saves %s at %s, it needed %s", signT(tonumber(s.gain)), at, fmtT(need))
     elseif s.node and tonumber(s.gain) and need then
-      line = line .. format("; put in: it saves %s at the plan's hurdle%s, it needed %s", fmtT(tonumber(s.gain)),
+      line = line .. format("; put in: it saves %s at the plan's hurdle%s, it needed %s", signT(tonumber(s.gain)),
         hurdle and format(" (%s XP/h)", fmtK(hurdle)) or "", fmtT(need))
     elseif s.q and j and type(Nav.steps) == "table" then
       local qx, qt = 0, 0

@@ -700,7 +700,7 @@ do
         local need = needItem(b, lazy)
         local total, at = 0, 0
         for k, x in ipairs(e.bosses or {}) do
-          if not x.trash and not x.rare and not x.optional then
+          if not x.trash and not x.rare and not x.optional and not D.Spared(x) then
             total = total + 1
             if k <= i then at = total end
           end
@@ -709,8 +709,11 @@ do
         view.now = { kind = "boss", boss = b, text = "Kill " .. tostring(b.name), index = max(at, 1), total = total,
           need = need and need.name or nil, needItem = need and need.item or nil, wing = e.name }
       else
+        local left, short = D.LeftText(e) -- #1508
         local first = view.quests[1]
-        if first and first.status == "turnin" then
+        if left then
+          view.now = { kind = "left", text = left, short = short }
+        elseif first and first.status == "turnin" then
           view.now = { kind = "turnin", text = "Hand in " .. first.name, q = first.q }
         else
           view.now = { kind = "done", text = tostring(e.name) .. " cleared" }

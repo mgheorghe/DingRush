@@ -389,8 +389,10 @@ local function status(debug)
     local PP = DR.PlanPage
     local forms = PP and PP.Eta and PP.Eta(p)
     if debug or not forms then
-      say(format("60 in ~%s of play (%s to %s): %s priced x pace %.2f; drift %+d min", fmtH(e.sec * (e.pace or K.pace)),
-        fmtH(e.sec * (e.lo or K.paceLo)), fmtH(e.sec * (e.hi or K.paceHi)), fmtH(e.sec), e.pace or K.pace, Plan.Drift(p)))
+      local a = PP and PP.Arrival and PP.Arrival(p) -- #1430: the HUD's number and band
+      say(format("60 in ~%s of play (%s to %s): %s priced x pace %.2f; drift %+d min",
+        fmtH(a and a.h * 3600 or e.sec * (e.pace or K.pace)), fmtH(a and a.lo and a.lo * 3600 or e.sec * (e.lo or K.paceLo)),
+        fmtH(a and a.hi and a.hi * 3600 or e.sec * (e.hi or K.paceHi)), fmtH(e.sec), e.pace or K.pace, Plan.Drift(p)))
     else
       say(forms[1]) -- the HUD's own words: one arrival everywhere (new #115)
     end

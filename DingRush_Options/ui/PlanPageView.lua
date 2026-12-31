@@ -53,7 +53,7 @@ function PP.QuestColor(q)
   local ql, gray = UI.QuestLevel(N, q)
   if not ql then return nil end
   local pl = N and N.MyLevel and tonumber(N.MyLevel()) or (UnitLevel and tonumber(UnitLevel("player"))) or ql
-  return UI.DifficultyColor(ql, pl, gray)
+  return UI.DifficultyColor(ql, pl, gray, q)
 end
 -- a quest's name in its difficulty colour (as it is without a known level)
 function PP.QuestPaint(q, name)

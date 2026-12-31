@@ -588,8 +588,7 @@ do
         out.dsec, out.largest = r1(out.altSec - out.sec), big
         out.tie = out.dsec < DR.Search.K.NEAR_TIE or nil
       end
-      local e = p.eta
-      if type(e) == "table" and e.sec then out.eta = { sec = e.sec, pace = e.pace, lo = e.lo, hi = e.hi } end
+      out.eta = DR.PlanPage and DR.PlanPage.Arrival(p) -- #1430: hours, as the HUD says them
       local R = DR.Router
       if L.v6whyKey ~= out.first and R and R.Decide then
         L.v6whyKey = out.first
@@ -665,9 +664,9 @@ do
       end
       local e = w.eta
       local FH = DR.Plan and DR.Plan.FmtH
-      if e and e.sec and FH then
-        out[#out + 1] = format("     60 in ~%s of play (%s to %s)", FH(e.sec * (e.pace or 1)), FH(e.sec * (e.lo or 1)),
-          FH(e.sec * (e.hi or 1)))
+      if e and e.h and FH then
+        local band = e.lo and format(" (%s to %s)", FH(e.lo * 3600), FH(e.hi * 3600)) or ""
+        out[#out + 1] = format("     60 in ~%s of play%s", FH(e.h * 3600), band)
       end
       return out
     end

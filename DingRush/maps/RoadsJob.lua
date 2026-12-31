@@ -72,13 +72,14 @@ do
     if J.off or not (debugprofilestop and C_Timer and C_Timer.After) then return false end
     return DR.FrameSide() -- (#234: the window's refresh in slices is the frame's too)
   end
-  local step
+  local send
   function J.Kick()
     if not (C_Timer and C_Timer.After) then return end
     local now = GetTime and GetTime() or 0
     if J.queued and now - (J.kickT or -1e9) < 1 and now >= (J.kickT or 0) then return end -- (a lost step: again)
+    local again = J.queued
     J.queued, J.kickT = true, now
-    C_Timer.After(0, step)
+    send(0, again)
   end
   function J.Want(kind, key, a, b, fn)
     local t = J.byKey[key]
@@ -177,7 +178,7 @@ do
     J.stop, J.stopCo = nil, nil
     return not need()
   end
-  step = DR.Safe("roads job", function()
+  send = DR.StepChain("roads job", function()
     J.queued = false
     if not J.Busy() then return end
     if InCombatLockdown and InCombatLockdown() then return end -- (PLAYER_REGEN_ENABLED goes on)
@@ -192,7 +193,7 @@ do
       if s then s.waits = (s.waits or 0) + 1 end
       -- (#1011: a later frame, not After(0): a clock that has not moved ran this branch for ever)
       J.queued, J.kickT = true, GetTime and GetTime() or 0
-      C_Timer.After(C.JOB_NEXT, step)
+      send(C.JOB_NEXT)
       return
     end
     local big = J.Pending("graph") or J.Pending("tngraph")

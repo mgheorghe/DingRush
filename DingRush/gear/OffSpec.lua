@@ -85,7 +85,7 @@ end
 local function wornOff(spec)
   local GR = DR.GearReview
   if not (spec and spec.key and GR and GR.OffspecWho and GR.OffspecWho(DR.Live)) then return nil end
-  local who = { tree = tostring(spec.key):lower(), role = spec.role }
+  local who = { tree = spec.picked and spec.picked.short or tostring(spec.key):lower(), role = spec.role }
   local sets, out = Off.Sets(), {}
   for slot = 1, 18 do
     local ok, link = pcall(DR.WornLink, slot)

@@ -175,7 +175,7 @@ function A.Stale(R)
       if not s.pcHint then goals = goals + 1 end
     end
   end
-  return DR.PlanPool.Items.Moved() or #A.Pass(list, here) < #list -- (#1336: a need came up or was met)
+  return DR.PlanPool.Givers.Moved() or DR.PlanPool.Items.Moved() or #A.Pass(list, here) < #list -- (#1336: a need came up or was met)
 end
 
 -- A route step's key in a run saved before #1338 (R.skip), and its skips written there (Pool.Adopt)

@@ -51,6 +51,8 @@ local function pick_effect(rank, kind)
     for _, e in ipairs(effects) do if e.kind == "damage" then return e end end
   elseif kind == "on_block" then
     for _, e in ipairs(effects) do if e.kind == "proc_damage" then return e end end
+  elseif kind == "strike" then
+    for _, e in ipairs(effects) do if e.kind == "weapon" then return e end end
   elseif kind == "heal" then
     for _, e in ipairs(effects) do if e.kind == "heal" then return e end end
   end
@@ -81,6 +83,7 @@ end
 
 local function with_rank(char, sh, ab)
   local doc = M.Ensure(char.class)
+  if ab.kind == "strike" and ab.flat ~= "rank" then return ab end -- a strike says so when the client's ranks are read (#1509)
   local rank = rank_of(doc, ab, sh.level)
   local e = pick_effect(rank, ab.kind)
   local out = {}
@@ -97,7 +100,7 @@ local function with_rank(char, sh, ab)
   local sp = (tonumber(e.sp_coef) or 0) * n
   if ab.kind == "heal" then
     if sp ~= 0 then out.healing_coeff = sp end
-  elseif sp ~= 0 then
+  elseif sp ~= 0 and ab.kind ~= "strike" then -- a weapon effect's 1 is the client's filler, no spell power
     out.sp_coeff = sp
   end
   out.src, out.rank_flat = rank.classic and "classic" or "game", true

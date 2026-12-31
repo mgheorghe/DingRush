@@ -77,7 +77,7 @@ end
 local function cycle(parent, key, x, y, w, textOf)
   local d = GS.byKey[key]
   local values = {}
-  for _, v in ipairs(d.steps or d.options) do values[#values + 1] = type(v) == "table" and v.value or v end
+  for _, v in ipairs(d.steps or d.optionsNow and d.optionsNow() or d.options) do values[#values + 1] = type(v) == "table" and v.value or v end
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
   b:SetSize(w, 22)
@@ -316,7 +316,7 @@ local LEGEND = {
   { tex = "Interface\\RaidFrame\\ReadyCheck-Ready", text = "Green check: kept for another reason (a level to reach, a set you collect, a tool, mail to an alt)" },
   { tex = "Interface\\MoneyFrame\\UI-GoldIcon", text = "Yellow coin: auction it" },
   { tex = "Interface\\RaidFrame\\ReadyCheck-NotReady", text = "Red X: vendor it" },
-  { tex = "Interface\\Icons\\INV_Enchant_Disenchant", text = "Disenchant icon: soulbound, your Enchanting gets more from it than a vendor" },
+  { tex = "Interface\\Icons\\INV_Enchant_Disenchant", text = "DE tag: nothing keeps it, no AH sale, and your Enchanting gets more from it than a vendor" },
 }
 
 local function icon(parent, spec, x, y)
@@ -349,6 +349,14 @@ local function buildSpecs(f)
   fs(f, "GameFontHighlightSmall", X0, y, W - 2 * X0):SetText(
     "Which sets DingRush keeps, and how a tank or healer balances staying alive against threat or healing.")
   y = y - 28
+
+  -- #1415: the build you level as
+  row("build")
+  fs(f, "GameFontNormal", X0, y - 4):SetText(GS.byKey.build.label)
+  cycle(f, "build", X0 + 110, y, 180, function(v)
+    for _, o in ipairs(GS.byKey.build.options) do if o.value == v then return o.label end end
+  end)
+  y = y - 32
 
   -- #824: the three presets, then the questing share of a dungeon or raid mix
   fs(f, "GameFontNormal", X0, y):SetText("Score gear for")
@@ -567,6 +575,13 @@ end
 ---------------------------------------------------------------------------
 -- Refresh, register, open, commands
 ---------------------------------------------------------------------------
+
+-- "Main spec: Restoration, picked; standard talents until you spend points there. Scored for: dungeon"
+function GP.MainText(s)
+  if not s.picked then return format("Main spec: %s, %s", tostring(s.label), s.purpose) end
+  return format("Main spec: %s, picked; %s. Scored for: %s", s.label,
+    s.own and "your own talents" or "standard talents until you spend points there", s.mix)
+end
 function GP.Refresh()
   if not GP.panel then return end
   local any
@@ -577,7 +592,7 @@ function GP.Refresh()
   local specs = GS.Specs()
   local s1, s2, s3 = specs[1], specs[2], specs[3]
   if GP.spec1 then
-    GP.spec1:SetText(s1 and format("Main spec: %s, %s", tostring(s1.label), s1.purpose) or "Main spec: not known yet")
+    GP.spec1:SetText(s1 and GP.MainText(s1) or "Main spec: not known yet")
     GP.spec2:SetText(not GS.SpecKept(2) and "The second spec's gear is not kept: its best pieces may be offered for sale."
       or s2 and not s2.missing and format("Second spec: %s, %s", tostring(s2.label), s2.purpose)
       or "No second spec found yet: put talent points in the other set, or pick a Dual spec role in the DingRush settings.")
@@ -598,7 +613,7 @@ function GP.Refresh()
   if GP.caps then
     local T = DR.GearTable
     local sheet = T and T.Player and T.Player()
-    local lines = sheet and T.Lines and T.Lines(sheet) or {}
+    local lines = sheet and not sheet.hidden and T.Lines and T.Lines(sheet) or {}
     for i, c in ipairs(GP.caps) do
       local line = lines[i]
       c.full = line and line.text or nil
@@ -669,7 +684,8 @@ function GP.Open(id)
 end
 
 function GP.Summary()
-  local parts = { GS.SpecKept(2) and "second spec kept" or "second spec not kept" }
+  local pick = DR.GearBuild.Pick()
+  local parts = { "build " .. (pick and pick.label or "from your talents"), GS.SpecKept(2) and "second spec kept" or "second spec not kept" }
   if GS.On("extra") then parts[#parts + 1] = "damage set kept" end
   parts[#parts + 1] = "scored for " .. GS.MixLabel()
   parts[#parts + 1] = format("tank %d%% alive, healer %d%% healing", GS.Get("tank"), GS.Get("healer"))
@@ -681,7 +697,7 @@ function GP.Summary()
   parts[#parts + 1] = format("margin %d%%", GS.Get("margin"))
   local T = DR.GearTable
   local sheet = T and T.Player and T.Player()
-  if sheet and T.Lines then
+  if sheet and not sheet.hidden and T.Lines then
     local _, boss = T.Fight(sheet.level)
     for _, line in ipairs(T.Lines(sheet)) do
       if line.id == "crit" and line.mob == boss then parts[#parts + 1] = line.text break end
@@ -711,7 +727,7 @@ function GP.Command(rest)
       elseif d.kind == "number" then
         v = tonumber(arg)
       elseif d.kind == "choice" then
-        v = arg:lower()
+        v = d.parse and (d.parse(arg) or arg) or arg:lower()
       end
       local ok, why = false, "no value"
       if v ~= nil and (arg ~= "" or d.kind == "text") then ok, why = GS.Set(d.key, v) end
@@ -720,7 +736,7 @@ function GP.Command(rest)
       return
     end
   end
-  say("/dr settings gear - open Specs; weights|selling|marks; show | reset | spec2 on|off | extra on|off | tank 0-100 | healer 0-100 | "
+  say("/dr settings gear - open Specs; weights|selling|marks; show | reset | build auto|<spec> | spec2 on|off | extra on|off | tank 0-100 | healer 0-100 | "
     .. "priority questing|dungeon|raid | questmix 0-100 | "
     .. "weights1|weights2 model|own | own1|own2 Stat=weight, ... | keepspecs|keepother|auction|vendor on|off | margin 0-50 | itemtip|mountswap|dawnswap|dawndungeon on|off")
 end

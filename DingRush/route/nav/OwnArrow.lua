@@ -132,6 +132,7 @@ end
 -- /dr arrow: the setting, the mode now and why, and which arrows draw.
 function Nav.ArrowWhy()
   local set, mode = settings().arrow or "auto", Nav.ArrowMode()
+  if settings().arrowHidden then return format("arrow: hidden (%s, now %s); /dr arrow show brings it back", set, mode) end
   local why = "your choice"
   if set == "auto" then why = select(2, Nav.AutoArrow())
   elseif set ~= mode then why = "TomTom is not installed; auto: " .. select(2, Nav.AutoArrow()) end

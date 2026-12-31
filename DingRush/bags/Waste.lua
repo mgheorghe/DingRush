@@ -23,6 +23,7 @@ local K = {
   DROPPER_MAX = 12,  -- an item that drops from more mobs than this has no place: unknown (#261: from WastePopup)
   STAY_QUESTS_MAX = 60,  -- quests of one stay read for the maps the plan visits
   LEVEL_GAP = 3,  -- a quest this far above you waits ("do at ql - 2")
+  TRIP_SAY_SEC = 120,  -- #1443: a trip to the turn-in this long is named in the card ("... of work + ... of travel")
 }
 Waste.K = K
 local CACHE_SEC = 5
@@ -104,7 +105,7 @@ local function baseXP(Nav, q, info)
   return base, ql, qi
 end
 
--- The quest's target NPCs (kills and item droppers) from QuestieDB.
+-- The quest's target NPCs (kills and item droppers) from QuestieDB; an item's vendors are no targets (#362, #1443).
 local function questNpcs(q)
   local DB = questDB()
   local o = dbGet(DB, q, "objectives")
@@ -115,9 +116,11 @@ local function questNpcs(q)
   end
   local IDB = _G.ItemDB
   for _, it in ipairs(type(o[3]) == "table" and o[3] or {}) do
-    local drops = type(it) == "table" and dbGet(IDB, it[1], "npcDrops")
+    local drops, vend = type(it) == "table" and dbGet(IDB, it[1], "npcDrops"), type(it) == "table" and dbGet(IDB, it[1], "vendors")
+    local sold = {}
+    for _, n in pairs(type(vend) == "table" and vend or {}) do sold[n] = true end
     for _, n in ipairs(type(drops) == "table" and drops or {}) do
-      if tonumber(n) then out[#out + 1] = tonumber(n) end
+      if tonumber(n) and not sold[n] then out[#out + 1] = tonumber(n) end
     end
   end
   return out
@@ -173,6 +176,20 @@ local function turninStep(Nav, q)
   local s = at and Nav.steps and Nav.steps[at]
   if s then return s, at end
   return Nav.QuestieTurnin and Nav.QuestieTurnin(q) or nil, nil
+end
+
+-- #1443: how many log quests are handed in on that map: a trip to another continent is made once for all of them
+local share = { t = -1e9 }
+local function handinsOn(Nav, map)
+  local now = GetTime()
+  if share.nav ~= Nav or now - share.t >= CACHE_SEC then
+    share = { t = now, nav = Nav, n = {} }
+    for _, q in ipairs(DR.LogQuestIds and DR.LogQuestIds() or {}) do
+      local t = turninStep(Nav, q)
+      if type(t) == "table" and t.map then share.n[t.map] = (share.n[t.map] or 0) + 1 end
+    end
+  end
+  return max(1, share.n[map] or 1)
 end
 
 -- Checks: ok = true (fine to drop), false (keep it), nil (unknown). #75: what lies downstream of a quest: a reverse index over QuestieDB, built once
@@ -387,12 +404,14 @@ function Waste:Eval(Nav, q, info)
   local ml = npcLevel(npcs) or ql or pl
   local killXP = Waste.MobXP(pl, ml)
   local objs = DR.LogObjectives(q)
-  local sec, kills, need, have = 0, 0, 0, 0
+  local PG = DR.ProfGate
+  local buy = PG and PG.BuyTrip and PG.BuyTrip(q, objs) or nil -- #1443: a vendor's item is a trip, not kills
+  local sec, kills, need, have = buy and buy.work or 0, 0, 0, 0
   for k, o in ipairs(type(objs) == "table" and objs or {}) do
     local h, n = tonumber(DR.Plain(o.numFulfilled)), tonumber(DR.Plain(o.numRequired))
     if h and n and n > 0 then
       need, have = need + n, have + min(h, n)
-      if n > h and not DR.Plain(o.finished) then
+      if n > h and not DR.Plain(o.finished) and not (buy and buy.set[k]) then
         local left, kk = n - h, n - h
         if o.type == "item" then
           local p = DR.DropK.DEFAULT_P
@@ -413,14 +432,28 @@ function Waste:Eval(Nav, q, info)
   local d = t and Nav.StepDistance and Nav.StepDistance(t)
   local run = Nav.RunSpeed and Nav:RunSpeed() or 7
   if d and d <= K.HUB_YD then d = 0 end -- new #115: at the hub the turn-in is no walk
-  sec = sec + (d and d / run or 60) + 20
+  -- #1443: a turn-in no walk reaches (another continent) is priced by the travel network, its trip shared by the log quests
+  -- handed in on that map; after a purchase the way starts at the last vendor
+  local trip, with = d and d / run or nil, 1
+  local TN = DR.TravelNet
+  if (not trip or buy and buy.at) and type(t) == "table" and t.map and TN and TN.Seconds then
+    local map, x, y = DR.Pos()
+    local okT, v = pcall(TN.Seconds, buy and buy.at or { map = map, x = x, y = y }, t)
+    if okT and tonumber(v) then
+      if not trip then with = handinsOn(Nav, t.map) end
+      trip = tonumber(v)
+    end
+  end
+  local toBuy = buy and buy.travel or 0
+  sec = sec + toBuy + (trip and trip / with or 60) + 20
   local xp = qxp + kills * killXP
   local lam = routeLam(Nav)
   local rate = xp / max(1, sec)
   local title = (info and DR.Plain(info.title)) or Nav.QuestName(q)
   local qiRoute = routeQuest(Nav, q)
   local e = { q = q, name = tostring(title), level = ql, xp = xp, sec = sec, rate = rate, lam = lam,
-    grey = ql ~= nil and isGrey(ql, pl, qiRoute and tonumber(qiRoute.gray)), checks = {} }
+    grey = ql ~= nil and isGrey(ql, pl, qiRoute and tonumber(qiRoute.gray)), checks = {}, work = workSec,
+    trip = (trip or buy) and toBuy + (trip or 0) or nil, with = with }
   e.pvp = Waste.PvP(q, e.name)
   local function check(key, ok, text)
     e.checks[#e.checks + 1] = { key = key, ok = ok, text = text }
@@ -441,7 +474,7 @@ function Waste:Eval(Nav, q, info)
   i = tonumber(i) or 1
   local onRoute = at ~= nil and at >= i and not (Nav.TurnedIn and Nav.TurnedIn(q))
   if onRoute then
-    local done = (Nav.ObjectivesDone and Nav.ObjectivesDone(q)) or workSec <= K.NEAR_DONE_SEC
+    local done = (Nav.ObjectivesDone and Nav.ObjectivesDone(q)) or workSec + toBuy <= K.NEAR_DONE_SEC
       or (need > 0 and have / need >= K.NEAR_DONE_FRAC)
     if done then check("turnin", false, "nearly done, turn-in on your route")
     else check("turnin", true, "turn-in on your route, but far from done") end
@@ -491,8 +524,8 @@ end
 ---------------------------------------------------------------------------
 local cache = { t = -1e9 }
 Waste._.cleanCache = { t = -1e9 }   -- #86: the clean-up list, kept CLEAN_SEC for the badge
-function Waste:Reset() cache = { t = -1e9 }; Waste._.cleanCache = { t = -1e9 }; self.declined = {} end
-function Waste:Forget() cache = { t = -1e9 }; Waste._.cleanCache = { t = -1e9 } end
+function Waste:Reset() share = { t = -1e9 }; cache = { t = -1e9 }; Waste._.cleanCache = { t = -1e9 }; self.declined = {} end
+function Waste:Forget() share = { t = -1e9 }; cache = { t = -1e9 }; Waste._.cleanCache = { t = -1e9 } end
 
 -- #183: kept per (quests, level, zone, route step) value (DR.Gen through Craft.Memo, #180) and the Nav, until a
 -- decline, a keep or Forget drops it; at most Craft.MEMO.SEC
@@ -521,7 +554,9 @@ function Waste:List(Nav)
       if q and q > 0 and not info.isHeader and not info.isHidden then
         local dt = self.declined[q]
         local RP = DR.Replan -- #660: a block lifted within seconds left no drop advice behind
-        if not (dt and now - dt < K.DECLINE_SEC) and not self:Kept(q) and not (RP and RP.QuickLifted and RP:QuickLifted(q)) then
+        local SUP = DR.Supply -- #1443: no drop card for a quest a purchase was shown for
+        if not (dt and now - dt < K.DECLINE_SEC) and not self:Kept(q) and not (RP and RP.QuickLifted and RP:QuickLifted(q))
+          and not (SUP and SUP.QuestAsked and SUP:QuestAsked(q)) then
           local ok, e = pcall(self.Eval, self, Nav, q, info)
           if not ok then DR:Error("waste eval", e)
           elseif e and e.waste then out[#out + 1] = e end
@@ -571,6 +606,10 @@ end
 
 -- "Murloc Poachers (~85 XP for ~9 min)"
 function Waste.Short(e)
+  if (tonumber(e.trip) or 0) >= K.TRIP_SAY_SEC then -- #1443: "Dry Times (~625 XP for ~3 min of work + ~8 min of travel)"
+    return format("%s (~%d XP for %s of work + %s of travel%s)", e.name, floor(e.xp + 0.5), fmtMin(e.work or 0), fmtMin(e.trip),
+      (e.with or 1) > 1 and format(" for %d quests", e.with) or "")
+  end
   return format("%s (~%d XP for %s)", e.name, floor(e.xp + 0.5), fmtMin(e.sec))
 end
 

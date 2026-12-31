@@ -39,11 +39,29 @@ local function over(mean, sd, cut)
   return (mean - cut) * (z >= 0 and 1 - tail or tail) + sd * pdf
 end
 
+-- What the time to the next mob (GAP_S) leaves of a pull's health and mana spent.
+local function unwalked(sh, k, lost, spent)
+  local gap = k.GAP_S
+  return lost - hp_regen(sh, k) * gap,
+    max(0, spent - (sh.mp5 / 5 * gap + spirit_regen(sh, k) * max(0, gap - k.REGEN_PAUSE_S)))
+end
+
+-- #1470: mana that comes back in the fight: mp5, and spirit's while no paid cast fell in the last REGEN_PAUSE_S, the casts
+-- falling at random. mana_each: one cast's mana; healing: the share of its heals the fight casts.
+local function fight_mana(sh, br, k, ttk, healing)
+  local casts = 0
+  for _, r in ipairs(br.abilities) do
+    if r.mps > 0 and (r.mana_each or 0) > 0 then casts = casts + r.mps / r.mana_each * (r.hps > 0 and healing or 1) end
+  end
+  return ttk * (sh.mp5 / 5 + spirit_regen(sh, k) * math.exp(-k.REGEN_PAUSE_S * casts))
+end
+
 -- Eat and drink at the level's vendor rate, or heal with the spec's own heal and drink it back (#430).
 -- Eating runs beside drinking: health costs time past the drink, q a second; a pull's damage spreads (REST_SPREAD).
 local function rest(sh, br, k, lost, spent)
-  local hpR, manaR, walk = hp_regen(sh, k), mana_regen(sh, k), k.TRAVEL_S
-  spent = max(0, spent - (sh.mp5 / 5 * walk + spirit_regen(sh, k) * max(0, walk - k.REGEN_PAUSE_S)))
+  local hpR, manaR = hp_regen(sh, k), mana_regen(sh, k)
+  local missing
+  missing, spent = unwalked(sh, k, lost, spent)
   local eat = hpR + food_rate(sh.level, G.mobs.food) * k.REST_FOOD_SCALE
   local drink = max(manaR + food_rate(sh.level, G.mobs.drink) * k.REST_FOOD_SCALE, 0.5)
   local q = 1
@@ -56,7 +74,7 @@ local function rest(sh, br, k, lost, spent)
     end
   end
   local sat = spent / drink
-  return sat + q * over((lost - hpR * walk) / eat, (k.REST_SPREAD or 0) * lost / eat, sat)
+  return sat + q * over(missing / eat, (k.REST_SPREAD or 0) * lost / eat, sat)
 end
 
 -- #898: a warlock turns health into mana (Life Tap, a GCD a cast) and eats it back: of TAP_STEPS + 1 shares of
@@ -74,24 +92,56 @@ local function tapped(sh, br, k, lost, spent)
 end
 
 -- #430: the in-fight heal heals only what a pull puts past FIGHT_HEAL_AT of health, up to what it can do; its mana
--- follows what it healed. Free heals (procs) first.
+-- follows what it healed. Free heals (procs) first. #1469: its casts take time too (casting), as the heal after the fight does;
+-- free of time, a smaller health pool rested less than a bigger one.
 local function fight_heal(sh, br, k, ttk, taken)
-  local free, hps, mps = 0, 0, 0
+  local free, hps, mps, casting = 0, 0, 0, 0
   for _, r in ipairs(br.abilities) do
-    if r.hps > 0 and on(r.mps) then hps, mps = hps + r.hps, mps + r.mps elseif r.hps > 0 then free = free + r.hps end
+    if r.hps > 0 and on(r.mps) then
+      hps, mps = hps + r.hps, mps + r.mps
+      if (r.each or 0) > 0 then casting = casting + r.hps / r.each * (on(r.cast_s) and r.cast_s or k.REST_CAST_S) end
+    elseif r.hps > 0 then free = free + r.hps end
   end
   local left = max(0, taken - free * ttk)
   local can = hps * ttk
   local healed = max(0, min(can, over(left, k.REST_SPREAD * left, k.FIGHT_HEAL_AT * sh.health)))
-  return left, healed, hps > 0 and mps / hps * healed or 0, mps, can
+  return left, healed, hps > 0 and mps / hps * healed or 0, mps, can, hps > 0 and casting / hps * healed or 0
 end
 
 -- #430: a pull kills with chance 0.5 (taken/cut)^DEATH_SPAN past cut, the fat tail counted once.
-local function death_chance(taken, cut, k)
+local function death_chance(taken, cut, k, span)
   if taken <= 0 then return 0 end
+  span = span or k.DEATH_SPAN
   local x = taken / max(cut, 1)
-  if x <= 1 then return 0.5 * x ^ k.DEATH_SPAN end
-  return 1 - 0.5 * x ^ -k.DEATH_SPAN
+  if x <= 1 then return 0.5 * x ^ span end
+  return 1 - 0.5 * x ^ -span
+end
+
+-- #1422: the death risk of a pull. In ADD_SHARE of them a second mob joins: the pet holds one of the two, the other hits
+-- until both are dead. raw: a mob's damage a second before the pet's share; can: what the fight's heals give in one ttk.
+local function pull_risk(sh, br, k, left, raw, ttk, can)
+  local cut = k.DEATH_SAFE * sh.health
+  local one, share = death_chance(left, cut + can, k), k.ADD_SHARE or 0
+  if share <= 0 then return one end
+  return (1 - share) * one + share * death_chance(left + raw * 2 * ttk, cut + 2 * can, k, k.ADD_SPAN)
+end
+
+-- #1422: stops to eat or drink a kill, REST_SIT_S each beside the meal; a bigger pool makes them fewer. The gap regrows the same
+-- share of the wounds (left) whether the fight healed some or not (#1469), so more health is never more stops. A spec with a heal
+-- may heal the wounds left and stop only to drink (#1470).
+local function stops(sh, br, k, left, healed, spent)
+  local still, dry = unwalked(sh, k, left, spent)
+  local wounds = left > 0 and (left - healed) * over(still, k.REST_SPREAD * left, 0) / left or 0
+  local n = max(wounds / max(sh.health, 1), dry / max(sh.mana, 1))
+  if wounds > 0 then
+    for _, r in ipairs(br.abilities) do
+      if r.hps > 0 and r.mps > 0 and (r.each or 0) > 0 then
+        local _, drier = unwalked(sh, k, left, spent + wounds * r.mps / r.hps)
+        n = min(n, drier / max(sh.mana, 1))
+      end
+    end
+  end
+  return n / (k.REST_POOL or 1)
 end
 
 -- The kill cycle's seconds (and deaths an hour): kill, walk, rest and the death risk's share. out: a table for the parts.
@@ -99,17 +149,21 @@ cycle_s = function(sh, br, k, out)
   local hp = mob_hp(sh.level, k)
   local dps = max(br.dps, 0.05)
   local ttk = hp / dps
-  local inc = incoming(sh, one_mob(sh.level, k, false, 1, false), k) * (1 - (br.pet_hold or 0)) -- the pet's share (#569)
-  inc = inc * (1 - M.resisted(sh, sh.level)) -- the mobs' spells the resistances take off (#1200)
+  local raw = incoming(sh, one_mob(sh.level, k, false, 1, false), k)
+  raw = raw * (1 - M.resisted(sh, sh.level)) -- the mobs' spells the resistances take off (#1200)
+  local inc = raw * (1 - (br.pet_hold or 0)) -- the pet's share (#569)
   local taken = inc * max(0, ttk - (br.away_s or 0)) -- no hits while the mob runs in or is rooted (#591)
-  local left, healed, healMana, healMps, can = fight_heal(sh, br, k, ttk, taken)
-  local sat = tapped(sh, br, k, left - healed, (br.mps - healMps) * ttk + healMana)
-  local risk = death_chance(left, k.DEATH_SAFE * sh.health + can, k)
-  local walk = k.TRAVEL_S / (1 + (sh.run_speed or 0))
+  local left, healed, healMana, healMps, can, casting = fight_heal(sh, br, k, ttk, taken)
+  local spent = max(0, (br.mps - healMps) * ttk + healMana - fight_mana(sh, br, k, ttk, can > 0 and healed / can or 0))
+  local rests = stops(sh, br, k, left, healed, spent)
+  local sat = casting + tapped(sh, br, k, left - healed, spent) + rests * (k.REST_SIT_S or 0)
+  local risk = pull_risk(sh, br, k, left, raw, ttk, can)
+  local walk = k.GAP_S - k.TRAVEL_S * (1 - 1 / (1 + (sh.run_speed or 0))) -- run speed shortens the walked part of the gap
   local mount = sh.mount_speed or 0 -- a faster mount shortens the mounted share of the cycle (#693)
   local cycle = (ttk + walk + sat + risk * k.DEATH_COST_S) * (1 - (k.MOUNT_SHARE or 0) * mount / (1 + mount))
   if out then
     out.ttk, out.walk, out.rest, out.death, out.healed, out.lost = ttk, walk, sat, risk * k.DEATH_COST_S, healed, left - healed
+    out.stops = rests -- a kill, for the check against the recordings (#1470)
     out.cycle, out.deaths_h = cycle, risk * 3600 / max(cycle, 0.05)
   end
   return cycle, risk * 3600 / max(cycle, 0.05)

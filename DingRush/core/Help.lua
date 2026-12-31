@@ -16,7 +16,7 @@ area("gear", "gear itemscan ahscan")
 area("professions", "prof profession gather skin")
 area("bags", "bank account sell market")
 area("window", "window settings lock here live useitem")
-area("data", "data export import upload uploadnote stream share report wrong status version help ask mark selftest perf debug k")
+area("data", "data journey export import upload uploadnote stream share report wrong status version help ask mark selftest perf debug k")
 
 local function helpLine(name)
   local h = DR.COMMAND_HELP[name]

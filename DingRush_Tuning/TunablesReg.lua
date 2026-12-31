@@ -83,6 +83,7 @@ R("PlanSearchTeach", DR.PlanSearch.TEACH, {
   waterTotem = "share|a shaman without Healing Stream and Mana Spring: more rest|ESTIMATE",
   airTotem = "share|a shaman without the air totems (Grace of Air, Windfury)|ESTIMATE",
   earthTotem = "share|a shaman without the earth totems (Stoneskin, Strength of Earth)|ESTIMATE",
+  succubus = "share|#1458: a warlock without the Succubus: a small share, for groups and dungeons; alone she hardly beats the Voidwalker|ESTIMATE; ten warlock plans, 31 Dec: 2,291.1 h unpriced (2 take her), 2,291.0 h at 0.03 (all 10)",
   defStance = "share|a warrior without Defensive Stance and Sunder Armor: solo levelling stays in Battle Stance|ESTIMATE",
 })
 
@@ -142,7 +143,7 @@ R("Nodes", DR.Nodes.K, {
   DUNGEON_FIGHT = "share|the share of a dungeon's clear that is fighting|ESTIMATE",
   DUNGEON_TALK = "s|a dungeon's quest talk|ESTIMATE",
   FEE_CAP = "copper|weapon skill: the trainer's fee counts at most this much|",
-  FIGHT_SHARE = "share|a new spell's share of the fight|ESTIMATE",
+  FIGHT_SHARE = "share|the fighting's share of play: what new spells and a better weapon quicken|measured",
   FOLD_YD = "yd|a rank to train or a pattern to buy folds into a stop this close|",
   FULL_TRIP_SEC = "s|full bags: the vendor trip that comes|ESTIMATE",
   GRIND_HI = "x|the grind block's upper bound on its rate over the level's usual rate|",
@@ -162,6 +163,7 @@ R("Nodes", DR.Nodes.K, {
   TRAIN_CAP = "share|the most a trainer's new spells add to the fight|",
   TRAIN_GAIN = "share|per new spell, of the fight|ESTIMATE",
   TRAINER_STOPS = "stops|stops of the plan the class trainer is priced from (one per 5 % cell of a map)|",
+  TRAIN_LEVELS = "levels|a new spell serves at most this many levels: until its next rank or the plan's next trainer stop (1: one level)|",
   TRAIN_NEAR_SEC = "s|spells due now and the trainer this close to the line go in; the plan's stop wins within this of the nearest|",
   TRAIN_SEC = "s|a trainer stop's errand|ESTIMATE",
   VENDOR_YD = "yd|a weapon vendor within this reach|",
@@ -406,9 +408,10 @@ R("Pen", DR.Replan.PEN, {
   DUNGEON_PARTY_OFF = "s|a dungeon run's wait inside a party|",
 })
 R("CraftLine", DR.CRAFT_LINE, {
-  GAP = "s|the same craft line starts showing at most this often (#1400)|",
+  GAP = "s|the same craft line is recorded and shown away from its place at most this often (#1400)|",
   TRIES = "count|a craft line gone unfollowed this often waits for its mailbox or town|",
   MAIL_SEC = "s|after the mailbox closed a mail line still counts as at it|",
+  KEEP = "s|a craft line's misses are kept this long, over a /reload (#1432)|",
 })
 R("Settle", DR.Replan.SETTLE, {
   QUIET = "s|a plan's settle holds the route this long|",
@@ -445,6 +448,7 @@ R("ErrandHold", DR.Live.ERRAND_HOLD, {
   restMaxSec = "s|... at most this long; not left again for this long after a rest, it starts over|",
   shareYd = "yd|a fight for another quest with a spawn of the step's own quest this close to you: the step stays NOW|",
   shareOutYd = "yd|... and stays so up to this|",
+  cantSec = "s|a vendor or trainer that cannot do the errand on NOW: the line saying who can stays this long (#1444)|",
 })
 
 -- /dr rep (route/nav/Rep.lua, #841): the estimate of a reputation focus list.

@@ -260,6 +260,8 @@ end
 
 -- GearQuest's spec ID ("protection"): its own choice, else the route's spec.
 function Gear:Spec()
+  local pick = DR.GearBuild and DR.GearBuild.Pick()
+  if pick then return pick.key == "Bear" and "bear" or (pick.short:gsub(" ", "_")) end -- (#1415: GearQuest's names)
   local G = GQ()
   if G and type(G.Spec) == "table" and G.Spec.GetEffectiveSpec then
     local ok, s = pcall(G.Spec.GetEffectiveSpec, G.Spec)

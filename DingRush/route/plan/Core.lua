@@ -30,6 +30,7 @@ Plan.K = {
   takeAhead = false,    -- new #100: a stay takes its hand-ins whose accept the route does in another stay (Plan.Hold)
   fallbackLo = 3,       -- its camps: mobs from this many levels below you ...
   fallbackHi = 1,       -- ... to this many above
+  awayBack = true,      -- #1501: off the stay's land, the Hearthstone back for its open quests is priced against going on
   grindRisk = true,     -- #736: a fallback camp and a route grind above its levels are priced with their kills' deaths
   grindLeg = 1,         -- #736: a due route grind: the plan's camp or a near one, the leg on to the line at this weight
   grindEarly = 0,       -- #736 E2: a route grind not due yet played before the line leaves its camp, the return trip at this weight
@@ -89,6 +90,7 @@ Plan.K = {
   dropByPrice = false,  -- a line may leave a quest of the stay when its price says so (off: the whole stage). Off: it
                         -- won on route plans but halved the quests and lost on Atlas plans (new #85); re-judged in
                         -- new #110 once the play data recalibrates the grind price
+  dropFrom = 1,         -- #1503: ... from this level on
   reserves = true,      -- the reserve list (quests of no stay near you) as a top-up when the stay ends short
   catchUp = true,       -- the catch-up recipe: kills at a camp the line crosses, when the stay ends short
   collectAhead = true,  -- take the next stay's accepts whose giver the line passes, when that saves a trip back
@@ -230,9 +232,9 @@ function Plan.Get()
 end
 function Plan.Current(p) return cur(p or Plan.Get()) end
 
--- The runtime state (not saved): the hold's quest set, the clocks of the guard and of play. unheld: the hold is off
--- for the plan being made (Replan:V6Build's last resort when no camp gives XP: never an empty window, new #95).
--- away: {stay, set}, the hold is on your log and the next stay's quests (#1393, V6.AwayLine).
+-- The runtime state (not saved): the hold's quest set, the clocks of the guard and of play. For the plan being made:
+-- unheld: the hold is off (V6Build's last resort, new #95); away: {stay, set}, the hold is on your log and the next stay's
+-- quests (#1393, V6.AwayLine); hearthed: the Hearthstone counts as used (#1501, ReplanAway.lua).
 Plan.rt = { hold = nil, holdFor = nil, xpT = nil, lastLv = nil, lastT = nil, unheld = nil }
 local rt = Plan.rt
 
@@ -298,6 +300,9 @@ function Plan.Set(name, value)
   rt.hold, rt.holdFor = nil, nil
   return true
 end
+
+-- #1503: may a line at this level leave a quest of the stay by its price?
+function Plan.DropAt(level) return K.dropByPrice and (tonumber(level) or 0) >= (K.dropFrom or 1) or nil end
 
 -- The price: seconds, XP and (#736) the kills' expected deaths of a grind from level `from` to `to` (fractions) at a
 -- level ml mob, by Model.Grind (#94: kill cycle x WALK, your class and spec's pull), level by level. f: your kill factor

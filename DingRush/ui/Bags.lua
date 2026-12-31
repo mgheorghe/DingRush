@@ -5,7 +5,7 @@ local format, max, min = string.format, math.max, math.min
 -- #153: the earlier parts' locals (UI._)
 local settings, backdrop = UI._.settings, UI._.backdrop
 -- Bag advice from DR.Live:ItemAdvice(bag, slot) -> nil or {kind, why, roles}; each mark is painted top-right on the item button (the stack count stays clear): a green check keeps (a.roles empty),
--- a bigger red X vendors, a gold coin "AH it" (#125), and a kept gear piece shows the set it is for (#386, #739): one blue role icon (roles[1]): shield tank, sword damage, cross healing.
+-- a bigger red X vendors, a gold coin "AH it" (#125), a violet DE tag disenchants (#1438), a key or an attunement item shows what it opens (#1445), and a kept gear piece shows the set it is for (#386, #739): one blue role icon (roles[1]): shield tank, sword damage, cross healing.
 -- Plus a tooltip line and the merchant's sale list (#40). Quest items get none. Hooks the bag frames' UpdateItems; stands down in the gamepad UI, where touching item buttons taints them.
 local MARK_TEX = {
   keep = "Interface\\RaidFrame\\ReadyCheck-Ready",
@@ -15,10 +15,18 @@ local MARK_TEX = {
 local MARK_SIZE = { keep = 11, vendor = 16, ah = 12 }
 MARK_TEX.mail = "Interface\\Icons\\INV_Letter_15" -- new #115: goes to another character of yours by mail ("Mail to <alt>: <why>")
 MARK_SIZE.mail = 13
-MARK_TEX.disenchant, MARK_SIZE.disenchant = "Interface\\Icons\\INV_Enchant_Disenchant", 13 -- #765: a soulbound piece your Enchanting takes
+MARK_TEX.disenchant, MARK_SIZE.disenchant = "Interface\\Icons\\INV_Enchant_Disenchant", 13 -- #765: a green or blue your Enchanting takes (drawn as a tag, MARK_TEXT)
 -- the tooltip line's colour per kind (a kind not here: gold)
 local MARK_COLOR = { keep = { 0.3, 0.9, 0.3 }, mail = { 0.5, 0.75, 1 }, disenchant = { 0.75, 0.55, 1 } }
 UI.MARK_TEX, UI.MARK_SIZE, UI.MARK_COLOR = MARK_TEX, MARK_SIZE, MARK_COLOR
+-- #1438: a kind listed here is drawn as a lettered tag, not a picture: a violet plate with a near-black rim
+local MARK_TEXT = { disenchant = "DE" }
+local TAG_W, TAG_H = 22, 14 -- the rim included
+local TAG_PLATE, TAG_RIM = { 0.42, 0.18, 0.84 }, { 0.03, 0.02, 0.05 }
+UI.MARK_TEXT = MARK_TEXT
+-- #1445: a special item (a key, an attunement) shows what it opens: that picture on a gold rim, a gold key when it has none
+local SPECIAL_KEY, SPECIAL_SIZE, SPECIAL_RIM = 134246, 18, { 1, 0.82, 0.2 } -- (inv_misc_key_12's file ID)
+UI.SPECIAL_KEY, UI.SPECIAL_SIZE = SPECIAL_KEY, SPECIAL_SIZE
 local marks = setmetatable({}, { __mode = "k" }) -- item button -> its mark texture (.extra: leftovers, hidden)
 UI.marks = marks
 
@@ -44,9 +52,13 @@ end
 
 local function bankAdvice(bag, slot) -- #684: the bank's slots get the same marks
   local GR, f = DR.GearReview, C_Container and C_Container.GetContainerItemLink
-  if not (GR and GR.BankMark and f) then return nil end
+  if not f then return nil end
   local ok, link = pcall(f, bag, slot)
-  return ok and link and GR.BankMark(link) or nil
+  if not (ok and link) then return nil end
+  local L = DR.Live
+  local sp = L and L.SpecialKeep and L.SpecialKeep(tostring(link):match("item:(%d+)")) -- #1445: before the gear rank
+  if sp then return sp end
+  return GR and GR.BankMark and GR.BankMark(link) or nil
 end
 
 local function advice(bag, slot)
@@ -73,16 +85,63 @@ local function newTex(button)
   back:SetTexture(BACK_TEX)
   back:SetVertexColor(0, 0, 0, 0.6)
   t.back = back
+  t.label = false -- #1438: the tag's letters, made on first use
   return t
 end
 
 local function hideTex(t)
   t:Hide()
   if t.back then t.back:Hide() end
+  if t.label then t.label:Hide() end
 end
 
--- Draws t as the mark of kind, or as the role's icon.
-local function style(button, t, kind, role, i)
+-- #1438: t as the lettered tag: the plate, its rim behind and the letters on top.
+local function styleTag(button, t, text)
+  t:ClearAllPoints()
+  t:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
+  t:SetSize(TAG_W - 2, TAG_H - 2)
+  t:SetTexture(BACK_TEX)
+  t:SetTexCoord(0, 1, 0, 1)
+  t:SetDesaturated(false)
+  t:SetVertexColor(TAG_PLATE[1], TAG_PLATE[2], TAG_PLATE[3])
+  local back = t.back
+  back:ClearAllPoints()
+  back:SetPoint("CENTER", t, "CENTER", 0, 0)
+  back:SetSize(TAG_W, TAG_H)
+  back:SetVertexColor(TAG_RIM[1], TAG_RIM[2], TAG_RIM[3], 1)
+  back:Show()
+  t.label = t.label or button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  t.label:ClearAllPoints()
+  t.label:SetPoint("CENTER", t, "CENTER", 0, 0)
+  t.label:SetText(text)
+  t.label:Show()
+  t:Show()
+end
+
+-- #1445: t as a special item's mark: sp.icon (else the key) without its border, the rim behind in gold.
+local function styleSpecial(button, t, sp)
+  if t.label then t.label:Hide() end
+  t:ClearAllPoints()
+  t:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
+  t:SetSize(SPECIAL_SIZE, SPECIAL_SIZE)
+  t:SetTexture(sp.icon or SPECIAL_KEY)
+  t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  t:SetDesaturated(false)
+  t:SetVertexColor(1, 1, 1)
+  local back = t.back
+  back:ClearAllPoints()
+  back:SetPoint("CENTER", t, "CENTER", 0, 0)
+  back:SetSize(SPECIAL_SIZE + 2, SPECIAL_SIZE + 2)
+  back:SetVertexColor(SPECIAL_RIM[1], SPECIAL_RIM[2], SPECIAL_RIM[3], 1)
+  back:Show()
+  t:Show()
+end
+
+-- Draws t as the mark of kind, or as the role's icon, or as the special item sp's picture.
+local function style(button, t, kind, role, i, sp)
+  if sp then return styleSpecial(button, t, sp) end
+  if not role and MARK_TEXT[kind] then return styleTag(button, t, MARK_TEXT[kind]) end
+  if t.label then t.label:Hide() end
   local size = role and ROLE_SIZE or MARK_SIZE[kind] or 12
   t:ClearAllPoints()
   t:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1 - (i - 1) * (ROLE_SIZE + ROLE_GAP), -1)
@@ -96,6 +155,7 @@ local function style(button, t, kind, role, i)
     back:ClearAllPoints()
     back:SetPoint("CENTER", t, "CENTER", 0, 0)
     back:SetSize(size + 2, size + 2)
+    back:SetVertexColor(0, 0, 0, 0.6)
     back:Show()
   else
     t:SetTexture(MARK_TEX[kind])
@@ -125,9 +185,10 @@ function UI.PaintAdvice(button, bag, slot)
     marks[button] = mark
   end
   local roles = a.kind == "keep" and type(a.roles) == "table" and #a.roles > 0 and a.roles or nil
-  style(button, mark, a.kind, roles and roles[1], 1)
+  local sp = type(a.special) == "table" and a.special or nil
+  style(button, mark, a.kind, roles and roles[1], 1, sp)
   for _, t in ipairs(mark.extra) do hideTex(t) end
-  mark.kind = a.kind
+  mark.kind, mark.special = a.kind, sp and sp.item or nil
   mark.roles = roles and table.concat(roles, "+") or nil
 end
 
@@ -190,7 +251,7 @@ function UI.TooltipLine(tooltip)
     for _, r in ipairs(a.roles) do words[#words + 1] = ROLE_WORD[r] or r end
     text = format("DingRush: keep for the %s set - %s", table.concat(words, " and "), tostring(a.why or ""))
   end
-  DR.Tip.Line(tooltip, text, MARK_COLOR[a.kind] or { 1, 0.82, 0.2 })
+  DR.Tip.Line(tooltip, text, a.special and SPECIAL_RIM or MARK_COLOR[a.kind] or { 1, 0.82, 0.2 })
 end
 
 -- At a merchant: after the greys, offer once per visit to sell what Live marked "vendor".
@@ -239,7 +300,7 @@ function UI.KeptGearRows()
       classID = ok and tonumber(c) or nil
     end
     local a = i and id and not seen[id] and (classID == 2 or classID == 4) and advice(bag, slot)
-    if a and a.kind == "keep" then
+    if a and a.kind == "keep" and not a.special then -- (#1445: a special item is never offered)
       seen[id] = true
       local name = (type(i.itemName) == "string" and i.itemName ~= "" and i.itemName)
         or (type(i.hyperlink) == "string" and i.hyperlink:match("%[(.-)%]")) or ("item " .. tostring(id))

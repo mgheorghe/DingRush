@@ -168,7 +168,8 @@ local function hand(sh, weapon, target, k, offhand)
   speed = speed / (1 + max(tonumber(haste) or 0, -0.5))
   local factor, landF
   if weapon.ranged then
-    factor = ranged_factor(sh.level, target, sh.melee_crit, sh.hit, k)
+    local crit = weapon.skill == "wand" and sh.spell_crit or sh.melee_crit -- the client's own ranged crit with a wand on (#1422)
+    factor = ranged_factor(sh.level, target, crit, sh.hit, k)
     local t = player_table(sh.level, target, 0, sh.hit, 5 * sh.level, true)
     landF = max(0, 100 - t.miss - t.dodge) / 100
   else
@@ -530,6 +531,7 @@ local function fight_row(m, row, ab, doc, sh, caster, k, cast_dps, rate)
   local castsIt = caster and casts_spell(ab)
   if per <= 0 or not (on(ab.dot_s) or castsIt) then return end
   m.per, m.each, m.cost = per, row.dps / per, row.mps / per
+  m.always = ab.always -- a DoT every player of the class keeps up: no choice leaves it out (#1422)
   local u = type(ab.uses) == "table" and ab.uses.leveling or nil -- false is not nil: no uses table is a filler (#898 M1)
   if on(ab.dot_s) then m.role = "dot"
   else m.role = ab.cast ~= "rank" and "cd" or u == nil and "filler" or "bolt" end
@@ -539,7 +541,7 @@ local function fight_row(m, row, ab, doc, sh, caster, k, cast_dps, rate)
     if ab.cast == "rank" then raw = tonumber(ab.cooldown) or 0
     else
       local rank = rank_of(doc, ab, sh.level)
-      raw = (rank and tonumber(rank.cast_s)) or 0
+      raw = tonumber(ab.cast_s) or (rank and tonumber(rank.cast_s)) or 0 -- the row's own cast_s wins (#1468)
     end
     m.c_raw, m.c = max(raw, k.GCD_S), max(DR.GearTable.Pushed(raw, rate or 0, k), k.GCD_S)
     m.slow = tonumber(ab.slow) or 0 -- the mob runs in slowed (Frostbolt's chill, #591)
@@ -631,8 +633,11 @@ local function breakdown(char, sh, ctx, purpose, target)
       local pet = (tonumber(ab.coeff) or 0) * sh.rap / k.AP_PER_DPS + (tonumber(ab.mob_coeff) or 0) * mob_dps(sh.level, k)
       add(ab, pet * (sh.pet_mult or 1), 0, 0, nil, scale)
     elseif kind == "on_block" then
-      add(ab, on_block(shx, ab, purpose, kx), 0, recast, nil, scale)
+      local up = share(ab, purpose) -- the part of the time it is up (#1470)
+      add(ab, on_block(shx, ab, purpose, kx) * up, 0, recast * up, nil, scale)
     end
+    local row, per = rows[#rows], uses(ab, purpose) / 60 * (kind == "on_block" and share(ab, purpose) or 1)
+    if purpose == "leveling" and row.mps > 0 and per > 0 then row.mana_each = row.mps / per end -- #1470
   end
   local swung = purpose == "solo" and 0 or 1 -- a healing spec alone gets its weapon's procs only while it swings (#954)
   if swung == 0 then

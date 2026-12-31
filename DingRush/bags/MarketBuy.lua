@@ -256,7 +256,7 @@ end
 -- The seconds a piece saves: its share of what you wear x the fight's share of play x GEAR_LEVELS levels of play
 function M.BuyGain(b, level)
   local N = DR.Nodes
-  local fight = N and N.K and N.K.FIGHT_SHARE or 0.6
+  local fight = (N and N.K or DR.Train.K).FIGHT_SHARE
   return max(0, tonumber(b and b.share) or 0) * fight * DR.Value.LevelSec(level) * BK.GEAR_LEVELS
 end
 
@@ -394,6 +394,24 @@ function M.Asked(buys)
     if not found then return false end
   end
   return true
+end
+
+-- #1421: an alt's stop with nothing to mail and nothing to take, only pieces the alt buys: asked, never walked to
+function M.AskOnly(s)
+  local a = type(s) == "table" and s.type == "MAIL" and not s.take and not s.mailAlso and s.alt
+  return type(a) == "table" and not a.fold and type(a.buys) == "table" and #a.buys > 0 and #(a.ids or EMPTY) == 0
+end
+
+-- #1421: the buys (BuyPlan's rows, their value) without those an open errand already asks for -> rows, value
+function M.NotAsked(buys, value)
+  local open, out = {}, {}
+  for _, e in ipairs(ledger()) do
+    if e.kind == "buy" and (e.state == "asked" or e.state == "mailed") and mineE(e) then open[e.id] = true end
+  end
+  for _, b in ipairs(buys or EMPTY) do
+    if open[b.id] then value = value - (tonumber(b.net) or 0) else out[#out + 1] = b end
+  end
+  return out, max(0, value)
 end
 
 -- On an alt: what the mains asked it to buy (open errands), {entry}

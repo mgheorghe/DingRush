@@ -34,14 +34,16 @@ local function reach(g, p, k, ids, secs, pz)
     for q = 1, n do ids[q], secs[q] = e[2 * q - 1], e[2 * q] end
     return n, e
   end
-  local n = reachNow(g, p, k, ids, secs, pz)
-  e = { n = n, k = k }
+  local n, near = reachNow(g, p, k, ids, secs, pz)
+  e = { n = n, k = k, near = near }
   for q = 1, n do e[2 * q - 1], e[2 * q] = ids[q], secs[q] end
   byX[p.y] = e
   M.n = M.n + 1
   return n, e
 end
 K.SOLVE_EVERY = 32 -- #234: the roads job's solve pauses every this many nodes scanned or rows read
+-- #1504: the walk from p to a node is as dangerous as the one from p's nearest node (-> n, that node)
+local function endDanger(g, near, i) return near and g.danger[near] and g.danger[near][i] or 0 end
 function reachNow(g, p, k, ids, secs, pz)
   local n = 0
   local list = g.bordered[k] and g.byKey[k] or nil
@@ -58,6 +60,13 @@ function reachNow(g, p, k, ids, secs, pz)
       local d = PD(p, nodes[i])
       if d then n = n + 1; ids[n], secs[n] = i, legSec(d) + liftOf(p, nodes[i]) end
     end
+  end
+  if g.danger and n > 0 then
+    local q = 1
+    for r = 2, n do if secs[r] < secs[q] then q = r end end
+    local near = ids[q]
+    for r = 1, n do secs[r] = secs[r] + endDanger(g, near, ids[r]) end
+    return n, near
   end
   return n
 end
@@ -128,7 +137,7 @@ local function solve(a, b)
   local pz = RJ and RJ.Inside() and RJ.pause or nil
   local srcI, srcS, dstI, dstS = srcI, srcS, dstI, dstS
   if pz then srcI, srcS, dstI, dstS = jsrcI, jsrcS, jdstI, jdstS end
-  local ns = reach(g, a, ka, srcI, srcS, pz)
+  local ns, ea = reach(g, a, ka, srcI, srcS, pz)
   local nd, eb = reach(g, b, kb, dstI, dstS, pz)
   if ns > 0 and nd > 0 then
         -- #203: mb[s], node s's best to b, kept on b's reach entry: a row whose best is over best is not walked
@@ -166,9 +175,12 @@ local function solve(a, b)
   if a.player then ydA, secA = terrainOf(a, na, PD(a, na) or 0) end
   if not ydA then ydA, secA = walkOf(a, na, PD(a, na) or 0, sf) end
   local ydB, secB = walkOf(nb, b, PD(nb, b) or 0, sf)
+  local xA, xB = 0, 0
+  if g.danger then xA, xB = endDanger(g, ea.near, bi), endDanger(g, eb.near, bj) end
+  secA, secB = secA + xA, secB + xB
   local c = secA + row(g, bi).d[bj] + secB
   if dsec and dsec <= c then return dsec, nil, nil, true, how, dyd, dsec end
-  return c, bi, bj, false, nil, ydA, secA, ydB, secB, g -- (g: a paused walk may see a new graph come)
+  return c, bi, bj, false, nil, ydA, secA, ydB, secB, g, xA, xB -- (g: a paused walk may see a new graph come)
 end
 
 -- (differs on purpose: a 0, 0 point counts here, and the answer is a strict boolean)

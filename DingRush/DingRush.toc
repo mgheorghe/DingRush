@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: DingRush
-## Notes: AI-assisted leveling route for WoW Forever. Records your play and exports QuestieDB quest data so the route can be planned outside the game. /dr
+## Notes: Plans your way to level 60 in the least play time, shows what to do now and next, and adjusts when you do something else. /dr
 ## Category: Quests
 ## Category-deDE: Quests
 ## Category-esES: Misiones
@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.607.0
+## Version: 0.7.700.1
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -37,6 +37,7 @@ core\SavedPrefs.lua
 data\Recs.lua
 core\Auras.lua
 core\LogObjectives.lua
+core\Plates.lua
 Data.lua
 Plugins.lua
 DataOver.lua
@@ -53,6 +54,10 @@ data\RecorderGear.lua
 data\RecorderTalents.lua
 data\RecorderRecipes.lua
 data\RecorderPlayed.lua
+data\RecorderMount.lua
+data\RecorderRolls.lua
+data\RecorderKills.lua
+data\Journey.lua
 data\RecorderGroup.lua
 data\RecorderStats.lua
 data\RecorderBags.lua
@@ -128,6 +133,7 @@ route\router\ReplanDStay.lua
 route\router\ReplanBeside.lua
 route\router\ReplanLedger.lua
 route\router\ReplanGrindQ.lua
+route\router\ReplanCave.lua
 route\router\ReplanLift.lua
 route\router\ReplanHere.lua
 route\router\ReplanAhead.lua
@@ -142,6 +148,7 @@ route\travelnet\Graph.lua
 route\travelnet\Solve.lua
 route\travelnet\Way.lua
 route\travelnet\Tricks.lua
+route\travelnet\Danger.lua
 route\travelnet\Replay.lua
 route\travelnet\Leg.lua
 route\walk\Grid.lua
@@ -185,6 +192,7 @@ route\PlanPool.lua
 route\PlanPoolRun.lua
 route\PlanPoolCost.lua
 route\PlanPoolSearch.lua
+route\PlanPoolGivers.lua
 route\PlanPoolMoves.lua
 route\PlanPoolGroup.lua
 route\PlanPoolHold.lua
@@ -296,6 +304,7 @@ bags\Account.lua
 bags\account\Need.lua
 bags\account\Mail.lua
 bags\account\Craft.lua
+gear\LevelBuild.lua
 gear\Rank.lua
 gear\OffSpec.lua
 gear\Kits.lua
@@ -327,6 +336,7 @@ ui\Bags.lua
 ui\Buttons.lua
 ui\QuestItemBig.lua
 ui\Wrong.lua
+ui\Journey.lua
 ui\DungeonCard.lua
 ui\WayCard.lua
 ui\Strip.lua

@@ -156,6 +156,7 @@ R("Focus", DR.Nav.FocusK, {
   ADHOC_STALE = "s|an ad-hoc quest idle this long goes back to the route|",
   ADHOC_VALUE_MIN = "share|an ad-hoc quest earns at least this share of the route's XP/s|",
   ADHOC_SEC_PER_KILL = "s|finding and killing one mob, for the ad-hoc estimate|ESTIMATE",
+  VENDOR_LOST_SEC = "s|the way to a vendor with no known place, for a quest item only a vendor gives (#1443)|ESTIMATE",
   ADHOC_GAP_MARGIN = "x|ad-hoc progress windows: at least this x the s to the next credit|",
   GROUND_HOLD_SEC = "s|a quest with progress this recent holds the focus|",
   TURNIN_HOLD = "yd|a turn-in whose NPC is within this holds the step|",
@@ -404,6 +405,7 @@ R("Waits", DR.Waits.K, {
   GROUP_SETTLE = "s|a join or a leave holds this long before the plan looks at it|",
   CONTEST_BACK = "s|a contested camp waits this long on a route planned in the game|",
   CONTEST_MIN = "min|... and the planned minutes it is put back|",
+  GROUP_ABOVE = "levels|#1429: this far over a group quest's targets it is solo work: no group wait in its price|ESTIMATE",
   LEARN_DEATHS = "count|deaths on a quest that make it group content for you|ESTIMATE",
   LEARN_SLOW = "s|... or one death and this many active seconds on it|ESTIMATE",
 })
@@ -474,6 +476,10 @@ R("GearMath", DR.GearMath.K, {
   SEAL_REF_SPEED_S = "s|a per_speed seal's listed per-hit value is for a weapon of this speed; a hit scales with speed (#558)|assumed",
   PUSHBACK_S = "s|a landed hit pushes a cast back this much, at most the part cast (vmangos Spell.h, #564)|classic",
   PET_HOLD = "x|share of a fight a voidwalker or hunter pet holds the mob; the owner takes the rest (#569, as combat pet_tank)|ESTIMATE",
+  ADD_SHARE = "x|share of leveling pulls a second mob joins, on you while the pet holds the first (#1422): 17% of 1,979 recorded solo fights killed more than one, pulls on purpose among them|measured",
+  ADD_SPAN = "x|DEATH_SPAN of a pull with a second mob (#1422): with ADD_SHARE the best fit to 41 deaths in 1,979 recorded solo fights of 9 characters (the model's typical kits: 31)|measured",
+  REST_SIT_S = "s|a stop to eat or drink costs this beside the seat (#1470): the median extra gap of 152 recorded solo stops|measured",
+  REST_POOL = "x|share of the health or mana pool a player spends before stopping to rest (#1422)|ESTIMATE",
   ALONE_RANGED_SHARE = "x|share of a fight a hunter with no pet holding shoots while the mob runs in; then melee (#564)|ESTIMATE",
   KIT_2H_DPS = "x|the typical kit's two-hander has this times a one-hander's dps: median uncommon two-handers over one-handers, 1.31 to 1.38 in every 10-level band, data/gear/items.json (#595)|classic",
   ENERGY_PER_S = "s|the rogue gains this much energy a second: 20 every 2 s tick (#604)|classic",
@@ -550,23 +556,6 @@ R("Walk", DR.Walk.K, {
   MAX_EXPAND = "cells|a leg's A* gives up past this many closed cells (the road and the straight line stay)|ESTIMATE",
   H_W = "x|the leg A*'s heuristic weight: ties broken toward the goal, a price at most this much over|ESTIMATE",
   LEG_CACHE = "legs|legs kept per cell pair before the cache is dropped|-",
-})
-
--- Stream.lua, StreamTest.lua (#504): Go live.
-R("Stream", DR.Stream.K, {
-  EVERY = "s|one status line to the chat log this often while Go live is on|#504",
-  LOGIN_SEC = "s|after login the stream waits this long for the chat system|",
-  JOIN_SEC = "s|no private channel after this long: the lines go as whispers to yourself|",
-  MISSES = "n|channel lines in a row that do not come back before the lines go as whispers|",
-  EVENTS = "n|events (hand-in, accept, level, death) one line carries at most|",
-  QUEUE = "n|events kept for the next lines|",
-  MAXLEN = "n|characters of a line|chat takes 255",
-})
-R("StreamTest", DR.Stream.Test.K, {
-  ROUNDS = "n|marker lines /dr stream test posts per path|",
-  GAP = "s|between its rounds|",
-  SYNC = "s|between looks at the clock while its second tick is caught|",
-  WAIT = "s|after the last round before the summary|",
 })
 
 -- #691: TunablesReg2 is at the size cap; Register merges these docs into GearMath.

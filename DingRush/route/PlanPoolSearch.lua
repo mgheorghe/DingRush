@@ -46,6 +46,7 @@ local function problem(list, pre, from, to, R)
     end
     local n = { d = d, i = i, key = keyOf(d), at = Cost.Spot(S, r and list[r] or d), w = r and 0 or Cost.Work(d, level), pre = {},
       bind = d.type == "BIND" and tostring(d.at or d.name or "") or nil }
+    Pool.Givers.Node(n)
     S.all[i] = n
     local t = n.at and S.nodes or S.loose
     t[#t + 1] = n
@@ -247,6 +248,46 @@ local function shift(S, line, sec)
 end
 S5.Shift = shift
 
+-- Does this search look further: a pool's first, whose order is the one that stays (#1383, #1417)
+local function further(S) return S.fresh and K.LNS_FIRST > 1 end
+
+-- Turn a run of stops round where the line plays faster for it, until none pays (#1417: what the Hearthstone makes cheap at
+-- the other end takes several stops at once, and the repair places by the walk alone). Stops with a rule between them, and
+-- what lies between those, keep their order -> line, sec
+local function turn(S, line, sec)
+  if not further(S) then return line, sec end
+  local t0, most, a = S.spent or 0, K.LNS_MS * K.LNS_FIRST, 1
+  while a < #line do
+    local blocks, b, won = {}, a, false -- blocks: { from, to } of line[a..b], turned round as wholes
+    while b <= #line do
+      local from = b
+      while line[b + 1] and line[b + 1].at == line[b].at do b = b + 1 end
+      local first = from
+      for k = from, b do for j = a, first - 1 do if line[k].pre[line[j]] then first = j break end end end
+      while blocks[1] and blocks[#blocks][2] >= first do from = remove(blocks)[1] end
+      blocks[#blocks + 1] = { from, b }
+      if #blocks > 1 then
+        local new = {}
+        for k = 1, a - 1 do new[k] = line[k] end
+        for i = #blocks, 1, -1 do for k = blocks[i][1], blocks[i][2] do new[#new + 1] = line[k] end end
+        for k = b + 1, #line do new[k] = line[k] end
+        local s = Cost.Play(S, new)
+        if S.step then S.step() end
+        if s < sec - 0.5 then line, sec, won = new, s, true break end
+        if (S.spent or 0) - t0 > most then return line, sec end
+      end
+      b = b + 1
+    end
+    if won then a = 1
+    else
+      while line[a + 1] and line[a + 1].at == line[a].at do a = a + 1 end
+      a = a + 1
+    end
+  end
+  return line, sec
+end
+S5.Turn = turn
+
 -- The first draft (S.first) as a line
 local function firstLine(S)
   local line, by = {}, {}
@@ -265,13 +306,21 @@ local function price(S, line, sec)
 end
 S5.Price = price
 
+-- line (sec) with one stop at a time moved, then runs of stops turned round, and moved again when that found one
+local function polish(S, line, sec)
+  line, sec = shift(S, line, sec)
+  local t, s = turn(S, line, sec)
+  if t ~= line then t = shift(S, t, s) end
+  return t
+end
+
 -- Once more from the best line, with other tries: the binds in it move with the rest and are left out of the answer
 local function again(S, with)
   local nodes, all, out = S.nodes, {}, {}
   for _, el in ipairs(with) do all[#all + 1] = el end
   S.nodes = all
   local new = repair(S, with, Cost.Play(S, with), 104729)
-  new = shift(S, new, Cost.Play(S, new))
+  new = polish(S, new, Cost.Play(S, new))
   S.nodes = nodes
   for _, el in ipairs(new) do if not el.inn then out[#out + 1] = el end end
   return out
@@ -301,9 +350,23 @@ function S5.Best(S, line)
   try(repair(S, foot, fs))
   if lawful(S, S.nodes) then try(repair(S, S.nodes, Cost.Play(S, S.nodes))) end -- (from the plans' written order too)
   if S.first then try(firstLine(S)) end -- (the draft from where you stand)
-  try((shift(S, foot, fs)))
+  try(polish(S, foot, fs))
   try(again(S, with))
+  if further(S) and Pool.Moves.Pays(S) then for _, t in ipairs(Pool.Moves.Tries(S, foot)) do try(again(S, t.line)) end end -- (#1417)
   return Pool.Hold.Hold(S, line, best, bs)
+end
+
+-- S5.Best, then once more from its line with the givers that make it faster (#1416) -> line, sec; the nodes are at them
+function S5.BestGivers(S, line)
+  local best, sec = S5.Best(S, line)
+  local was = Pool.Givers.Get(S)
+  local other = Pool.Givers.Choose(S, best)
+  if other then
+    local b, s = S5.Best(S, other)
+    if s < sec - 1 then return b, s end
+    Pool.Givers.Put(S, was)
+  end
+  return best, sec
 end
 
 ---------------------------------------------------------------- the order in hand
@@ -332,11 +395,12 @@ local function legal(line)
 end
 
 -- The plans an order was made for: a set ticked anew starts from a fresh draft
-local function plansOf(S)
+function S5.PlansOf(st)
   local t = {}
-  for i, p in ipairs(S.st and S.st.plans or NONE) do t[i] = tostring(p.pid) end
+  for i, p in ipairs(st and st.plans or NONE) do t[i] = tostring(p.pid) end
   return concat(t, "|")
 end
+local function plansOf(S) return S5.PlansOf(S.st) end
 
 -- The order in hand on the goals of now: what is done left out, what is new put in where it costs the least
 local function handed(S)
@@ -370,11 +434,38 @@ end
 local function keep(S, line, draft)
   if type(S.st) ~= "table" then return end
   local h = S.st.hand
-  S.st.hand = { keys = keysOf(line), plans = plansOf(S), draft = draft or nil, moves = type(h) == "table" and h.moves or nil }
+  S.st.hand = { keys = keysOf(line), plans = plansOf(S), draft = draft or nil, givers = Pool.Givers.Saved(S), guess = Pool.Givers.Guessed(S), moves = type(h) == "table" and h.moves or nil }
 end
 
 ---------------------------------------------------------------- the job
-local job, doneSig -- job = { co, S, sig, line, fresh }; doneSig: the pool searched last
+local job, doneSig -- job = { co, S, sig, line, fresh, once }; doneSig: the pool searched last
+local first -- #1510: the pool's first search { R, plans, from, at = { [key] = its spot or false }, again = it ran once more }
+
+local function apart(a, b, yd) return a.map ~= b.map or (Nav.PointDistance(a, b) or 1e9) > yd end
+local function away(from) return from ~= nil and first.from ~= nil and apart(from, first.from, Pool.Hold.K.LEG_YD) end
+-- Did you start to follow the order since the first search: you went away from where it began, or a task of it is over
+local function started(S)
+  if away(S.from) then return true end
+  local left = {}
+  for _, n in ipairs(S.all) do left[n.key] = true end
+  for k in pairs(first.at) do if not left[k] then return true end end
+  return false
+end
+
+-- Has a place come or changed since the first search (#1510): that search was made for wrong places and runs once more,
+-- once for one set of plans, and never when you follow its order
+local function stale(S)
+  local f = first
+  if not f or f.again or f.R ~= S.R or f.plans ~= plansOf(S) then return false end
+  if started(S) then first = nil return false end
+  local moved = not f.from and S.from ~= nil
+  for _, n in ipairs(S.nodes) do
+    local p = f.at[n.key]
+    moved = moved or p == false or p and apart(p, n.at, DR.Search.K.STOP_YD)
+  end
+  f.again = moved
+  return moved
+end
 
 -- Is a new order (sec) taken over the one in hand (was)? fresh: the pool has just started. The rules: PlanPoolHold.lua (#1232)
 function S5.Adopt(was, sec, fresh) return Pool.Hold.Pays(was, sec, fresh) end
@@ -393,6 +484,8 @@ local function finish(j)
   if type(S.st) == "table" and type(S.st.hand) == "table" then S.st.hand.draft = nil end
   local new = j.best ~= j.line
   if not new and Pool.Hold.OnLeg(S, j.line) then return end -- (no travel move goes in or out on the way)
+  if new and j.once and first and away(Cost.State().from) then Pool.Hold.next = nil return end -- (#1510: you follow the order in hand by now)
+  if j.fresh and first then for n in pairs(Pool.Givers.Get(S)) do first.at[n.key] = n.at end end -- (a giver it chose is no change)
   if new then keep(S, j.best) end
   local h, was = type(S.st) == "table" and S.st.hand, nil
   if not h then return end
@@ -404,22 +497,30 @@ local function finish(j)
   if not ok then DR:Error("pool order", err) else Pool.Hold.Switched() end
 end
 
-local function tick()
+local tick
+local chain = 0 -- the timer that goes on; an older one that is still out does nothing (#1417: a search dropped and another
+-- started in the same frame left two, each with its own slice a frame)
+local function later(sec)
+  chain = chain + 1
+  local mine = chain
+  C_Timer.After(sec, function() if mine == chain then tick() end end)
+end
+function tick()
   local j = job
   if not j or j.best then return end
-  if fighting() then C_Timer.After(1, tick) return end
+  if fighting() then later(1) return end
   j.t0 = clock()
   local ok, err = coroutine.resume(j.co)
   local ms = clock() - j.t0
   j.slices, j.ms, j.worst = j.slices + 1, j.ms + ms, max(j.worst, ms)
   if not ok then job, doneSig = nil, j.sig; DR:Error("pool order", err) return end
-  if not j.best then C_Timer.After(0, tick) return end
+  if not j.best then later(0) return end
   S5.stats = { slices = j.slices, ms = j.ms, worst = j.worst, was = j.was, sec = j.sec, tasks = #j.S.nodes }
   finish(j)
 end
 
--- Search on from line, the order that is in now, in the frames after this one
-local function start(S, line, fresh)
+-- Search on from line, the order that is in now, in the frames after this one -> false when it does not: it runs already, or was done
+local function start(S, line, fresh, once)
   local t = {}
   for k, n in ipairs(S.all) do
     local w = 0
@@ -428,9 +529,9 @@ local function start(S, line, fresh)
   end
   sort(t)
   local sig = concat(t, "|") .. "|" .. tostring(S.bindName) .. (S.hAt <= 0 and "r" or "c") .. tostring(S.from and S.from.map)
-  if not S.R or (not fresh and sig == doneSig) then job = nil return end
-  if job and job.sig == sig and job.S.R == S.R then return end
-  local j = { S = S, sig = sig, line = line, fresh = fresh, slices = 0, ms = 0, worst = 0 }
+  if not S.R or (not fresh and sig == doneSig) then job = nil return false end
+  if job and job.sig == sig and job.S.R == S.R then return false end
+  local j = { S = S, sig = sig, line = line, fresh = fresh, once = once, slices = 0, ms = 0, worst = 0 }
   S.fresh = fresh
   -- a pause: ends the slice when its time is up -> true when it did (the stage search reads its clock again then)
   S.step = function()
@@ -443,20 +544,52 @@ local function start(S, line, fresh)
   S.pause = S.step
   j.co = coroutine.create(function()
     j.was = price(S, line)
-    local best, sec = S5.Best(S, line)
-    if concat(keysOf(best), "|") == concat(keysOf(line), "|") or not S5.Adopt(j.was, sec, fresh) then best, sec = line, j.was end
+    local was, same = Pool.Givers.Get(S), true
+    local best, sec = S5.BestGivers(S, line)
+    for n, g in pairs(was) do same = same and n.giver == g end
+    if same and concat(keysOf(best), "|") == concat(keysOf(line), "|") or not S5.Adopt(j.was, sec, fresh) then
+      best, sec = line, j.was
+      Pool.Givers.Put(S, was)
+    end
     j.moves = Pool.Moves.Find(S, best, S.own)
     j.sec, j.best = sec, best
   end)
-  local waiting = job and not job.best -- (its timer runs on, with this job)
   job = j
-  if not waiting then C_Timer.After(0, tick) end
+  later(0)
+  return true
 end
-function S5.Running() return job ~= nil end
+
+-- #1510: what a search needs is not there yet: the travel network (without it a place over the sea is a guess), and for a
+-- first search where you are. The order in hand stays, the route is made anew when it is there, and that searches.
+local wait, tired -- wait = { R, t }; tired: it did not come in WAIT_SEC, no more waiting this session
+local function unready(from, fresh)
+  return not tired and (fresh and not from or DR.TravelNet ~= nil and DR.TravelNet.Waits())
+end
+local function await(S, fresh)
+  job = nil
+  if wait and wait.R == S.R then return end
+  local w = { R = S.R, t = GetTime() }
+  wait = w
+  local function look()
+    if wait ~= w then return end
+    if run() ~= w.R then wait = nil return end
+    local no = unready(Cost.State().from, fresh)
+    if no and GetTime() - w.t < K.WAIT_SEC or busy() then C_Timer.After(0.5, look) return end
+    wait, tired = nil, no
+    PC.Adapt.busy = true
+    local ok, err = pcall(DR.Only.Install, "the places are known")
+    PC.Adapt.busy = nil
+    if not ok then DR:Error("pool order", err) end
+  end
+  C_Timer.After(0.5, look)
+end
+
+function S5.Running() return job ~= nil or wait ~= nil end
 -- Search on from the order in hand for req, the goals still to do; what runs stays in until a better one is found (#1232)
 function S5.Look(req)
   if K.ON == 0 then return end
   local S = ofTasks(req)
+  if S.R and unready(S.from) then await(S) return end
   local line = handed(S)
   if not line or #line == 0 or not lawful(S, line) then return end
   S.first = Pool.FirstOrder(req)
@@ -480,7 +613,15 @@ function Pool.Order(req)
   line = line or draft -- (the search tries the draft from where you stand too: it has to beat the order in hand, #1232)
   for k, n in ipairs(full(S, line)) do out[k] = n.d end
   keep(S, line, fresh)
-  start(S, line, fresh)
+  if S.R and unready(S.from, fresh) then await(S, fresh)
+  else
+    wait = nil
+    local once = not fresh and stale(S)
+    if start(S, line, fresh or once, once) and fresh then -- (its places are those of the first search, not of a rebuild while it runs)
+      first = { R = S.R, plans = plansOf(S), from = S.from, at = {} }
+      for _, n in ipairs(S.all) do first.at[n.key] = n.at or false end
+    end
+  end
   Pool.Moves.now = Pool.Moves.Steps(S, line)
   return out
 end

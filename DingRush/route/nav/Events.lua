@@ -72,6 +72,7 @@ function Nav:Tick()
     local okS, errS = pcall(Nav.LearnSubzone) -- subzone names by position, for the window's where row
     if not okS then DR:Error("nav subzone", errS) end
   end
+  if DR.PlanPool and not dead then DR.PlanPool.Givers.Tick() end -- #1416
   self:UpdateArrow(false) -- follows DR.Live's waypoint when it has one
   if tickN % 2 == 0 and DR.AdviceScan then DR:AdviceScan(self) end -- ad/ao records (#43)
   if tickN % 5 == 0 then self:WatchQuestieFocus(); self:ApplyQuestieFocus() end

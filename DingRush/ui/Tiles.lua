@@ -49,7 +49,7 @@ function UI.HereRows(here, Nav)
       and Nav.dropOffer.wasteSet[e.q] or nil
     -- #143: the level in front, Questie style: "[26] Name"
     if waste then name = format("|cff909090%s%s (drop?)|r", ql and format("[%d] ", ql) or "", name)
-    elseif ql and my then name = format("|cff%s[%d] %s|r", difficultyColor(ql, my, gray), ql, name)
+    elseif ql and my then name = format("|cff%s[%d] %s|r", difficultyColor(ql, my, gray, e.q), ql, name)
     elseif ql then name = format("[%d] %s", ql, name) end
     local mark = (curQ and curQ == e.q) and "|cff40ff40\194\187|r " or ""
     local parts, pick, pickD = {}, nil, nil
@@ -159,7 +159,7 @@ function UI:HereTooltip(b)
   ql = ql or e.level
   local my = Nav and Nav.MyLevel and Nav.MyLevel()
   local title = (ql and format("[%d] ", ql) or "") .. tostring(e.title or "?") -- #143
-  if ql and my then title = "|cff" .. difficultyColor(ql, my, gray) .. title .. "|r" end
+  if ql and my then title = "|cff" .. difficultyColor(ql, my, gray, e.q) .. title .. "|r" end
   DR.Tip.Title(GameTooltip, title)
   for _, l in ipairs(UI.HereTipLines(row)) do
     if l.row then DR.Tip.Row(GameTooltip, l[1], l[2], l.c)

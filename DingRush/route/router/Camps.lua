@@ -487,17 +487,17 @@ function Router:ContestBack(step, arg, made)
   if made and type(arg) == "table" then self.contestNote = { q = step.q, text = arg.why, back = arg.untilT } end
 end
 
--- new #130: the party a quest needs (Replan.GroupNeedOf when the live router is there: Questie's tag too), or nil; read
--- again after RK.GROUP_NEED_SEC (the tip row asks often).
+-- new #130: what Waits.GroupNeed returns for a quest (Replan.GroupNeedOf when the live router is there: Questie's tag
+-- too); read again after RK.GROUP_NEED_SEC (the tip row asks often).
 local function groupNeedOf(self, q)
   local c = self.groupNeedC
   local t = GetTime()
-  if c and c.q == q and t - c.t < RK.GROUP_NEED_SEC then return c.need end
+  if c and c.q == q and t - c.t < RK.GROUP_NEED_SEC then return c.need, c.why, c.size, c.above end
   local RP = DR.Replan
-  local need
-  if RP and RP.GroupNeedOf then need = RP.GroupNeedOf(q) else need = self:GroupNeed(q) end
-  self.groupNeedC = { q = q, need = need, t = t }
-  return need
+  local need, why, size, above
+  if RP and RP.GroupNeedOf then need, why, size, above = RP.GroupNeedOf(q) else need, why, size, above = self:GroupNeed(q) end
+  self.groupNeedC = { q = q, need = need, why = why, size = size, above = above, t = t }
+  return need, why, size, above
 end
 
 -- Extra lines for the window's tip row (UI.RouterTips): a contested camp put back for later (new #130: what comes
@@ -514,13 +514,19 @@ function Router:Advice()
     self.contestNote = nil
   end
   if s and s.q then
-    local need = groupNeedOf(self, s.q)
+    local need, why, size, above = groupNeedOf(self, s.q)
+    local name = s.name or DR.Nav.QuestName(s.q)
+    local known = why == "suggested group" and "is a group quest suggested for %d" or "needs a group of %d"
     if need and self:PartySize() < need then
       local W = DR.GroupWait and DR.GroupWait("group")
       local RP = DR.Replan
       local wait = tonumber(W) or (RP and RP.PEN and RP.PEN.GROUP_WAIT) or 600
-      out[#out + 1] = { text = format("%s needs a group of %d: find one (~%d min) or skip it",
-        s.name or DR.Nav.QuestName(s.q), need, max(1, floor(wait / 60 + 0.5))), kind = "groupskip" }
+      out[#out + 1] = { text = format("%s " .. known .. ": find %s (~%d min) or skip it", name, need,
+        why == "suggested group" and "a group" or "one", max(1, floor(wait / 60 + 0.5))), kind = "groupskip" }
+    elseif size and self:PartySize() < size then
+      known = why == "suggested group" and known or "is a group quest for %d"
+      out[#out + 1] = { text = format("%s " .. known .. "; you are %d levels above it: solo should do", name, size, above),
+        kind = "groupskip" }
     end
   end
   local ar = s and s.type == "COMPLETE" and self:Area(s)

@@ -69,7 +69,7 @@ DR.DungeonMaps = {
     areas = {
       { name = "Entrance hall", x = 0.020, y = 0.020, w = 0.300, h = 0.300 },
       { name = "Centre block", x = 0.350, y = 0.020, w = 0.300, h = 0.300 },
-      { name = "North cell", x = 0.680, y = 0.020, w = 0.300, h = 0.300, bosses = { "Targorr the Dread" } },
+      { name = "First hallway", x = 0.680, y = 0.020, w = 0.300, h = 0.300, bosses = { "Targorr the Dread" } },
       { name = "West wing", x = 0.020, y = 0.350, w = 0.465, h = 0.300, bosses = { "Bruegal Ironknuckle" } },
       { name = "West rotunda", x = 0.515, y = 0.350, w = 0.465, h = 0.300, bosses = { "Dextren Ward" } },
       { name = "East wing", x = 0.020, y = 0.680, w = 0.465, h = 0.300, bosses = { "Kam Deepfury" } },

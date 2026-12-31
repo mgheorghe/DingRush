@@ -12,7 +12,7 @@ local type, pairs, ipairs, tonumber = type, pairs, ipairs, tonumber
 local Fight = { K = { OUT = 1, IN = 0.5, OUT_LO = 0.7, OUT_HI = 1.05, IN_LO = 0, IN_HI = 1, PACE_MIN = 8, RUN_MIN = 20,
   RATIO_LO = 0.3, RATIO_HI = 1.5, PACK_YD = 8, PACK_MAX = 30, PACK_OFF = 20, PULL_BACK = 8, SNAP_MIN = 10, SNAP_MAX = 35,
   FIGHT_YD = 15 }, on = false, pending = false, ranIn = 0, ranOut = 0, used = {}, packs = {},
-  moving = false, sure = false, lastSpeed = nil } -- docs: Loaded.lua
+  moving = false, sure = false, lastSpeed = nil, odoIn = 0, odoOut = 0 } -- docs: Loaded.lua
 Pos.Fight = Fight
 local K = Fight.K
 
@@ -68,6 +68,7 @@ function Fight.Run(speed, dt)
   if not (speed and speed > 0) then return speed end
   local d = speed * min(max(dt or 0, 0), Pos.K.DT_MAX)
   if Fight.on then Fight.ranIn = Fight.ranIn + d else Fight.ranOut = Fight.ranOut + d end
+  if Fight.on then Fight.odoIn = Fight.odoIn + d else Fight.odoOut = Fight.odoOut + d end -- #1461: since entering
   return speed * Fight.Factor()
 end
 
@@ -211,6 +212,9 @@ end
 Fight.base = Pos.Jump
 function Pos.Jump(sv, was, fix)
   Fight.base(sv, was, fix)
+  if was and fix and fix.src == "pull" then -- #1461: the estimate a boss pull is about to replace, for its bk record
+    Pos.prePull = { x = was.x, y = was.y, r = was.r, src = was.src, who = fix.who }
+  end
   local list = sv and sv.jumps
   local rec = list and list[#list]
   if not (rec and was and fix) then return end
@@ -230,9 +234,28 @@ function Pos.Jump(sv, was, fix)
 end
 
 -- The first estimate in an instance (the entrance): the yards run and the pace's next sample start from it.
-function Fight.Seed(map, st)
+-- #1461: the yards since entering start over too, except over a /reload inside (last: the saved estimate, with them).
+function Fight.Seed(map, st, last)
   Fight.ranIn, Fight.ranOut, Fight.pending = 0, 0, false
   Fight.last = st and st.src == "entry" and { map = map, x = st.x, y = st.y } or nil
+  local kept = st and st.src == "restored" and type(last) == "table" and last or nil
+  Fight.odoOut, Fight.odoIn, Pos.prePull = kept and tonumber(kept.o) or 0, kept and tonumber(kept.i) or 0, nil
+end
+
+-- D.KillPlace(name, alt) -> the bk record's place (#1461), all in whole yards: the estimate as the boss died (x, y,
+-- radius, source), the yards run outside and inside fights since entering, then the estimate its pull replaced
+-- (x, y, radius, source) when a pull of this boss (by either name) did. Nothing without an estimate.
+function D.KillPlace(name, alt)
+  local st = Pos.state.st
+  if not (st and st.x and st.y) then return end
+  local function yd(v) return floor((tonumber(v) or 0) + 0.5) end
+  if st.src == "game" then return yd(st.x), yd(st.y), yd(st.r), st.src end -- the game's own place: no yards are summed
+  local p = Pos.prePull
+  if not (p and p.who and (p.who == name or p.who == alt)) then
+    return yd(st.x), yd(st.y), yd(st.r), st.src, yd(Fight.odoOut), yd(Fight.odoIn)
+  end
+  Pos.prePull = nil
+  return yd(st.x), yd(st.y), yd(st.r), st.src, yd(Fight.odoOut), yd(Fight.odoIn), yd(p.x), yd(p.y), yd(p.r), p.src
 end
 
 -- A new instance, or leaving one: the packs are all alive again and the sums start over.

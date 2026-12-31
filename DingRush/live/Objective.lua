@@ -608,6 +608,7 @@ function Live:TickObjective(out, map, px, py)
   if aq and N and N.OnStepGround then okG, ground = pcall(N.OnStepGround, N, s) end
   if not okG then DR:Error("live step ground", ground) ground = false end
   if aq and not ground and s and s.q ~= aq then ground = self:SharedGround(s, map, px, py) end -- #1395
+  if aq and not ground and N and s then ground = DR.Replan.Cave.Holds(N, s, aq) end -- #1428
   if aq and not ground and not (s and s.q == aq and (s.type == "COMPLETE" or s.type == "GRIND")) then
     local ob = findOpen(self.logOpen[aq], ai)
     if ob then

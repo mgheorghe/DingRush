@@ -10,15 +10,17 @@ local solve, hasPos, jobGen, keptOk = S.solve, S.hasPos, S.jobGen, S.keptOk
 
 local function pt(n) return { map = n.map, x = n.x, y = n.y } end
 
--- The way from a to b: { sec, legs = { {mode, from, to, sec, name} }, direct, how }, walks merged; nil when none.
+-- The way from a to b: { sec, legs = { {mode, from, to, sec, name} }, direct, how, danger }, walks merged; nil when none.
+-- danger (#1504): the seconds of sec that price the camps on the way, not walked; a walk leg's own in its danger.
 -- mode: "walk", "boat", "zeppelin", "tram", "portal", "flight", "trick" (#486: with its words); TN.Way's also "hearth".
 function TN.Path(a, b)
   if not (hasPos(a) and hasPos(b)) then return nil end
-  local sec, bi, bj, direct, how, ydA, secA, ydB, secB, sg = solve(a, b)
+  local sec, bi, bj, direct, how, ydA, secA, ydB, secB, sg, xA, xB = solve(a, b)
   if not sec then return nil end
   local legs = {}
     -- yd: yards walked on the leg; a ride leg also has fromName and npc; a merged walk has via (border crossings, drawn by Roads.Net)
-  local function add(mode, from, to, s, name, extra, yd)
+  local danger = 0
+  local function add(mode, from, to, s, name, extra, yd, x)
     local last = legs[#legs]
     yd = mode == "walk" and (yd or 0) or 0
     if mode == "walk" and last and last.mode == "walk" then
@@ -29,6 +31,10 @@ function TN.Path(a, b)
       local l = { mode = mode, from = from, to = to, sec = s, name = name, yd = yd }
       if extra then for k, v in pairs(extra) do l[k] = v end end
       legs[#legs + 1] = l
+    end
+    if x and x > 0 then
+      last = legs[#legs]
+      last.danger, danger = (last.danger or 0) + x, danger + x
     end
   end
   if direct or not bi then
@@ -43,17 +49,20 @@ function TN.Path(a, b)
     j = r.prev[j]
   end
   local first = g.nodes[bi]
-  add("walk", a, pt(first), secA, nil, nil, ydA)
+  add("walk", a, pt(first), secA, nil, nil, ydA, xA)
   local at = first
+  local i0 = bi
   for _, k in ipairs(chain) do
     local e, nd = r.via[k], g.nodes[k]
     local mode = e and e[3] or "walk"
+    local x = g.danger and mode == "walk" and g.danger[i0][k] or nil
+    i0 = k
     add(mode, pt(at), pt(nd), e and e[2] or 0, mode ~= "walk" and (nd.name or e[4]) or nil,
-      mode ~= "walk" and { fromName = at.name, npc = at.npc, words = e and e[6] or nil } or nil, e and e[5] or nil)
+      mode ~= "walk" and { fromName = at.name, npc = at.npc, words = e and e[6] or nil } or nil, e and e[5] or nil, x)
     at = nd
   end
-  add("walk", pt(at), b, secB, nil, nil, ydB)
-  return { sec = sec, legs = legs }
+  add("walk", pt(at), b, secB, nil, nil, ydB, xB)
+  return { sec = sec, legs = legs, danger = danger }
 end
 
 -- The rides of the way a -> b (not walking), as a line ("zeppelin to Dalaran, then portal to ..."), the path, and the
@@ -101,11 +110,12 @@ local function hearthState()
 end
 TN.HearthState = hearthState
 
--- the way p summed up for the step window (TN.Way)
+-- the way p summed up for the step window (TN.Way), in the time it takes: a leg's danger is a price, not time (#1504)
 local function summed(p)
   local w = { sec = p.sec, legs = p.legs, yd = 0, direct = p.direct and true or false, how = p.how, walkTo = 0 }
   local parts = {}
   for _, l in ipairs(p.legs) do
+    if l.danger then w.sec, l.sec, l.danger = w.sec - l.danger, l.sec - l.danger, nil end
     w.yd = w.yd + (l.yd or 0)
     if l.mode ~= "walk" then
       if not w.ride then w.ride = l end
