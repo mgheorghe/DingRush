@@ -1,11 +1,13 @@
 ## Interface: 16001
 ## Title: DingRush Rep
-## Notes: Reputation rewards of quests and kills (cMaNGOS), for /dr rep. Loaded on demand. Not part of the MIT core.
+## Notes: Reputation, money and gear that quests give and the reputation of kills (cMaNGOS), for /dr rep and the route. Loaded on demand. Not part of the MIT core.
 ## Author: MirceaDan
 ## Dependencies: DingRush
 ## Group: DingRush
+## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## LoadOnDemand: 1
 ## X-License: GPL-3.0
 ## X-Credits: cMaNGOS classic-db team and contributors (https://github.com/cmangos/classic-db)
 
 RepData.lua
+QuestPayData.lua

@@ -161,12 +161,25 @@ local function doSec(rec)
   return (t.travel or 0) + (t.work or 0) + (t.risk or 0) + (t.gates or 0) + (t.pen or 0) + (t.miss or 0)
 end
 
+-- Every quest step of the line on one map (#1503)
+local function allHere(seq, map)
+  local n = 0
+  for _, it in ipairs(seq or NO_LIST) do
+    if it.q and it.pos then
+      if it.pos.map ~= map then return false end
+      n = n + 1
+    end
+  end
+  return n > 0
+end
 -- Far off and standing in another zone: a second line of the quests here, against the plan's line. The faster
 -- time to 60 wins (both seconds include the plan's tail). The line you did not take is the reason.
 function V6.HerePick(self, ctx, v6s, seq, info, rec)
   if not (v6s and v6s.far and v6s.hereMap and v6s.stayMap and v6s.hereMap ~= v6s.stayMap) then return nil end
   local qs = zoneQuests(v6s, ctx)
   if #qs == 0 then return nil end
+  -- (#1503: the price left the stay's far quests and the line stays here: nothing to compare)
+  if v6s.held and allHere(seq, v6s.hereMap) then return nil end
   local SR = DR.Search
   local items = lineItems(qs, ctx.level)
   local planSec = info and info.rec and tonumber(info.rec.sec)
@@ -178,6 +191,10 @@ function V6.HerePick(self, ctx, v6s, seq, info, rec)
   local lam = v6s.lam or (ctx and ctx.lam) or 0
   local sctx = { from = ctx.from, level = ctx.level, xpLeft = ctx.xpLeft, tc = {}, kappa = SC.STAGE_KAPPA,
     exitTo = v6s.exitTo, lam = lam, tail = v6s.tail or function(g) return -g / max(1e-6, lam) end }
+  if v6s.held then -- (#1503: the plan's line was priced this way; seconds to 60 compare only when both are)
+    sctx.drop, sctx.lam, sctx.tail = v6s.held.drop, v6s.held.lam, v6s.held.tail
+    V6.Worth.Price(items, ctx.level, v6s, sctx.lam)
+  end
   local R = DR.Router
   local seqH, _, infoH = SR.Stage(items, sctx, { travel = Replan._.yTravel or travelSec,
     xpFor = R and R._ and R._.xpFor, PD = DR.Nav.PointDistance, pause = pause,

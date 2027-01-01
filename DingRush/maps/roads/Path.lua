@@ -140,7 +140,7 @@ function Roads:Path(a, b, pause)
       net[#net + 1] = { map = b.map, x = b.x, y = b.y, walk = true }
       for _, p in ipairs(net) do
         if p.walk then
-          local sub = route(G, prev, p, nil, false, pause)
+          local sub = route(G, prev, p, nil, false, pause, Roads.RedOff(prev, p))
           for i = 2, #sub do
             local q, last = sub[i], pts[#pts]
             if not (q.map == last.map and q.x == last.x and q.y == last.y) then pts[#pts + 1] = q end
@@ -152,7 +152,7 @@ function Roads:Path(a, b, pause)
       end
     end
   end
-  if not pts then pts, how = route(G, a, b, nil, false, pause) end
+  if not pts then pts, how = route(G, a, b, nil, false, pause, Roads.RedOff(a, b)) end
   if pause and Roads.G ~= G then return pts, how end
   if (self.nCache or 0) >= C.CACHE then self.cache, self.nCache = {}, 0 end
   self.cache[k] = { pts, how }

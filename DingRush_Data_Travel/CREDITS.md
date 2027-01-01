@@ -9,3 +9,5 @@ The data in this folder is converted from the cMaNGOS classic-db world database
 
 classic-db is the work of the CMaNGOS team and its contributors (initially written by the Zero Project team and reworked by the MaNGOS Foundation team; see its AUTHORS file). It is licensed under the GNU General Public License v3.0 (LICENSE), and so is this folder. World of Warcraft content and materials are trademarks and copyrights of Blizzard or its licensors (COPYRIGHT.md); this addon data is free and non-commercial.
 Map bounds (UiMap world rectangles) are the game client's own values.
+
+The camps on the walks (the danger table of Travel.lua) are worked out from QuestieDB's spawns and levels (https://github.com/Questie/QuestieDB, GPL-3.0).

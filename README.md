@@ -1,6 +1,6 @@
 # DingRush for WoW Forever
 
-DingRush is a leveling addon for WoW Forever. It plans your character's way to level 60 in the least play time, for
+DingRush is a leveling addon for WoW Forever. It aims for the fastest route to level 60: it plans your character's way there for
 any race and class, shows you what to do now and next, and adjusts the plan when you do something else. It never plays
 for you.
 

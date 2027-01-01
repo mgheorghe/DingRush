@@ -15,6 +15,7 @@
 ## Author: MirceaDan
 ## Dependencies: DingRush
 ## Group: DingRush
+## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## LoadOnDemand: 1
 ## X-DingRush-Licence: as DingRush (LICENSE, LICENSE-DATA)
 ## X-DingRush-Instances: 47

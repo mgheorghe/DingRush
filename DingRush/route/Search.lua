@@ -98,6 +98,8 @@ end
 local function answer(S, E, nd)
   if nd.open ~= 0 then return false end
   if E.full then return nd.mand == S.nMand end
+  local must = S.must -- (#1503: the quests no price drops)
+  for k = 1, must and #must or 0 do if nd.dm[must[k]] ~= "1" then return false end end
   return not E.keepLog or nd.logLeft == 0
 end
 

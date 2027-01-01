@@ -544,6 +544,11 @@ do
         sctx.bind, sctx.death, sctx.hearthExit = mvx.bind, mvx.death, mvx.hearthExit
       end
       if v6s and V6.LevelW then V6.LevelW(items, ctx.level) end -- #736 E5
+      if sctx.drop then -- #1503
+        sctx.lam, sctx.tail = V6.Worth.Against(ctx.level, sctx.lam, sctx.tail)
+        V6.Worth.Price(items, ctx.level, v6s, sctx.lam)
+        v6s.least, v6s.held = 1 / sctx.lam, sctx -- (V6.Ledger's verdicts read it; V6.HerePick prices its line the same way)
+      end
       -- (new #114: its legs may pause inside a road walk, and each such pause ends its stretch: deep)
       local seq, _, info = SR.Stage(items, sctx, { travel = yTravel, xpFor = xpFor, PD = N.PointDistance,
         pause = pause, GATE_PEN = SC.GATE_PEN, SD_ITEM = SC.SD_ITEM, seeds = seeds, keep = keep, deep = deepHooks })

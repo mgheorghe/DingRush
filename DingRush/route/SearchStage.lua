@@ -326,29 +326,64 @@ local function optDrop(S, E, root, best, stats)
 end
 
 -- A quest not yet taken whose rate is under SIDE_RATE x E.lam (ctx.lam: the XP a second the tail pays) leaves the scope with
--- the items that need its turn-in; the best one stays. -> items, {[quest] = true} of those taken out (nil: none)
+-- the items that need its turn-in; the best one stays, one that must (it.must) and one that pays with the quests it opens
+-- (#1503). -> items, {[quest] = {sec, xp}} of those taken out (nil: none)
 local function dominance(items, E)
   local share = kv("SIDE_RATE")
   if not (share and share > 0 and E.lam > 0) then return items, nil end
-  local byQ = {}
+  local byQ, opens = {}, {}
   for _, it in ipairs(items) do
     if it.q and it.rank and not it.hold and not it.run then
       local r = byQ[it.q]
-      if not r then r = { x = 0, w = 0, pts = {}, acc = false }; byQ[it.q] = r end
+      if not r then r = { x = 0, xp = 0, w = 0, pts = {}, acc = false }; byQ[it.q] = r end
       r.x, r.w = r.x + (it.x or 0) + E.lam * ((it.v or 0) + (it.miss or 0)), r.w + (it.w or 0) + (it.pen or 0)
         + (it.dr and DR.Replan.DeathAt(it.dr, it.dr.lo) or 0) -- (#295)
+      r.xp = r.xp + (it.x or 0)
       if it.rank == 1 then r.acc = true end
+      if it.must then r.must = true end
       if it.pos then r.pts[#r.pts + 1] = it.pos end
+      for _, p in ipairs(it.needs or NO_LIST) do opens[p] = opens[p] or {}; opens[p][it.q] = true end
     end
+  end
+  local function walkOf(r, from)
+    local walk, last = 0, from
+    for _, p in ipairs(r.pts) do
+      if last then walk = walk + leg(E, last, p) end
+      last = p
+    end
+    return walk, last
+  end
+  -- q's rate with the quests it opens in the scope, one more at a time in quest order: the best of them
+  local function chainRate(q, r)
+    local best, x, w, last = 0, r.x, r.w, nil
+    local walk
+    walk, last = walkOf(r)
+    w = w + walk
+    local seen, todo = { [q] = true }, { q }
+    while #todo > 0 do
+      local kids = {}
+      for p in pairs(opens[table.remove(todo, 1)] or NO_LIST) do if not seen[p] and byQ[p] then kids[#kids + 1] = p; seen[p] = true end end
+      tsort(kids)
+      for _, p in ipairs(kids) do
+        local rp = byQ[p]
+        walk, last = walkOf(rp, last)
+        x, w = x + rp.x, w + rp.w + walk
+        best = max(best, x / max(1, w))
+        todo[#todo + 1] = p
+      end
+    end
+    return best
   end
   local out, bestQ, bestR, n = {}, nil, nil, 0
   for q, r in pairs(byQ) do
     if r.acc then
-      local walk = 0
-      for k = 2, #r.pts do walk = walk + leg(E, r.pts[k - 1], r.pts[k]) end
-      local rate = r.x / max(1, r.w + walk)
+      local sec = r.w + walkOf(r)
+      local rate = r.x / max(1, sec)
       if not bestR or rate > bestR or (rate == bestR and q < bestQ) then bestQ, bestR = q, rate end
-      if rate < share * E.lam then out[q] = true; n = n + 1 end
+      r.sec = sec
+      if rate < share * E.lam and not r.must and not (opens[q] and chainRate(q, r) >= share * E.lam) then
+        out[q] = true; n = n + 1
+      end
     end
   end
   if n == 0 then return items, nil end
@@ -358,7 +393,7 @@ local function dominance(items, E)
   while grew do
     grew = false
     for _, it in ipairs(items) do
-      if it.q and not out[it.q] and it.needs and byQ[it.q] and byQ[it.q].acc then
+      if it.q and not out[it.q] and it.needs and byQ[it.q] and byQ[it.q].acc and not byQ[it.q].must then
         for _, p in ipairs(it.needs) do
           if out[p] then out[it.q] = true; grew = true break end
         end
@@ -366,6 +401,10 @@ local function dominance(items, E)
     end
   end
   if not next(out) then return items, nil end
+  for q in pairs(out) do
+    local r = byQ[q]
+    out[q] = { sec = r.sec - (r.x - r.xp) / E.lam, xp = r.xp } -- (as Search.Marginal says them: the seconds less what is paid in seconds)
+  end
   local kept = {}
   for _, it in ipairs(items) do if not (it.q and out[it.q]) then kept[#kept + 1] = it end end
   return kept, out
@@ -664,6 +703,9 @@ function Search.Stage(items, ctx, env)
     rec.tie = rec.dsec < kv("NEAR_TIE") or nil
   end
   local marginal = Search.Marginal(S, E, line, ctx.from, slice)
+  for q, c in pairs(cut or NO_LIST) do -- (#1503: the ledger says why these are not in the line)
+    marginal[q] = { sec = floor(c.sec + 0.5), xp = floor(c.xp + 0.5) }
+  end
   slice()
   local info = { nodes = stats.nodes, plies = stats.plies, merged = stats.merged, pruned = stats.pruned, ms = spent,
     worst = worst, cut = cut, left = S.n - #line, seedWon = (seedBest ~= nil and best == seedBest) or nil,

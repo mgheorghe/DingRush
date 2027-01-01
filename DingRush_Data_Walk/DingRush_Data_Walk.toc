@@ -4,6 +4,7 @@
 ## Author: MirceaDan
 ## Dependencies: DingRush
 ## Group: DingRush
+## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## X-DingRush-Kind: data
 
 Walk.lua

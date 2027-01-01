@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: DingRush
-## Notes: Plans your way to level 60 in the least play time, shows what to do now and next, and adjusts when you do something else. /dr
+## Notes: Aims for the fastest route to level 60, shows what to do now and next, and adjusts when you do something else. /dr
 ## Category: Quests
 ## Category-deDE: Quests
 ## Category-esES: Misiones
@@ -12,8 +12,8 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.700.1
-## IconTexture: Interface\Icons\INV_Misc_Map_01
+## Version: 0.7.705.1
+## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: DingRush_OnAddonCompartmentLeave
@@ -135,6 +135,7 @@ route\router\ReplanLedger.lua
 route\router\ReplanGrindQ.lua
 route\router\ReplanCave.lua
 route\router\ReplanLift.lua
+route\router\ReplanWorth.lua
 route\router\ReplanHere.lua
 route\router\ReplanAhead.lua
 route\router\ReplanInstall.lua

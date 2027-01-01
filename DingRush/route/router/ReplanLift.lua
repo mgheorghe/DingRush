@@ -106,6 +106,7 @@ local function followers()
   end
   return rev
 end
+V6.Followers = followers
 
 -- The follow-ups of lifted q whose giver stands in the line's area (h.near): optional chained items, as many as the
 -- log takes (a.free less what the reserves and the chains before this one took: used) and at most LIFT.CHAIN_N

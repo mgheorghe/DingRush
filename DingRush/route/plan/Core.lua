@@ -87,10 +87,11 @@ Plan.K = {
   atlasPace = 1,        -- new #83: played over an Atlas plan's seconds before anything is measured (they are the model's
                         -- mean over its draws: played time)
   -- new #85: the stage search (Router's V6 part, Search.Stage)
-  dropByPrice = false,  -- a line may leave a quest of the stay when its price says so (off: the whole stage). Off: it
-                        -- won on route plans but halved the quests and lost on Atlas plans (new #85); re-judged in
-                        -- new #110 once the play data recalibrates the grind price
+  dropByPrice = true,   -- a line may leave a quest of the stay when its cost is over all it pays (off: the whole stage). On since
+                        -- 31 Dec (#1503, the owner's choice), with money, reward and follow-ups counted (ReplanWorth.lua):
+                        -- the gate loses in no cell and gains 15 to 21 h in the pessimist world
   dropFrom = 1,         -- #1503: ... from this level on
+  dropGrind = true,     -- #1503: ... held against grinding: an XP is worth at least what a grind of it takes at your level
   reserves = true,      -- the reserve list (quests of no stay near you) as a top-up when the stay ends short
   catchUp = true,       -- the catch-up recipe: kills at a camp the line crosses, when the stay ends short
   collectAhead = true,  -- take the next stay's accepts whose giver the line passes, when that saves a trip back

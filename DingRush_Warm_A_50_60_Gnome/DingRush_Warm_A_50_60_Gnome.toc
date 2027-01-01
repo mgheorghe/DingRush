@@ -4,6 +4,7 @@
 ## Author: MirceaDan
 ## Dependencies: DingRush, DingRush_Seeds
 ## Group: DingRush
+## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## LoadOnDemand: 1
 ## X-DingRush-Kind: warm
 ## X-DingRush-Faction: Alliance

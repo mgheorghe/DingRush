@@ -562,6 +562,40 @@ function UI.TravelRide(Nav, step)
 end
 UI.TravelRide = UI.PosDep(UI.TravelRide)
 
+-- #1504: the walk you are on goes among mobs TravelNet.DANGER_GAP levels or more above you (TN.Way's red): the line that
+-- says so, the zone named while you are not in it; nil on a ride, in town or on a walk under TRAVEL_SHOW_SEC.
+function UI.RedWalkText(Nav, step, errand)
+  local T = DR.TravelNet
+  local at = type(errand) == "table" and errand.kind ~= "ride" and errand or step
+  if type(errand) == "table" and type(errand.ride) == "table" and errand.ride.riding then return nil end
+  if not (T and T.Way and type(at) == "table" and tonumber(at.map) and at.x and at.y) then return nil end
+  if DR.Nav and DR.Nav.Flag and DR.Nav.Flag(UnitOnTaxi) then return nil end
+  local m, x, y = DR.Pos()
+  if not m then return nil end
+  local ok, w = pcall(T.Way, { map = m, x = x, y = y, player = true }, { map = at.map, x = at.x, y = at.y },
+    Nav and Nav.HearthRideOff and Nav:HearthRideOff() or false)
+  if not (ok and type(w) == "table" and w.red) then return nil end
+  if (tonumber(w.ride and w.walkTo or w.sec) or 0) < travelLimits() then return nil end
+  local where = "Mobs on the way"
+  if w.red == m then where = "Mobs here"
+  elseif w.red ~= true and DR.ZoneName then where = "Mobs in " .. DR.ZoneName(w.red) end
+  return format("%s are %d+ levels above you: stay on the road.", where, T.K.DANGER_GAP)
+end
+UI.RedWalkText = UI.PosDep(UI.RedWalkText)
+-- ... on the hint line of NOW, before the hint (which stays in the hover)
+function UI.RedWalkRow(rows, Nav, step, errand)
+  local t = UI.RedWalkText(Nav, step, errand)
+  if not t then return end
+  local red = "|cffff6050" .. t .. "|r"
+  local had = rows.hint or ""
+  local tips = { { title = "A dangerous walk" }, t }
+  for _, l in ipairs(type(rows.tips.hint) == "table" and rows.tips.hint or {}) do tips[#tips + 1] = l end
+  if #tips == 2 and had ~= "" then tips[3] = had end
+  rows.hint = had ~= "" and (red .. DOT .. had) or red
+  rows.short.hint = { red, format("|cffff6050Mobs %d+ levels above you: stay on the road.|r", DR.TravelNet.K.DANGER_GAP) }
+  rows.tips.hint = tips
+end
+
 function UI.TravelLegRows(rows, Nav, step, errand)
   if type(rows) ~= "table" then return end
   local ride, howAt, served

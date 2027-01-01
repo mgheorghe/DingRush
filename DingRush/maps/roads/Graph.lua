@@ -59,6 +59,13 @@ local function offOf(m)
   return tonumber(type(rd) == "table" and type(rd.off) == "table" and rd.off[m]) or C.OFF
 end
 Roads.Off = offOf
+-- #1504: the way drawn a -> b through a zone whose mobs are far above you leaves the road only for a cut this much shorter
+C.OFF_RED = 3 -- ESTIMATE: twice C.OFF
+function Roads.RedOff(a, b)
+  local T = DR.TravelNet
+  local red = T and T.RedZone
+  return red and (red(a.map) or red(b.map)) and C.OFF_RED or nil
+end
 
 -- The graph: static data + learned edges. Nodes are map-local (UiMap + percent, world yards wx, wy); portals join maps.
 -- G = { n, m, x, y, wx, wy, inst, adj = { [i] = { j, cost, ... } }, cells = { [m] = { [key] = { i, ... } } },
@@ -364,8 +371,8 @@ function Roads.NewSearch()
 
     -- The path a -> b on graph G: points, how ("road" or "straight"), cost. Enters and leaves the graph at the nearest
     -- nodes (C.K, C.ENTER_YD); the straight line at the map's off-road price is always a candidate. most: node budget
-    -- (default C.MAX_EXPAND; Roads.Walk's C.WALK_EXPAND). costOnly (Roads.Walk): nil, how, cost.
-  return function(G, a, b, most, costOnly, pause)
+    -- (default C.MAX_EXPAND; Roads.Walk's C.WALK_EXPAND). costOnly (Roads.Walk): nil, how, cost. offMin: Roads.RedOff's
+  return function(G, a, b, most, costOnly, pause, offMin)
     local ax, ay, ai = Roads.World(a.map, a.x, a.y)
     local bx, by, bi = Roads.World(b.map, b.x, b.y)
     if not (ax and bx) or ai ~= bi then
@@ -374,7 +381,7 @@ function Roads.NewSearch()
       return p, how, nil
     end
     local direct = sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
-    local offA, offB = offOf(a.map), offOf(b.map)
+    local offA, offB = max(offOf(a.map), offMin or 0), max(offOf(b.map), offMin or 0)
     local best = direct * max(offA, offB)
     if not G or G.n == 0 then
       if costOnly then return nil, "straight", best end

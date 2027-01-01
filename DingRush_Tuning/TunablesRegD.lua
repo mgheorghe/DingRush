@@ -33,6 +33,7 @@ R("Plan", DR.Plan.K, {
   craftCurve = "switch|a crafting goal's skill-ups, ranks and hours to its target are in the plan|#482",
   dropByPrice = "switch|a line may leave a quest of the stay when its price says so (off: the whole stage)|measured",
   dropFrom = "level|dropByPrice acts from this level on (#1503)|",
+  dropGrind = "switch|dropByPrice counts an XP at no less than grinding it takes at your level (#1503)|",
   foldIn = "switch|off-plan quests of your log are folded in where they pay|",
   foldDone = "switch|a complete off-plan quest whose turn-in is on the way is folded in at any rung|measured",
   foldSide = "switch|an off-plan quest is folded in when every place of it is on the way (owner's decision)|measured",

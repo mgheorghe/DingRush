@@ -325,13 +325,15 @@ R("TravelNet", DR.TravelNet.K, {
   HOW_MEMO = "targets|the walk from you's last answer kept for this many targets' x before it starts again|",
   SOLVE_EVERY = "nodes|the roads job's solve pauses every this many nodes scanned or rows read|",
   SKIP_SEC = "s|a leg the roads job is working on is not solved again for this long|",
-  DANGER = "switch|1: a walk past a camp above your level pays the router's camp price; needs plugin.py --travel --danger (#1504)|",
+  DANGER = "switch|1: a walk past a camp DANGER_GAP levels above you pays for it (#1504)|",
+  DANGER_GAP = "levels|a mob this far above you is a danger to walk past|",
 })
 
 R("Roads", DR.Roads.C, {
   K = "count|nearest graph nodes tried at each end of a walk|",
   ENTER_YD = "yd|at most this far from a road to enter the graph|",
   OFF = "x|the price of a yard off the roads|",
+  OFF_RED = "x|... on a way drawn through a zone far above you (#1504)|ESTIMATE",
   MAX_EXPAND = "nodes|the road search's node budget|",
   CACHE = "legs|cached legs before the cache starts again|",
   CELL = "yd|the road index's cell size|",

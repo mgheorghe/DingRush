@@ -518,6 +518,7 @@ function UI.BuildRows(Nav)
       rows.tips.hint[#rows.tips.hint + 1] = "Why: " .. hl
     end
   end
+  UI.RedWalkRow(rows, Nav, s, errand) -- #1504
   local howTip
   if how then
     local sameItem = item and how.item and ((item.id and item.id == how.item) or

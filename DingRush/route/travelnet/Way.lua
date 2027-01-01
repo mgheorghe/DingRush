@@ -110,10 +110,12 @@ local function hearthState()
 end
 TN.HearthState = hearthState
 
--- the way p summed up for the step window (TN.Way), in the time it takes: a leg's danger is a price, not time (#1504)
+-- the way p summed up for the step window (TN.Way), in the time it takes: a leg's danger is a price, not time (#1504);
+-- red: its first walk is among mobs far above you (TN.RedWalk)
 local function summed(p)
   local w = { sec = p.sec, legs = p.legs, yd = 0, direct = p.direct and true or false, how = p.how, walkTo = 0 }
   local parts = {}
+  w.red = TN.RedWalk and TN.RedWalk(p.legs) or nil
   for _, l in ipairs(p.legs) do
     if l.danger then w.sec, l.sec, l.danger = w.sec - l.danger, l.sec - l.danger, nil end
     w.yd = w.yd + (l.yd or 0)

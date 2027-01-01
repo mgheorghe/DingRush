@@ -222,7 +222,9 @@ local function scopeOf(items, E)
     uC, absC = uC + c, absC + (c < 0 and -c or c)
     if X[i] > 0 then posX[#posX + 1] = i end
   end
-  return { open = open, held = held, n = n, byQ = byQ, before = before, needs = needs, groups = groups, gOf = gOf,
+  local must
+  for i, it in ipairs(open) do if it.must and not it.opt then must = must or {}; must[#must + 1] = i end end
+  return { open = open, held = held, n = n, must = must, byQ = byQ, before = before, needs = needs, groups = groups, gOf = gOf,
     nMand = nMand, heldList = heldList, missing = missing, mv = mv, hearth = hearth, X = X, W = W, PEN = PEN, V = V,
     REQ = REQ, POS = POS, RANK = RANK, OPT = OPT, WORK = WORK, TP = TP, SPEED = SPEED, DTH = DTH, deps = deps, tin = tin, Cb = Cb,
     uC0 = uC, absC = absC, posX = posX, need0 = need0, rdeps = rdeps, AFTER = AFTER, PK = PK, WB = WB, accOf = accOf,

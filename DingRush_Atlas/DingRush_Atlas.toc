@@ -4,6 +4,7 @@
 ## Author: MirceaDan
 ## Dependencies: DingRush
 ## Group: DingRush
+## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## LoadOnDemand: 1
 ## X-DingRush-Kind: atlas-index
 ## X-DingRush-Licence: CC0 (LICENSE-DATA)

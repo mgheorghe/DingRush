@@ -682,7 +682,8 @@ do
       local st = p.stays[p.cur]
       if not st then return nil end
       local bid, ask = DR.Plan.BidAsk(p, p.cur, v6s.lvEnd or level)
-      bid, ask = bid or 0, ask or 0
+      bid = max(bid or 0, v6s.least or 0) -- (#1503: what the search held the quests against)
+      ask = max(ask or 0, bid)
       local led = {}
       for q, m in pairs(info.marginal or NO_LIST) do
         local v, why
@@ -697,6 +698,8 @@ do
           v, why = "skip", format("~%d min for %s XP; the plan makes that in %d", floor(m.sec / 60 + 0.5), fmtInt(m.xp),
             floor(m.xp * bid / 60 + 0.5))
         end
+        local pays = v6s.pay and V6.Worth.Text(v6s.pay[q]) -- #1503
+        if pays then why = why and why .. "; " .. pays or pays end
         led[q] = { verdict = v, sec = m.sec, xp = m.xp, why = why }
       end
       for k, q in ipairs(st.quests or NO_LIST) do
