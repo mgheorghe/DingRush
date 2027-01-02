@@ -31,6 +31,8 @@ local function lastGoal(code)
   return 0
 end
 
+T.Last = lastGoal
+
 -- #1337: the bar's milestones: dungeon runs and the goal, never a goto. -> {[i] = true}, the goal test or nil
 -- (the goal: the plan's own, else its last goal step; several plans at once have none)
 function T.Marks(R)
@@ -198,7 +200,11 @@ function T.BarValues(R, est)
   v.head = #v.ms > 0 and format("milestone %d/%d%s", min(#v.ms, v.msDone + 1), #v.ms,
     nextMs and (": " .. nextMs.name) or "") or nil
   v.text = format("%s spent \194\183 ~%s left", T.Fmt(spent), T.Fmt(left))
-  local sig = { v.text, format("%.3f", v.frac) }
+  local words, whole = nil, nil
+  if R.pool then words, whole = DR.PlanPool.Shut.Line() end -- #1577: what can't be done, in place of the milestone
+  if words then v.head, v.heads = words, { words, (words:match("^[^:]+")) } end
+  if whole then v.text = T.Fmt(spent) .. " spent" end
+  local sig = { v.text, words or "", format("%.3f", v.frac) }
   for k, x in ipairs(v.ticks) do sig[#sig + 1] = format("%.3f%s", x, v.tickDone[k] and "d" or "") end
   v.sigx = table.concat(sig, "|")
   return v

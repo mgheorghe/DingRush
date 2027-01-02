@@ -102,6 +102,16 @@ function Hints.Own(s)
   return type(pick) == "string" and pick ~= "" and pick or nil
 end
 
+-- #1570: the step's NPC may need calling (SummonData): the entry, its hint and (the turn-in that always does) its action
+function Hints.Summon(s)
+  if type(s) ~= "table" or not (s.type == "ACCEPT" or s.type == "TURNIN") then return nil end
+  local e = DR.SummonData and DR.SummonData[tonumber(s.npc)]
+  if not e or (e.q and e.q ~= tonumber(s.q)) then return nil end
+  local first = e.first
+  if first and s.type == "TURNIN" and first.q == tonumber(s.q) then return e, first[2], first[1] end
+  return e, e.gone
+end
+
 -- #839: a talk-credit objective's step: "Talk to Sputtervalve (The Barrens 63, 37)", or nil
 function Hints.Talk(s)
   if type(s) ~= "table" or s.type ~= "COMPLETE" or not s.q then return nil end
@@ -368,6 +378,11 @@ function Hints:Line(Nav, s, errand)
   local G = DR.Goto -- #747: an objective that needs a summon item says so (how to use it, or where it comes from)
   local need = type(errand) ~= "table" and G and G.NeedHint and G.NeedHint(s)
   if need then return need end
+  local call, how = nil, nil
+  if type(errand) ~= "table" then call, how = Hints.Summon(s) end
+  if how then
+    return { text = how, short = { how == call.gone and call.short or nil }, tips = { title, how, "Source: " .. tostring(call.src) }, kind = "summon", key = "npc:" .. tostring(s.npc) }
+  end
   -- hand-written
   for _, tg in ipairs(targets) do
     local h = Hints.Hand(tg)

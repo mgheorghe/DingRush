@@ -88,7 +88,8 @@ local function gather(P, skip)
     local again = not PC.Routed(p.v) and {} or nil -- (#1338: an exported route goes to a place, shop or run as often as it says)
     local function nth(key) if again then again[key] = (again[key] or 0) + 1; return again[key] end end
     seqs[k] = seq
-    local steps = PC.GoalMet(p.v.goal) and NONE or p.v.steps -- (a goal reached ends the plan's tasks)
+    if #p.v.steps == 0 and p.v.goal and not P.stops[p.pid] and not PC.GoalMet(p.v.goal) then P.stops[p.pid] = { why = PC.NoWay(p.v.goal) } end -- #1582
+    local steps = (PC.GoalMet(p.v.goal) or P.stops[p.pid]) and NONE or p.v.steps -- (a goal reached, or a plan that can't go on #1577: no tasks)
     for i, e in ipairs(steps) do
       local hint = PC.Hint(e)
       if p.done[i] then
@@ -125,6 +126,9 @@ local function gather(P, skip)
     end
     if #lead > 0 then P.tails[#P.tails + 1] = lead end
   end
+  DR.PlanDerive.Expand(P, lines, own, function(key, a, l) -- #1579
+    if not skip[key] then wanted(P, key, a, plan(P, l.pid), l.line) end
+  end)
   return seqs, lines
 end
 
@@ -317,7 +321,7 @@ local function facts(P, seqs, alias, put)
       local open = false
       for _, p in ipairs(pr and pr.any or NONE) do open = open or turnedIn(p) end
       for _, p in ipairs(open and NONE or pr and pr.any or NONE) do
-        if ended(p, function(b) put(b, k) end, { [q] = true }) then break end
+        if not (P.ways[p] and P.ways[p].state == "shut") and ended(p, function(b) put(b, k) end, { [q] = true }) then break end -- (#1580)
       end
       reach(opens(q), k)
     elseif t == "DUNGEON" then
@@ -401,11 +405,40 @@ local function rules(P, seqs, alias, put)
   end
 end
 
+-- #1582: a listed step of a code with a goal is believed needed: before the goal's last task, which is its quest's
+-- hand-in, or for an item the last step's tasks. It fixes no other order
+local function needed(P, n, seq, alias, has, put)
+  local v = P.plans[n].v
+  local g = v.goal
+  if not (g and (g.t == "quest" or g.t == "item") and PC.Routed(v)) then return end
+  local last, ends = {}, g.t == "item" and PC.Time.Last(v)
+  if g.t == "quest" then last[has("TURNIN", tonumber(g.q)) or false] = true end
+  for _, s in ipairs(seq) do if s.line == ends and s.pk then last[alias[s.pk] or s.pk] = true end end
+  last[false] = nil
+  -- (only where it is not so already, and of a chain only its end: a spare edge changes what the search finds)
+  local before, stack = {}, {}
+  for l in pairs(last) do stack[#stack + 1] = l end
+  while #stack > 0 do
+    local x = P.byKey[table.remove(stack)]
+    for k in pairs(x and x.after or {}) do if not before[k] then before[k] = true; stack[#stack + 1] = k end end
+  end
+  local open, mid = {}, {}
+  for _, s in ipairs(seq) do
+    local k = s.pk and (alias[s.pk] or s.pk)
+    if k and not last[k] and not before[k] and P.byKey[k] and not P.byKey[k].need then open[#open + 1] = k end
+  end
+  for _, k in ipairs(open) do for a in pairs(P.byKey[k].after) do mid[a] = true end end
+  for _, k in ipairs(open) do
+    if not mid[k] then for l in pairs(last) do put(k, l) end end
+  end
+end
+
 -- The edges that are only likely, put last so that the author's word or a fact wins: a trainer before the crafts of its
 -- profession; a quest whose work the data puts in a run's dungeon; one a plan takes before and ends after a run that
 -- names no quest
 local function likely(P, seqs, alias, put)
   local has, run = lookups(P, alias), {}
+  for n, seq in ipairs(seqs) do needed(P, n, seq, alias, has, put) end -- #1582
   for _, x in ipairs(P.tasks) do
     if x.type == "DUNGEON" and not run[x.key or ""] then run[x.key or ""] = x.pk end
     if x.type == "TRAIN" and x.prof then
@@ -512,18 +545,35 @@ local function edges(P, fn)
 end
 
 -- The pool of plan records { pid, name, v, done }. held, skip: the run record's (docs/PLANPOOL.md). -> { plans, tasks
--- (an order that keeps after, every plan in front), byKey, held, tails (the hints after a plan's last task) }
-function Pool.Build(plans, held, skip)
-  local P = { plans = plans, tasks = {}, byKey = {}, held = held or {}, tails = {}, most = {} }
+-- (an order that keeps after, every plan in front), byKey, held, tails (the hints after a plan's last task), stops, parts,
+-- refused (PlanPoolShut.lua, #1577), gone, raids (#1580), ways, own (PlanDeriveGame.lua, #1579), way, waySign, goalWay (PlanWays.lua), subs, subGoals (PlanSub.lua, #1583) }. was: the pool a plan just stopped in
+function Pool.Build(plans, held, skip, was)
+  local P = { plans = plans, tasks = {}, byKey = {}, held = held or {}, tails = {}, most = {}, parts = {}, ways = {}, stops = was and was.stops or {},
+    refused = was and was.refused or {}, gone = was and was.gone or {}, raids = was and was.raids or {},
+    way = was and was.way or {}, waySign = was and was.waySign or {},
+    goalWay = was and was.goalWay or {} }
   skip = skip or NONE
   for _, p in ipairs(plans) do p.done = p.done or {} end
+  if not was then Pool.Ways.Fill(P) end -- #1581
   local seqs, lines = gather(P, skip)
   local alias = runs(P, lines, skip)
   sweep(P, alias)
   Pool.Items.Add(P, skip) -- #1336
   edges(P, function(put) rules(P, seqs, alias, put) end) -- (first: the author's word wins over a fact it contradicts)
-  edges(P, function(put) facts(P, seqs, alias, put) end)
+  local needs = {} -- what a task can't do without: the facts, not the author's order
+  edges(P, function(put)
+    local function must(a, b)
+      if a and b and a ~= b then needs[b] = needs[b] or {}; needs[b][a] = true end
+      put(a, b)
+    end
+    facts(P, seqs, alias, must)
+    DR.PlanSub.Edges(P, alias, must, put) -- #1583
+  end)
   P.tasks = edges(P, function(put) likely(P, seqs, alias, put) end)
+  if Pool.Shut.Apply(P, needs) then -- #1577
+    Pool.Ways.Stopped(P)
+    return Pool.Build(plans, held, skip, P)
+  end
   return P
 end
 

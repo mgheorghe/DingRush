@@ -57,18 +57,31 @@ function V.Preview(text)
     if not v then return nil, "Not a plan: " .. tostring(msg) end
     set = { v }
   end
-  local rows, total, done, sec = {}, 0, 0, 0
+  local rows, card, total, done, sec, shut = {}, {}, 0, 0, 0, nil
   for _, p in ipairs(set) do -- (#1241: several plans in one code)
     local look = PC.Look(p)
-    total, done, sec = total + look.total, done + look.done, sec + look.sec
-    if not v then rows[#rows + 1] = { state = "plan", text = tostring(p.name or "a plan") } end
+    total, done, sec = total + look.total, done + look.done, sec + (look.shut and 0 or look.sec)
+    local no = look.shut and "not possible now: " .. look.shut -- #1577
+    if v then
+      for _, t in ipairs(PC.Card(p, look)) do card[#card + 1] = { state = "card", text = t } end -- #1584
+    end
+    shut = shut or no
+    if not v then rows[#rows + 1] = { state = "plan", text = tostring(p.name or "a plan") .. (no and " - " .. no or "") } end
     if look.gold then rows[#rows + 1] = { state = "gold", text = look.gold } end -- #1336
     for _, r in ipairs(look.rows) do rows[#rows + 1] = { state = r.state, text = rowText(r) } end
   end
-  local line = format("%d steps: %d done already, %s", total, done, PC.LeftText(total - done, sec))
+  local line = format("%d steps: %d done already, %s", total, done, v and shut or PC.LeftText(total - done, sec))
   if not v then line = format("%d plans, %s. Run ticks them all.", #set, line) end
-  return v or {}, line, rows
+  return v or {}, line, rows, card, v and shut ~= nil
 end
+
+-- #1584: a plan that can't be done now is still kept: ticked, grey, until it opens
+local function buttons(w, no)
+  w.run:SetText(no and "Keep it, grey, until it opens" or "Run")
+  w.run:SetSize(no and 216 or 90, 22)
+  if no then w.runOnly:Hide() else w.runOnly:Show() end
+end
+V.Buttons = buttons
 
 -- The list under the code box; nil rows: empty
 local function list(w, rows)
@@ -132,9 +145,12 @@ local function build()
   w.lines = {}
   w.code:SetScript("OnTextChanged", DR.Safe("plan code preview", function(self, user)
     if not user then return end
-    local v, line, rows = V.Preview(self:GetText())
+    local v, line, rows, card, no = V.Preview(self:GetText())
     w.status:SetText(line)
-    list(w, rows)
+    buttons(w, no)
+    card = card or {}
+    for _, r in ipairs(rows or {}) do card[#card + 1] = r end -- (the card above the steps)
+    list(w, card)
     if v and v.name and w.name:GetText() == "" then w.name:SetText(tostring(v.name)) end
   end))
   local function text() return (tostring(w.code:GetText() or ""):gsub("%s+", "")) end
@@ -178,6 +194,7 @@ end
 
 function V.Show(w, code, line)
   list(w)
+  buttons(w)
   w.code:SetText(code or "")
   if w.code.SetCursorPosition then w.code:SetCursorPosition(0) end
   w.code:SetFocus()

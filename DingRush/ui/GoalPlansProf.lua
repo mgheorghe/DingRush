@@ -70,8 +70,9 @@ local function gather(p, adv)
   return at(e, b and { map = w.map, x = b.x, y = b.y })
 end
 
--- Profession p's steps from now: to its cap, the next rank where it can be learned. -> payload, or nil and why
-local function make(p)
+-- Profession p's steps from now: to its cap, the next rank where it can be learned. top: only to that skill (#1583). -> payload, or nil and why
+local function make(p, top)
+  top = top or TOP
   local level = tonumber(Nav.MyLevel()) or 0
   local UI, side = DR.UI, Nav.route and Nav.route.side
   local ahead = UI and UI.ProfAhead and UI.ProfAhead(Nav, p)
@@ -83,20 +84,32 @@ local function make(p)
     adv = ok and adv or nil
   end
   local steps = {}
-  local rank, why = rankStep(p, ahead, level)
+  local rank, why = nil, nil
+  if top > p.max or top == TOP then rank, why = rankStep(p, ahead, level) end
+  if top > p.max and not rank then return nil, why end
   local due = rank and p.rank >= (Craft.NEXT_RANK[p.max] or { 0, TOP })[2]
   if due then steps[1] = rank end
   if p.rank < p.max then
-    if Craft._.GATHER[p.name] then steps[#steps + 1] = gather(p, adv)
+    if Craft._.GATHER[p.name] then
+      steps[#steps + 1] = gather(p, adv)
+      steps[#steps].till.rank = min(p.max, top)
     else
       if adv and adv.kind == "noscan" then return nil, adv.text end
-      for _, st in ipairs(adv and adv.segments or {}) do segment(steps, p, st) end
+      for _, st in ipairs(adv and adv.segments or {}) do
+        if st.to > top and st.from < top then -- (the part of it that is asked for)
+          local cut = {}
+          for k, x in pairs(st) do cut[k] = x end
+          cut.to, cut.expected = top, (tonumber(st.expected) or 1) * (top - st.from) / (st.to - st.from)
+          st = cut
+        end
+        if st.from < top then segment(steps, p, st) end
+      end
     end
   end
   if rank and not due then steps[#steps + 1] = rank end
   if #steps == 0 then return nil, why or type(adv) == "table" and adv.text or "no step gives skill now" end
   for i = 2, #steps do steps[i].after = { i - 1 } end -- (each needs the skill the one before it gives, #1335)
-  return { v = PC.VERSION, name = format("%s to %d", p.name, TOP), order = "router", goal = skill(p.name, TOP), steps = steps }
+  return { v = PC.VERSION, name = format("%s to %d", p.name, top), order = "router", goal = skill(p.name, top), steps = steps }
 end
 Goals.ProfPlan = make
 

@@ -41,8 +41,8 @@ local function sharedName(list)
   return name ~= "" and name or list[1].name
 end
 
--- #1165: the instance an area belongs to: { name, e } with e its DingRushDungeons entry (the entrance), else a
--- UiMap the client calls a dungeon (a raid: { name }); nil for the open world or an area nobody maps.
+-- #1165: the instance an area belongs to: { name, e } with e its DingRushDungeons entry (the entrance); a raid, or a UiMap
+-- the client calls a dungeon: { name }; nil for the open world or an area nobody maps. (Forever's client maps no raid, #1586)
 local DUNGEON_MAP = 4
 local function areaInstance(area)
   area = tonumber(area)
@@ -54,6 +54,9 @@ local function areaInstance(area)
     if tonumber(e.area) == area then hit[#hit + 1] = e end
   end
   if hit[1] then return { name = sharedName(hit), e = hit[1] } end
+  for _, m in pairs(dd and type(dd.maps) == "table" and dd.maps or {}) do
+    if m.kind == "raid" and m.area == area then return { name = m.name } end
+  end
   local ZoneDB = DR.Data and DR.Data.Questie and DR.Data.Questie("ZoneDB") or nil
   local okU, ui = false, nil
   if ZoneDB and ZoneDB.GetUiMapIdByAreaId then okU, ui = pcall(ZoneDB.GetUiMapIdByAreaId, ZoneDB, area) end

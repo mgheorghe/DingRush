@@ -268,6 +268,8 @@ function Nav:CheckOffered(unit, offered, requireId)
   local RP = DR.Replan
   local npc = DR.NpcID and DR.NpcID(unit)
   if RP and RP.Dialog then RP:Dialog(npc) end
+  if DR.PlanPool then DR.PlanPool.Shut.Offered(offered) end -- #1577: a plan's refused quest on the list comes back
+  n = state()
   -- A later accept is judged only while no turn-in is still due before it: a turn-in can unlock it
   -- in ways the quest data doesn't know (Forever).
   local blocked, due = {}, false

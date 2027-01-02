@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: DingRush Rep
-## Notes: Reputation, money and gear that quests give and the reputation of kills (cMaNGOS), for /dr rep and the route. Loaded on demand. Not part of the MIT core.
+## Notes: Reputation, money and gear that quests give, the reputation of kills (cMaNGOS) and the quests Forever has not opened, for /dr rep and the route. Loaded on demand. Not part of the MIT core.
 ## Author: MirceaDan
 ## Dependencies: DingRush
 ## Group: DingRush
@@ -11,3 +11,4 @@
 
 RepData.lua
 QuestPayData.lua
+ClosedQuests.lua

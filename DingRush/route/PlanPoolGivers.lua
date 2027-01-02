@@ -24,6 +24,7 @@ local K = {
 G.K = K
 
 local been, gone = {}, {} -- this session: [q] = the key of the giver you stood at; [q] = { [key] = true }: it was not there
+-- ("here": you stand at its empty spot, #1577)
 
 local function keyOf(p) return format("%s:%.1f:%.1f", p.map, p.x, p.y) end
 local function yards(a, b) return a and b and Nav.PointDistance(a, b) or 1e9 end
@@ -124,7 +125,8 @@ function G.Place(tasks, here, st)
       local no, open = gone[q] or NONE, {}
       for _, g in ipairs(all) do if not no[keyOf(g)] then open[#open + 1] = g end end
       if #open == 0 then gone[q], open = nil, all end -- (none was there: all are tried again)
-      local g = free(x, byKey) and beside(all, here) or (was and find(open, was)) or find(open, x) or open[1]
+      local by = free(x, byKey) and beside(all, here)
+      local g = by and no[keyOf(by)] ~= "here" and by or (was and find(open, was)) or find(open, x) or open[1]
       x.map, x.x, x.y, x.npc, x.object = g.map, g.x, g.y, g.npc, g.object
       local out = { g }
       for _, o in ipairs(open) do
@@ -144,7 +146,7 @@ function G.Moved()
     if x.givers and not (inLog(x.q) or turnedIn(x.q)) then
       if left(x.q, x, here) then return true end
       local g = beside(spots(x, here) or NONE, here)
-      if g and yards(here, x) > DR.Search.K.STOP_YD then
+      if g and (gone[x.q] or NONE)[keyOf(g)] ~= "here" and yards(here, x) > DR.Search.K.STOP_YD then
         if free(x, P.byKey) then return true end
       end
     end
@@ -160,6 +162,15 @@ function G.Tick()
     and (Nav.StepDistance(s) or 1e9) <= K.THERE_YD and keyOf(s) or nil
   if key ~= at then at, since = key, 0 elseif key then since = since + 1 end
   if key and since >= K.THERE_SEC then been[s.q] = key end
+end
+-- #1577: the giver of quest q the route has is not at its spot, where you stand -> true when the quest has another one to try
+function G.Absent(q)
+  local P = Pool.Get()
+  local x = P and P.byKey["ACCEPT:" .. q]
+  if not (x and x.givers and #x.givers > 1) then return false end
+  gone[q] = gone[q] or {}
+  gone[q][keyOf(x)], been[q] = "here", nil
+  return true
 end
 -- Quest q was taken: its giver was there (#1510: dropped and planned again, it was sent to another one)
 function G.Took(q) if q then been[q], gone[q] = nil, nil end end

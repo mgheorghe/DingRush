@@ -2,7 +2,7 @@
 -- Source: the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00): public facts only (cMaNGOS, VMaNGOS, ATT, dondata, own cache, play, curated). Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "questdeps", made = 1798894721, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00): public facts only (cMaNGOS, VMaNGOS, ATT, dondata, own cache, play, curated)" }, {
+DR.Data:Register({ kind = "questdeps", made = 1798911733, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00): public facts only (cMaNGOS, VMaNGOS, ATT, dondata, own cache, play, curated)" }, {
 partial = true,
 [19] = {chain={20,3}},
 [20] = {chain={20,1},nextQuestInChain=19},
@@ -392,6 +392,7 @@ partial = true,
 [84162] = {curated={"known","",{{"item",22381,15,"Silithus Venom Sample"}},{{22381,"npc",11738},{22381,"npc",11735},{22381,"npc",11736}},{{1,1451,55.5,28.1}}}},
 [84394] = {chain={78124,40},preQuestSingle={78124,78127,78142,78143,78145,78146,78147,78148,78149,79091,79092,79093,79094,79095,79096,79097,79535,79947,79948,79949,79950,79951,79952,81947,81949,81952,81953,81954,81955,81956,84395,84396,84397,84398,84399,84400,84401,84402}},
 [86667] = {curated={"known","",{{"item",279379,1,"Jar of Snow"}},{},{{1,1432,19.9,62.6}}}},
+[86752] = {preQuestGroup={},preQuestSingle={}},
 [87491] = {curated={"known","",{{"escort",271481,1,"Renegade Fire Elemental"}},{},{{1,1437,45.7,16.7}}}},
 [91696] = {curated={"known","",{{"escort",244425,1,"Barkskin Matriarch"}},{},{{1,2482,31.5,58.6}}}},
 [91738] = {curated={"known","",{{"item",247824,1,"Thunder Applejack"}},{{247824,"object",562131}},{{1,1429,24.6,58}}}},

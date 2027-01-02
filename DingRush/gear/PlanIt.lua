@@ -22,6 +22,12 @@ local WHY = {
   craft = "we don't know its recipe",
 }
 local NONE = "we know no way to get it"
+local LINE = { Alchemy = 171, Blacksmithing = 164, Enchanting = 333, Engineering = 202, Leatherworking = 165, Tailoring = 197, Cooking = 185,
+  ["First Aid"] = 129, Mining = 186 } -- (the client's skill lines, tools/gear_plans.py PROFS)
+local KIND = { Q = "quest", D = "dungeon", V = "vendor", R = "reputation", C = "craft" }
+
+-- Why a way is not open, in PlanDerive's shape (docs/PLANPOOL.md, "Why not")
+local function shut(why, text) return { why = why, state = "shut", text = text } end
 
 local function data() return DR.GearPlanData end
 local function field(text, key)
@@ -124,14 +130,17 @@ end
 
 local function append(to, list) for _, s in ipairs(list) do to[#to + 1] = s end return to end
 
+-- Your points with a faction (the game's log keeps them by the id as text)
+local function points(who, faction) return who.reps and (who.reps[faction] or who.reps[tostring(faction)]) or 0 end
+
 -- The quests that raise a standing, the most first, until it is reached: their steps, and the points they give
 local function raise(who, faction, want)
-  local have, gain, steps, seen = who.reps and who.reps[faction] or 0, 0, {}, {}
+  local have, gain, steps, seen = points(who, faction), 0, {}, {}
   for _, w in ipairs(split(field(data().standings[who.side], faction), ",")) do
     if have + gain >= want then break end
     local q, n, lv = w:match("^(%d+):(%d+):(%d+)$")
     q = tonumber(q)
-    if not (who.done and who.done(q)) and (not who.level or who.level >= tonumber(lv)) then
+    if not (who.done and who.done(q) or who.shut and who.shut(q)) and (not who.level or who.level >= tonumber(lv)) then
       for _, s in ipairs(G.Line(q, who.side, who.done) or {}) do
         if not (s.q and seen[s.q]) then steps[#steps + 1] = s end
       end
@@ -147,15 +156,18 @@ local function byRep(who, item, text)
   faction, rank = tonumber(faction), tonumber(rank)
   local buy = buyFrom(npc, item)
   if not buy then return nil, WHY.rep end
-  local steps, points = {}, FLOOR[rank]
-  if not (who.reps and (who.reps[faction] or 0) >= points) then
+  local steps, want, reason = {}, FLOOR[rank], nil
+  if not (who.reps and points(who, faction) >= want) then
     local got
-    steps, got = raise(who, faction, points)
-    if got < points then buy.hint = format("Needs %s: the quests here leave you %d short.", RANKS[rank], points - got) end
+    steps, got = raise(who, faction, want)
+    if got < want then
+      buy.hint = format("Needs %s: the quests here leave you %d short.", RANKS[rank], want - got)
+      reason = who.reps and { why = "standing", state = "waits", faction = faction, need = want, have = points(who, faction) } or nil
+    end
   end
   buy.hint = buy.hint or format("Needs %s with %s.", RANKS[rank], data().factions[faction] or "its faction")
   steps[#steps + 1] = after(buy, steps) -- (the standing those quests give)
-  return steps
+  return steps, nil, reason
 end
 
 local function byDrop(item, text)
@@ -210,7 +222,8 @@ local function byCraft(who, item, spell)
   local prof, skill, a, h, recipe, mats = text:match("^([^.]+)%.(%d+)%.(%d+)%.(%d+)#([^#]*)#(.*)$")
   skill = tonumber(skill)
   local rank = who.profs and (who.profs[prof] or 0)
-  if rank == 0 then return nil, "it needs " .. prof .. ", which you don't have" end
+  local short = rank and rank < skill and { why = "skill", state = "waits", skill = LINE[prof], need = skill, have = rank } or nil
+  if rank == 0 then return nil, "it needs " .. prof .. ", which you don't have", short end
   local steps = {}
   if not (who.knows and who.knows(tonumber(spell))) then
     local spec = tonumber(who.side == "H" and h or a)
@@ -231,39 +244,70 @@ local function byCraft(who, item, spell)
   end
   steps[#steps + 1] = after({ t = "craft", item = item, n = 1, prof = prof, hint = rank and rank < skill
     and format("Needs %s %d, you have %d.", prof, skill, rank) or format("Needs %s %d.", prof, skill) }, steps) -- (the recipe, the materials)
-  return steps
+  return steps, nil, short
 end
 
+-- A quest line whose quest is taken or handed in inside a dungeon and done outside (#1581): that talk is a step of its own, as
+-- the run would count the whole quest as its own
+local function outside(line)
+  local work, past, out = {}, {}, {}
+  for _, s in ipairs(line) do if s.t == "objective" then work[s.q] = true end end
+  for _, s in ipairs(line) do
+    local talks, left = {}, {}
+    for _, n in ipairs(s.t == "dungeon" and s.needs or {}) do
+      local own = n.t == "talk" and n.q and work[n.q]
+      if own then talks[#talks + 1] = { t = past[n.q] and "turnin" or "accept", q = n.q } else left[#left + 1] = n end
+    end
+    if s.t == "objective" then past[s.q] = true end
+    if #talks > 0 then s.needs = left end
+    if #talks == 0 or #left > 0 then out[#out + 1] = s end
+    for _, x in ipairs(talks) do out[#out + 1] = x end
+  end
+  return out
+end
+
+-- Way text of an item -> its steps, or nil and why in words; and the reason it is not open (PlanDerive's shape), nil when it is
 local function way(who, item, text)
   local k, rest = text:sub(1, 1), text:sub(2)
   if k == "Q" then
     local q, races, classes = rest:match("^(%d+)%.(%d+)%.(%d+)$")
-    local line = has(races, who.race) and has(classes, who.class) and G.Line(q, who.side, who.done)
+    if not has(races, who.race) then return nil, WHY.quest, shut("race") end
+    if not has(classes, who.class) then return nil, WHY.quest, shut("class") end
+    local line = G.Line(q, who.side, who.done)
     if line and #line == 0 then return nil, "you have done its quest" end
-    return line or nil, WHY.quest
+    return line and outside(line), WHY.quest
   elseif k == "D" then return byDrop(item, text)
   elseif k == "V" then
     local buy = buyFrom(rest, item)
     return buy and { buy }, WHY.vendor
   elseif k == "R" then return byRep(who, item, text)
   elseif k == "C" then return byCraft(who, item, rest)
-  elseif k == "!" then return nil, data().places[tonumber(rest)] .. " is not open in Forever yet"
+  elseif k == "!" then
+    local name = data().places[tonumber(rest)]
+    local why = name .. " is not open in Forever yet"
+    local no = shut("closed", why)
+    no.place, no.raid = name, true
+    return nil, why, no
   end
   return nil, WHY[rest] or NONE
 end
 
--- The steps of the first way that works, `kind`'s ways before the others; then the auction house; else nil and why
-function ways(who, item, sold, text, kind)
-  local first, why = {}, nil
-  for pass = 1, 2 do
-    for _, w in ipairs(split(text, "|")) do
-      local side, rest = w:match("^([AH]):(.+)$")
-      local k, x = (rest or w):match("^(%a+):(.+)$")
-      if (not side or side == who.side) and (k == kind) == (pass == 1) then first[#first + 1] = x end
-    end
+-- The ways of an item's text that are for who's side: { { kind, way text } }
+local function listed(who, text)
+  local out = {}
+  for _, w in ipairs(split(text, "|")) do
+    local side, rest = w:match("^([AH]):(.+)$")
+    local kind, x = (rest or w):match("^(%a+):(.+)$")
+    if not side or side == who.side then out[#out + 1] = { kind or KIND[w:sub(1, 1)], x or rest or w } end
   end
-  for _, x in ipairs(first) do
-    local steps, no = way(who, item, x)
+  return out
+end
+
+-- The steps of the first way that works, in the Gear page's order; then the auction house; else nil and why (a recipe's)
+function ways(who, item, sold, text)
+  local why = nil
+  for _, w in ipairs(listed(who, text)) do
+    local steps, no = way(who, item, w[2])
     if steps then return steps end
     why = why or no
   end
@@ -271,19 +315,61 @@ function ways(who, item, sold, text, kind)
   return nil, why or (text ~= "" and "it is for the other faction" or NONE)
 end
 
+-- Every way to an item for who, in the Gear page's order, the auction house last (#1581): { key = the way as the data has it,
+-- kind, steps (nil: none), state, reason, text = why it has no steps, q = its quest, chance = its drop's }. nil: the item is
+-- not in the data. An auction whose price or your purse is not known is `unsure`
+function G.Ways(item, who)
+  local text = data() and field(data().items, item)
+  if not text then return nil end
+  local sold, out = text:sub(1, 1) == "$", {}
+  for _, l in ipairs(listed(who, sold and text:sub(2) or text)) do
+    local x = l[2]
+    local steps, why, reason = way(who, item, x)
+    if not (steps or reason) then reason = shut("noway", why) end
+    out[#out + 1] = { key = x, kind = l[1], steps = steps and number(steps), text = not steps and why or nil, reason = reason,
+      state = reason and reason.state or "open", q = tonumber(x:match("^Q(%d+)")), chance = tonumber(x:match("^D%d+%.%d+%.(%d+)$")) }
+  end
+  if sold then
+    local price, gold = who.price and who.price(item), who.gold
+    local short = price and gold and gold < price and { why = "gold", state = "waits", need = price, have = gold } or nil
+    out[#out + 1] = { key = "ah", kind = "ah", steps = { auction(who, item) }, reason = short, state = short and "waits" or "open",
+      unsure = not (price and gold) or nil }
+  end
+  return out
+end
+
+-- How good a way is before its price: open, waits with steps to do, an auction nobody knows the price of; nil: nothing to do
+function G.Class(w)
+  return w.steps and w.state ~= "shut" and (w.unsure and 3 or w.state == "open" and 1 or 2) or nil
+end
+
+-- The way of a list nobody priced: the best class, in it `kind`'s first, then as listed
+function G.Pick(list, kind)
+  local best, at
+  for _, w in ipairs(list) do
+    local c = G.Class(w)
+    c = c and c - (w.kind == kind and 0.5 or 0)
+    if c and (not at or c < at) then best, at = w, c end
+  end
+  return best
+end
+
 -- One plan for one item, or nil and why. who: { side = "A" or "H", race, class (bits), level, profs = { name = rank }, reps =
--- { [faction] = points }, done(quest), have(item), knows(spell) }, each but side left out when it is not known. opts: name, kind
--- (quest, dungeon, raid, craft, reputation, vendor: the source to start with).
+-- { [faction] = points }, done(quest), have(item), knows(spell), shut(quest), price(item), gold }, each but side left out when it
+-- is not known. opts: name, kind (quest, dungeon, raid, craft, reputation, vendor: the source to take when it has steps).
 function G.Make(item, who, opts)
   item = tonumber(item)
   if not data() then return nil, "the plan data is not installed" end
-  local text = item and field(data().items, item)
-  if not text then return nil, NONE end
-  local sold = text:sub(1, 1) == "$"
-  local steps, why = ways(who, item, sold, sold and text:sub(2) or text, opts and opts.kind)
-  if not steps then return nil, why end
+  local list, kind, w = item and G.Ways(item, who), opts and opts.kind, nil
+  if not list then return nil, NONE end
+  for _, x in ipairs(list) do if not w and x.kind == kind and G.Class(x) then w = x end end
+  w = w or G.Pick(list)
+  if not w then
+    for _, x in ipairs(list) do if x.text then return nil, x.text end end
+    return nil, field(data().items, item) ~= "" and "it is for the other faction" or NONE
+  end
   local name = opts and opts.name or "item " .. item
-  return { v = 1, name = "Get " .. name, order = "router", goal = { t = "item", item = item, name = name }, steps = number(steps) }
+  return { v = 1, name = "Get " .. name, order = "router", goal = { t = "item", item = item, name = name }, steps = w.steps }
 end
 
 -- The plan of a DR.ClassPlans row (ui/ClassPlans.lua)

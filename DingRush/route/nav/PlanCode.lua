@@ -90,7 +90,9 @@ end
 function PC.Validate(v)
   if type(v) ~= "table" then return "payload", MESSAGES.payload end
   if (tonumber(v.v) or 0) > PC.VERSION then return "newer", MESSAGES.newer end
-  if type(v.steps) ~= "table" or #v.steps == 0 then return "payload", MESSAGES.payload end
+  if v.steps == nil and type(v.goal) == "table" then v.steps = {} end -- (#1582: a goal alone is a whole plan)
+  if type(v.steps) ~= "table" or #v.steps == 0 and type(v.goal) ~= "table" then return "payload", MESSAGES.payload end
+  if v.via ~= nil and type(v.via) ~= "string" then return "payload", "the way to try first is no word" end
   for i, e in ipairs(v.steps) do
     if type(e) ~= "table" or type(e.t) ~= "string" then return "payload", format("step %d is not a step", i) end
     if QUEST[e.t] and not tonumber(e.q) then return "payload", format("step %d (%s) has no quest id", i, e.t) end
@@ -102,6 +104,30 @@ function PC.Validate(v)
   local bad = badExtras(v)
   if bad then return "payload", bad end
   return nil
+end
+
+-- #1582: what a plan plays: its steps, and the goal quest's own step when none hands it in
+function PC.Full(v)
+  local g = type(v) == "table" and v.goal
+  if g and #v.steps == 0 and (g.t == "rep" or g.t == "skill") and not PC.GoalMet(g) then -- (#1583: its maker's steps)
+    local out = {}
+    for k, x in pairs(v) do out[k] = x end
+    out.steps = DR.PlanSub.GoalSteps(g) or v.steps
+    return out
+  end
+  if not (g and g.t == "quest") then return v end
+  for _, e in ipairs(v.steps) do if (e.t == "quest" or e.t == "turnin") and tonumber(e.q) == tonumber(g.q) then return v end end
+  local out, steps = {}, {}
+  for k, x in pairs(v) do out[k] = x end
+  for i, e in ipairs(v.steps) do steps[i] = e end
+  steps[#steps + 1] = { t = "quest", q = tonumber(g.q) }
+  out.steps = steps
+  return out
+end
+
+-- #1582: why a goal with no step has no way yet (an item's ways: route/PlanWays.lua)
+function PC.NoWay(g)
+  return format("the way to %s is not worked out yet", PC.GoalText(g) or "its goal")
 end
 
 -- The code of a payload {v, name, order, steps}: one string, or nil and why.
@@ -334,10 +360,33 @@ function PC.Def(e)
   return { type = "NOTE", name = format("unknown step %q", tostring(t)), note = "made by a newer DingRush? update it" }
 end
 
--- The quests these entries hand in themselves: { [q] = true }, onto out
+-- Does item start quest q
+local function starts(q, item)
+  local D = DR.Data and DR.Data.Quests and DR.Data.Quests()
+  local ok, by = pcall(function() return D.Get(q, "startedBy")[3] end)
+  for _, i in pairs(ok and type(by) == "table" and by or {}) do if tonumber(i) == item then return true end end
+  return false
+end
+PC.Starts = starts
+
+-- The quests these entries hand in themselves: { [q] = true }, onto out; "raid": what starts it drops in a raid of theirs that
+-- asks for a key, so who has it has done what comes before it (7490, the Head of Onyxia)
 function PC.OwnQuests(entries, out)
   out = out or {}
-  for _, e in ipairs(entries) do if (e.t == "quest" or e.t == "turnin") and tonumber(e.q) then out[tonumber(e.q)] = true end end
+  for _, e in ipairs(entries) do
+    local q = (e.t == "quest" or e.t == "turnin") and tonumber(e.q)
+    if q then out[q] = out[q] or true end
+  end
+  for _, e in ipairs(entries) do
+    local d = e.t == "dungeon" and dungeon(e.name or e.key)
+    local key = d and d.kind == "raid" and _G.DingRushDungeons.maps[d.key].key
+    for _, n in ipairs(key and type(e.needs) == "table" and e.needs or {}) do
+      for _, w in ipairs(type(n.who) == "table" and n.who or { n }) do
+        local q = tonumber(w.q)
+        if n.item and out[q or 0] and starts(q, tonumber(n.item)) then out[q] = "raid" end
+      end
+    end
+  end
   return out
 end
 
@@ -408,40 +457,12 @@ function PC.StepDone(R, i)
   return i < (R.at or 1) or (e.over and true) or PC.Done(e, R)
 end
 
-local function qdb(q, field)
-  local D = DR.Data and DR.Data.Quests and DR.Data.Quests()
-  if not (type(D) == "table" and D.Get) then return nil end
-  local ok, v = pcall(D.Get, q, field)
-  return ok and v or nil
-end
-
--- #1337: why entry e can't be done now, by the game's word, or nil (unknown too). own: the quests the plan hands in
-function PC.WhyNot(e, own)
-  local q = QUEST[e.t] and tonumber(e.q)
-  if q then
-    if Nav._.inLog(q) or Nav._.turnedIn(q) then return nil end
-    local lv = tonumber(qdb(q, "requiredLevel"))
-    if lv and lv > (tonumber(Nav.MyLevel()) or lv) then return format("needs level %d", lv) end
-    local ok, open, least = pcall(Nav.OpenPrereqs, q, own)
-    if ok and (tonumber(least) or 0) > 0 and open[1] then
-      return format("needs %s first", tostring(Nav.QuestName(open[1]) or ("quest " .. open[1])))
-    end
-  elseif e.t == "dungeon" then -- (a raid you are not attuned to)
-    local d, D = dungeon(e.name or e.key), _G.DingRushDungeons
-    local m = d and d.kind == "raid" and D.maps[d.key]
-    local k = m and m.key
-    if k and k.word == "Attunement" and PC.WithYou(k.item) == 0 then return "needs " .. k.name end
-  elseif e.t == "craft" and tonumber(e.item) and not e.till and not DR.PlanPool.Items.Known(e.item) then -- #1384
-    local books = type(DingRushLog.recipes) == "table" and DingRushLog.recipes or {}
-    if e.prof and not books[e.prof] then return format("open your %s window once: its recipes were never read", tostring(e.prof)) end
-    return "its recipe is not known"
-  end
-  return nil
-end
-
--- #1337: a code read against the game, nothing saved: {total, done, left, sec, rows = {{state, e, why}}}
+-- #1337: a code read against the game, nothing saved: {total, done, left, sec, rows = {{state, e, why, way, wayWhy, reason}}} and
+-- what PC.LookWay adds (#1580): state, reason, shut (why it is not possible now, #1577), part, waits; ways (Pool.Ways.Look); subGoals (#1583, PlanSub.List)
 function PC.Look(v)
-  local own, done, out = PC.OwnQuests(v.steps), {}, { total = #v.steps, done = 0, rows = {} }
+  local ways
+  v, ways = DR.PlanPool.Ways.Look(PC.Full(v)) -- #1582, #1581
+  local own, done, out = PC.OwnQuests(v.steps), {}, { total = #v.steps, done = 0, rows = {}, ways = ways, goalWay = ways and ways.line and ways or nil }
   local need = DR.PlanPool.Items.Look(v) -- #1336
   out.gold = need.gold
   for i, e in ipairs(v.steps) do
@@ -450,10 +471,14 @@ function PC.Look(v)
       r.state, done[i], out.done = "done", true, out.done + 1
     else
       r.why = PC.WhyNot(e, own) or need.miss[i]
+      r.way, r.wayWhy, r.reason = PC.Way(e, own) -- #1580
+      if r.way == "shut" then r.why = r.wayWhy end
       if r.why then r.state = "wait" end
     end
     out.rows[i] = r
   end
+  PC.LookWay(v, out)
+  out.subGoals = DR.PlanSub.List(v, own, done, ways and ways.way) -- (#1583: what the router adds that is no quest, with its time)
   local ok, est = pcall(PC.Time.Estimate, { code = v, at = 1 }, nil, nil, done)
   out.left, out.sec = out.total - out.done, ok and est.left or 0
   return out
@@ -481,6 +506,9 @@ local function leftNow(R)
 end
 
 function PC.Line(R)
+  local words, whole = nil, nil
+  if R.pool then words, whole = DR.PlanPool.Shut.Line() end -- #1577
+  if words then return format("Plan %s: %s%s - /dr plan stop to end it", tostring(R.name or "code"), whole and "" or leftNow(R) .. "; ", words) end
   return format("Plan %s: %s - /dr plan stop to end it", tostring(R.name or "code"), leftNow(R))
 end
 
@@ -503,6 +531,8 @@ function PC.Status(R)
   for _, p in ipairs(st and st.plans or { { v = R.code } }) do
     local goal = PC.GoalText(p.v.goal)
     if goal then say("  goal: " .. goal) end
+    local words = p.pid and DR.PlanPool.Shut.Words(DR.PlanPool.Get(), p.pid) -- #1577
+    if words then say("  " .. tostring(p.name) .. " " .. words) end
   end
   local shown, more = 0, 0
   for i = R.at or 1, #R.code.steps do

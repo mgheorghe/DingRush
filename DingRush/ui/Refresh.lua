@@ -259,7 +259,7 @@ local function drawBars(self, rows)
   local okX, xv = pcall(UI.XPBarValues, DR.Nav)
   if okX then self:DrawXPBar(xv) else DR:Error("ui xp bar", xv) end
   if okX and type(xv) == "table" and xv.plan and not (b and b.planning) then -- #1246: the next milestone under the plan's bar
-    b = { scaleMax = 1, you = 0, labels = { xv.head or "" }, planning = true, planBar = true }
+    b = { scaleMax = 1, you = 0, labels = xv.heads or { xv.head or "" }, planning = true, planBar = true }
   end
   if b then
     if not b.planBar then self:DrawPace(b) end

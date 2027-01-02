@@ -192,11 +192,14 @@ local function quiet()
   return active() - t < K.QUIET_SEC
 end
 
+-- The seconds another order or way (PlanWays.lua) has to save to take the place of one that takes sec
+function H.Margin(sec) return max(Pool.K.GAIN_SEC, Pool.K.GAIN_SHARE * sec) end
+
 -- Is a new order (sec) taken over the one in hand (was)? fresh: the plans were just ticked, there is no order to hold yet
 function H.Pays(was, sec, fresh)
   local free, gain = H.free, was - sec
   H.free = nil
-  if not fresh and (gain <= max(Pool.K.GAIN_SEC, Pool.K.GAIN_SHARE * was) or (quiet() and not free)) or gain <= 1 then return false end
+  if not fresh and (gain <= H.Margin(was) or (quiet() and not free)) or gain <= 1 then return false end
   H.next = { gain = gain, why = free or H.why, fresh = fresh }
   return true
 end

@@ -247,7 +247,8 @@ function Nav:Satisfied(s, isCurrent, i)
     local M = DR.Market
     return M and M.StopDone and M.StopDone(s, f) or false
   elseif t == "NOTE" then
-    return true -- never blocks: shown as a tip for a while (SkipSatisfied)
+    if s.rest then return DR.PlanPool.Woke() end -- (a plan with nothing it can do now looks again)
+    return not s.shut -- never blocks: shown as a tip for a while (SkipSatisfied); #1577: a plan that can't go on stays
   elseif t == "BUFF" then
     -- #77: the buff is up, or it can't be done now (none in the bags, cooldown, dismissed, a fight began)
     local XB = DR.XPBuff
@@ -372,7 +373,7 @@ function Nav:SkipSatisfied(catchUp, how)
       if not ok then DR:Error("market ask", err) end
       i = i + 1
     elseif not condFails(s.cond) and self:Satisfied(s, i == start, i) then
-      if s.type == "NOTE" and s.note then self:AddTip(s.note) end
+      if s.type == "NOTE" and s.note and not s.shut then self:AddTip(s.note) end
       if s._focus and s.q then self.doneQuests[s.q] = true end -- (c): its turn-in next, then re-sequence
       i = i + 1
     else

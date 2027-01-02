@@ -402,6 +402,7 @@ function Runs.TakenOutside(q, plans)
   if inLog(q) then return false end
   local at = inside(q)
   if at ~= nil then return not at end
+  if DR.PlanSub.StartIn(q) then return false end -- (#1583: the run gives the item it starts from)
   for _, p in ipairs(plans or NONE) do
     for _, e in ipairs(p.v.steps) do
       if tonumber(e.q) == q then return true end

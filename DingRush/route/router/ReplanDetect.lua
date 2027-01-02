@@ -31,7 +31,7 @@ do
         local xp = K.drop and routeXP(q) or 0
         local chain = K.drop and (N:Fail(q, K.why, true) or {}) or {}
         for _, c in ipairs(chain) do xp = xp + routeXP(c) end
-        B[q] = { kind = kind, why = K.why, npc = info.npc, npcName = info.npcName, level = level, t = time(),
+        B[q] = { kind = kind, why = K.why, npc = info.npc, npcName = info.npcName, level = level, t = time(), absent = info.absent,
           map = m, x = x, y = y, chain = chain, xp = xp, tries = old and old.tries or 0, name = DR.Nav.QuestName(q) }
         DR:Rec("qb", q, kind, info.npc, level, m, x, y)
         entries[#entries + 1] = { q = q, kind = kind, why = K.why, npcName = info.npcName, chain = chain, xp = xp }
@@ -39,6 +39,7 @@ do
     end
     if #entries == 0 then return false end
     DR.CapKeyed(B, DR.MAX_BLOCKS, "t") -- #96: the newest ones stay dropped
+    if DR.PlanPool and DR.PlanPool.Shut.Took(entries, kind) then return true end -- #1577: a plan goes on without it, or stops
     -- move off the dead steps now; the live router's next plan leaves them out (they are blocked)
     if n.hold == n.step and N:Dead(N.steps[n.step], n.step) then n.hold, n.holdSat = nil, nil end
     N:SkipSatisfied(false, "unavailable")
@@ -67,6 +68,7 @@ do
       end
     end
     DR:Rec("qb", q, "lift-" .. tostring(why), e.npc, DR.Nav and DR.Nav.MyLevel())
+    if DR.PlanPool then DR.PlanPool.Shut.Lifted(q) end -- #1577
     local bt = self.blockT[q]
     if (why == "accepted" or why == "offered") and bt and GetTime() - bt <= RD.QUICK_LIFT_SEC then self:QuickLift(q, bt) end
     return true
@@ -385,6 +387,7 @@ do
   -- The giver of a ready accept just ahead targeted up close: with no dialog from it for
   -- NODIALOG_SEC of you standing there doing nothing else, it has nothing for you.
   function Replan:NoDialogTick()
+    if DR.PlanPool and DR.PlanPool.Shut.Tick() then self.nd = nil return end -- #1577: a plan's giver that is not there at all
     local N, n = DR.Nav, nav()
     local id = UnitExists and UnitExists("target") and DR.NpcID and DR.NpcID("target")
     if not id then self.nd = nil return end

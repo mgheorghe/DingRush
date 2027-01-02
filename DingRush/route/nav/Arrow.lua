@@ -17,6 +17,7 @@ function Nav:StepTitle(s)
   local what
   if s.q then what = s.name or Nav.QuestName(s.q) end
   if t == "FLY" and s.mode == "boat" then t, what = "BOAT", "to " .. tostring(s.to or "?")
+  elseif s.shut then t, what = "SHUT", s.name -- #1577: a plan that can't go on
   elseif t == "FLY" then what = "to " .. tostring(s.to or "?")
   elseif t == "HEARTH" then what = "to " .. tostring(s.to or (GetBindLocation and GetBindLocation()) or "?")
   elseif t == "BIND" then what = "at " .. tostring(s.at or "the inn")

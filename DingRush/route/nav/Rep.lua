@@ -201,7 +201,9 @@ local function open(q, r, f, lv, chain, inside)
   local gates = qdb(q, "gates")
   if type(gates) == "table" and X.gateState and X.gateState(gates, lv) == false then return false end
   if closed(q) or not inside and elsewhere(q) then return false end
-  return chain or not (G and G.Chain) or #G.Chain(q) == 0
+  if chain or not (G and G.Chain) then return true end
+  local before, shut = G.Chain(q)
+  return #before == 0 and not shut
 end
 function Rep.Open(q, inside) return open(q, true, standings(), Nav.MyLevel(), true, inside) end -- (#1574: a turn-in, its chain to do or done)
 function Rep.OpenOnce(q) return open(q, false, standings(), Nav.MyLevel(), true) end

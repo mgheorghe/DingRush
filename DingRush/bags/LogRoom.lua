@@ -127,8 +127,9 @@ function Live:LogRoom(now, map, px, py)
   end
   local have, cap = N.LogCount()
   if not (have and cap) or have < cap - LOG.NEAR_SLOTS then return nil end
+  local unseen = DR.PlanPool and DR.PlanPool.Shut.Unseen(s) or false -- #1577: a plan's quest not seen offered yet: nothing is dropped for it
   local G, c = DR.Gen, self.logRoomC
-  if c and c.gl == G.level and c.i == i and c.have == have and c.s == s and now - c.t < LOG.EVERY_SEC
+  if c and c.unseen == unseen and c.gl == G.level and c.i == i and c.have == have and c.s == s and now - c.t < LOG.EVERY_SEC
       and not (c.wp and self:Dismissed(c.wp)) then
     if c.wp and c.wp.atYou then c.wp.map, c.wp.x, c.wp.y = map, px, py end -- (a drop is done where you stand)
     return c.wp
@@ -161,16 +162,17 @@ function Live:LogRoom(now, map, px, py)
     local close = {}
     for _, h in ipairs(hs) do if h.sec <= LOG.HANDIN_SEC then close[#close + 1] = h end end
     wp = first(close, function(h) return handinWp(N, h, have, cap, take) end)
-    if not wp then
+    if not wp and not unseen then
       local ds = drops(N, i, ids, byQ, soonSet(self, N, i, here, now), s.q)
       wp = first(ds, function(e) return dropWp(N, e, map, px, py, have, cap, take) end)
     end
-    wp = wp or first(hs, function(h) return handinWp(N, h, have, cap, take) end)
-    if not wp then
+    wp = wp or not unseen and first(hs, function(h) return handinWp(N, h, have, cap, take) end)
+    if not wp and not unseen then
       local f = finishWp(N, i, have, cap, take)
       if f and not self:Dismissed(f) then wp = f end
     end
   end
-  self.logRoomC = { gl = G.level, i = i, have = have, s = s, t = now, wp = wp }
+  wp = wp or nil
+  self.logRoomC = { unseen = unseen, gl = G.level, i = i, have = have, s = s, t = now, wp = wp }
   return wp
 end

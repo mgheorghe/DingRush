@@ -27,7 +27,7 @@ function G.Who()
     level = DR.Nav.MyLevel(), done = G.Done, have = function(id) return tonumber(DR.Nav._.itemCount(id)) or 0 end,
     knows = DR.Craft._.knownSpell, profs = {}, reps = {} }
   for _, p in ipairs(PROFS) do who.profs[p] = tonumber((DR.Craft.ProfRank(p))) or 0 end -- (it returns the max too)
-  for id, r in pairs(DR.Rep and DR.Rep.Standings() or {}) do who.reps[id] = tonumber(r.value) end
+  for id, r in pairs(DR.Rep and DR.Rep.Standings() or {}) do who.reps[id] = tonumber(r[3]) end
   return who
 end
 
@@ -38,9 +38,11 @@ function G.PlanIt(item, kind)
   if not G.Load() then return false, "the DingRush_Gear_Time folder is not installed" end
   local PC = DR.PlanCode
   if PC.GoalMet({ t = "item", item = id }) then return false, "you have it already" end
-  local v, why = G.Make(id, G.Who(), { kind = kind, name = GetItemInfo and GetItemInfo(id) or nil })
-  if not v then return false, why end
-  local name = v.name
+  local called = GetItemInfo and GetItemInfo(id) or "item " .. id
+  local v = { v = 1, name = "Get " .. called, order = "router", goal = { t = "item", item = id, name = called }, via = kind, steps = {} }
+  local out = DR.PlanPool.Ways.Ask(v) -- (#1581: the goal alone; the pool finds the way and keeps it right)
+  if not out.pick then return false, PC.ReasonText(out.reason) end
+  local name, why = v.name, nil
   for _, p in ipairs(PC.Saved()) do if p.gear == id then name = p.name end end -- (a plan of it, renamed or not)
   local i, p = PC.Find(name)
   if p and p.gear ~= id then name = format("%s (%d)", name, id) end -- (never over a plan of the player's own)

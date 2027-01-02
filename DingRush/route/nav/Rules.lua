@@ -324,13 +324,14 @@ function Nav:Adjust()
     end
   end
   -- #68: quests not worth their time (Waste.lua) come first, merged with the log-cap list
-  if r and DR.Waste then
+  local room = r and DR.Waste and not (DR.PlanPool and DR.PlanPool.Shut.Unseen()) -- #1577: nothing is given up for a quest not seen offered
+  if room then
     local okW, offer = pcall(DR.Waste.Offer, DR.Waste, self, self.dropOffer, haveQ, capQ)
     if okW then self.dropOffer = offer else DR:Error("nav waste", offer) end
   end
   -- new #115: a stay left for good, or a full log: the clean-up popup once per stay, at a quiet moment; while it
   -- waits (combat, flight, a hub's batch of accepts) the offer rides the tip row, after any other drop offer
-  if r and DR.Waste and DR.Waste.Proactive then
+  if room and DR.Waste.Proactive then
     local okP, wait = pcall(DR.Waste.Proactive, DR.Waste, self, haveQ, capQ)
     if not okP then DR:Error("nav waste stay", wait)
     elseif wait and not self.dropOffer then self.dropOffer = wait end

@@ -328,6 +328,16 @@ R("PlanGroup", DR.PlanGroup.K, {
   OUT_SEC = "s|outside a dungeon for less than this after being in it, its run stays NOW|ESTIMATE",
 })
 
+-- #1577: a plan's giver that is not there (route/PlanPoolShut.lua).
+R("PlanShut", DR.PlanPool.Shut.K, {
+  GAP_SEC = "s|this long without a look (a fight, a flight), the time at a giver's empty spot starts again|ESTIMATE",
+})
+
+-- #1581: the ways to a plan's item (route/PlanWays.lua).
+R("PlanWays", DR.PlanPool.Ways.K, {
+  DROP = "share|a drop whose chance the data does not have counts as this one (tools/gear_plans.py UNKNOWN_DROP)|ESTIMATE",
+})
+
 -- #1036: our own auction scan as a price source (prof/Recipes.lua); more of Craft.K, merged with RegB.
 R("Craft", DR.Craft.K, {
   SCAN_MAX_AGE = "s|our own auction scan's price counts for this long (7 days)|ESTIMATE",

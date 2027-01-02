@@ -12,12 +12,13 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.756.0
+## Version: 0.7.769.8
 ## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: DingRush_OnAddonCompartmentLeave
 ## Author: MirceaDan
+## X-Wago-ID: aN08LvNj
 ## OptionalDeps: Questie, QuestieDB, TomTom
 ## SavedVariables: DingRushDB
 ## SavedVariablesPerCharacter: DingRushLog
@@ -161,6 +162,7 @@ route\WayData.lua
 route\Ways.lua
 route\HintData.lua
 route\OwnHintData.lua
+route\SummonData.lua
 route\GiverFixData.lua
 route\Hints.lua
 route\nav\Core.lua
@@ -176,6 +178,7 @@ route\nav\Events.lua
 route\nav\Town.lua
 route\nav\Hearth.lua
 route\nav\Order.lua
+route\PlanDerive.lua
 route\nav\Goto.lua
 route\nav\GotoMore.lua
 route\nav\GotoItems.lua
@@ -197,6 +200,11 @@ route\PlanPoolGivers.lua
 route\PlanPoolMoves.lua
 route\PlanPoolGroup.lua
 route\PlanPoolHold.lua
+route\PlanPoolShut.lua
+route\PlanDeriveGame.lua
+route\PlanWhy.lua
+route\PlanSay.lua
+route\PlanSub.lua
 route\RunPlansData.lua
 route\RunPlans.lua
 route\UseItemData.lua
@@ -429,6 +437,7 @@ gear\scan\ScanIdsData.lua
 gear\scan\Items.lua
 gear\scan\Auction.lua
 gear\PlanItGame.lua
+route\PlanWays.lua
 VersionCheck.lua
 data\Stream.lua
 data\StreamTest.lua

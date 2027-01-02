@@ -15,7 +15,6 @@ local indexRoute, addHistory = Nav._.indexRoute, Nav._.addHistory
 
 local K = {
   TTL = 3 * 3600,  -- a goto older than this is not put in front of a new plan any more
-  MAX_CHAIN = 8,  -- prerequisites walked back from the quest asked for
   MAX_LIST = 8,  -- candidates named when a name is ambiguous
 }
 Goto.K = K
@@ -255,35 +254,12 @@ function Goto.FindQuest(text)
   return nil, "ambiguous", tier
 end
 
--- The quests to turn in before q can be taken, the first first (Nav.Prereqs: the route, QuestieDB, the chain); own: the
--- quests a plan does itself, taken first where one of several is enough (#1236).
+-- The quests to turn in before q can be taken, the first first (route/PlanDerive.lua, #1579); own: the quests a plan does
+-- itself, taken first where one of several is enough (#1236). -> them, and what shuts the way ({ q, why }: then none)
 function Goto.Chain(q, own)
-  local out, seen = {}, { [q] = true }
-  local function visit(x, depth)
-    if depth > K.MAX_CHAIN then return end
-    local pr = Nav.Prereqs and Nav.Prereqs(x)
-    if not pr then return end
-    local need = {}
-    for _, p in ipairs(pr.all or {}) do if not turnedIn(p) then need[#need + 1] = p end end
-    if #(pr.any or {}) > 0 then
-      local met, take, mine = false, nil, nil
-      for _, p in ipairs(pr.any) do
-        if turnedIn(p) then met = true break end
-        if inLog(p) and not take then take = p end
-        if own and own[p] and not mine then mine = p end
-      end
-      if not met then need[#need + 1] = take or mine or pr.any[1] end
-    end
-    for _, p in ipairs(need) do
-      if not seen[p] then
-        seen[p] = true
-        if not inLog(p) then visit(p, depth + 1) end
-        out[#out + 1] = p
-      end
-    end
-  end
-  visit(q, 1)
-  return out
+  local w, out = DR.PlanDerive.Way(q, own), {}
+  for i, r in ipairs(w.quests) do out[i] = r.q end
+  return out, w.shut
 end
 
 -- where q's objectives are (the live router's spot, nearest ref): {map, x, y} or nil
@@ -357,6 +333,25 @@ local function noWork(q)
 end
 Goto.NoWork = noWork
 
+-- A step of quest x onto defs, placed near the one before it
+function Goto.Add(defs, kind, x, why)
+  local last = defs[#defs]
+  defs[#defs + 1] = questDef(kind, x, why, last and hasPos(last) and last or nil)
+end
+
+-- The steps of the quests before q, onto defs, without those skip(quest) says
+function Goto.Before(q, own, defs, skip)
+  local why = "before " .. questName(q)
+  for _, p in ipairs(Goto.Chain(q, own)) do
+    if not (skip and skip(p)) then
+      if not inLog(p) then Goto.Add(defs, "ACCEPT", p, why) end
+      if not (objectivesDone(p) or noWork(p)) then Goto.Add(defs, "COMPLETE", p, why) end
+      Goto.Add(defs, "TURNIN", p, why)
+    end
+  end
+  return defs
+end
+
 -- The step defs for quest q: mode nil ("quest": what is next for it), "start", "objective" or "turnin". work: the caller
 -- has work for q whatever the data lists (a plan's objective line). -> defs, or nil and why
 function Goto.QuestDefs(q, mode, own, work)
@@ -364,10 +359,7 @@ function Goto.QuestDefs(q, mode, own, work)
   if not q then return nil, "no quest" end
   if turnedIn(q) then return nil, Nav.ChatName(q, questName(q)) .. " is turned in already" end
   local defs = {}
-  local function add(kind, x, why)
-    local last = defs[#defs]
-    defs[#defs + 1] = questDef(kind, x, why, last and hasPos(last) and last or nil)
-  end
+  local function add(kind, x, why) Goto.Add(defs, kind, x, why) end
   local target = questName(q)
   local need = mode ~= "start" and Goto.Need and Goto.Need(q) -- #747: a summon item and the steps that make it
   local function addNeed()
@@ -390,12 +382,7 @@ function Goto.QuestDefs(q, mode, own, work)
     end
     return defs
   end
-  for _, p in ipairs(Goto.Chain(q, own)) do
-    local why = "before " .. target
-    if not inLog(p) then add("ACCEPT", p, why) end
-    if not (objectivesDone(p) or noWork(p)) then add("COMPLETE", p, why) end
-    add("TURNIN", p, why)
-  end
+  Goto.Before(q, own, defs)
   addNeed()
   add("ACCEPT", q, "you asked: its giver")
   if mode == "objective" or mode == "turnin" then

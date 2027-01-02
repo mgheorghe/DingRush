@@ -58,6 +58,13 @@ local function riding(rank, cost, least)
   return row
 end
 
+-- #1583: the row that gets riding to rank (75 or 150); nil: no trainer of your race is known
+function Goals.RidingPlan(rank)
+  local _, cls = DR.Plan.CharInfo()
+  if rank > 75 then return riding(150, Model.EpicCost(cls), Model.EpicCost(cls)) end
+  return riding(75, Model.MountCost(cls), Model.MountCost(cls, true))
+end
+
 Plans.AddFamily("mount", "Mounts and riding", "While you level, a tick on riding makes it a goal of leveling.", function(faction)
   local _, cls = DR.Plan.CharInfo()
   local level, rank = tonumber(Nav.MyLevel()) or 0, Goals.RidingRank()

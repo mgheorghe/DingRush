@@ -58,7 +58,7 @@ local ERRAND_COLOR = { town = "ffd060", gather = "40ff80", hunt = "ff9040", gear
 local TYPE_COLOR = {
   ACCEPT = "ffff40", COMPLETE = "ff9040", TURNIN = "40ff40", RUN = "80c0ff", FLY = "80c0ff",
   HEARTH = "c080ff", BIND = "c080ff", TRAIN = "ffffff", GRIND = "ff5050", DUNGEON = "ff8000",
-  CRAFT = "c0c0c0", BUY = "c0c0c0", NOTE = "c0c0c0", GETFP = "80c0ff", BOAT = "80c0ff", LOGOFF = "a0c0ff",
+  CRAFT = "c0c0c0", BUY = "c0c0c0", NOTE = "c0c0c0", SHUT = "ff5050", GETFP = "80c0ff", BOAT = "80c0ff", LOGOFF = "a0c0ff",
   BUFF = "80ff80", -- #77: an XP buff (Boiled Clams, the sleeping bag)
   COOK = "ffc080", -- #78: cook XP food at a fire
   DEATHWARP = "a0a0a0", -- #123: die on purpose: the spirit healer is the quicker way
@@ -68,7 +68,7 @@ local TYPE_COLOR = {
 local TYPE_LABEL = {
   ACCEPT = "Accept", COMPLETE = "Do", TURNIN = "Turn in", RUN = "Run", FLY = "Fly",
   HEARTH = "Hearth", BIND = "Bind", TRAIN = "Train", GRIND = "Grind", DUNGEON = "Dungeon",
-  CRAFT = "Craft", BUY = "Buy", NOTE = "Note", GETFP = "Flight point", BOAT = "Boat", LOGOFF = "Log off",
+  CRAFT = "Craft", BUY = "Buy", NOTE = "Note", SHUT = "Waiting", GETFP = "Flight point", BOAT = "Boat", LOGOFF = "Log off",
   BUFF = "Buff",
   COOK = "Cook",
   DEATHWARP = "Deathwarp",
@@ -580,6 +580,10 @@ local function whatText(Nav, s, liveObj)
   if t == "ACCEPT" or t == "TURNIN" then
     local who, isObject = giver(s)
     local act = t == "ACCEPT" and "Accept" or "Turn in"
+    if DR.Hints and DR.Hints.Summon then -- #1570: nobody there to talk to yet
+      local _, _, call = DR.Hints.Summon(s)
+      if call then return call end
+    end
     if who and isObject and Nav.HasPos(s) then
       -- a far object (a poster, a chest) says where it is: there's no NPC name to look for
       local d = Nav.StepDistance(s)

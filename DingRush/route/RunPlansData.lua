@@ -974,7 +974,6 @@ DR.RunPlansData = {
   },
   BlackmawHold = {
     A = [[
-86746
 86752
 86791
 86777

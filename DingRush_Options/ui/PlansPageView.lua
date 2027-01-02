@@ -123,6 +123,8 @@ function V.Over(e) return e.kind == "builtin" and DR.Nav.MyLevel() >= Plans.TOP 
 function V.Detail(e)
   if e.goal or e.lev and e.available == false then return e.lev .. " \194\183 " .. (e.why and tostring(e.why) or e.detail) end -- #1240
   if e.available == false then return "Not now: " .. tostring(e.why or "a step of it can't be done yet") end
+  local words = e.on and e.pid and DR.PlanCode.RowWords(e.pid) -- #1584
+  if words then return words end
   local left = Plans.LeftText(e, not e.on)
   local text = e.why and tostring(e.why) or e.detail
   if e.lev then text = e.lev .. " \194\183 " .. text end
@@ -154,6 +156,8 @@ local function drawRow(r, e, y)
   local no = e.available == false and not e.lev
   if r.name.SetFontObject then r.name:SetFontObject(no and "GameFontDisable" or e.active and "GameFontNormal" or "GameFontHighlight") end
   if r.detail.SetFontObject then r.detail:SetFontObject(no and "GameFontDisableSmall" or "GameFontHighlightSmall") end
+  local _, grey = e.on and e.pid and DR.PlanCode.RowWords(e.pid)
+  if grey and r.name.SetFontObject then r.name:SetFontObject("GameFontDisable"); r.detail:SetFontObject("GameFontDisableSmall") end
   r.detail:SetText(V.Detail(e))
   at(r.name, X1, y - 3)
   at(r.detail, X1, y - 18)

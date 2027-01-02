@@ -78,9 +78,9 @@ DingRushDungeons = {
     ShapersTerrace = { name = "Shaper's Terrace", instance = 3001, kind = "dungeon" },
     Stratholme = { name = "Stratholme", instance = 329, kind = "dungeon", size = 5, key = { item = 12382, name = "Key to the City", part = "for the Service Gate (Undead side)" } },
     UpperBlackrockSpire = { name = "Upper Blackrock Spire", instance = 229, kind = "dungeon", size = 10, inside = "Blackrock Mountain", key = { item = 12344, name = "Seal of Ascension", q = { 4742, 4743 } } },
-    HyjalSummit = { name = "Hyjal Summit", instance = 2981, kind = "raid", map = 2482, x = 89.0, y = 32.0, npcs = { [250079] = "Valdrus Blackthorne", [278025] = "Jereman" } },
-    OnyxiasLair = { name = "Onyxia's Lair", instance = 249, kind = "raid", size = 40, map = 1445, x = 52.3, y = 76.14, key = { item = 16309, name = "Drakefire Amulet", word = "Attunement", q = { 6502, 6602 }, icon = 254650 } },
-    BarrowDeeps = { name = "The Barrow Deeps", instance = 3052, kind = "raid", map = 1452, x = 49.65, y = 47.39, npcs = { [259866] = "Well of Sorrow", [259867] = "Chillhowl", [259902] = "Khalith the Dreadspinner", [259904] = "Elder Tangleclaw", [259907] = "Amethrax" }, key = { item = 277136, name = "Brooch of the Wardens", part = "for the Vord'anaar Prison inside" } },
+    HyjalSummit = { name = "Hyjal Summit", instance = 2981, kind = "raid", area = 16597, map = 2482, x = 89.0, y = 32.0, npcs = { [250079] = "Valdrus Blackthorne", [278025] = "Jereman" } },
+    OnyxiasLair = { name = "Onyxia's Lair", instance = 249, kind = "raid", size = 40, area = 2159, map = 1445, x = 52.3, y = 76.14, key = { item = 16309, name = "Drakefire Amulet", word = "Attunement", q = { 6502, 6602 }, icon = 254650 } },
+    BarrowDeeps = { name = "The Barrow Deeps", instance = 3052, kind = "raid", area = 16871, map = 1452, x = 49.65, y = 47.39, npcs = { [259866] = "Well of Sorrow", [259867] = "Chillhowl", [259902] = "Khalith the Dreadspinner", [259904] = "Elder Tangleclaw", [259907] = "Amethrax" }, key = { item = 277136, name = "Brooch of the Wardens", part = "for the Vord'anaar Prison inside" } },
   },
   party = {
     182, 742, 981, 1006, 1260, 1381, 1875, 1931, 1946, 1968, 2004, 2239, 2382, 2476,

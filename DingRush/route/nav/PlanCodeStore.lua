@@ -193,7 +193,22 @@ local function open(mode, text)
   return false
 end
 
-local HELP = "plan code: /dr plan import | run <n> | saved | rename <n> <name> | delete <n> | export | stop (or the Plans icon)"
+local HELP = "plan code: /dr plan import | quest <id or name> | run <n> | saved | rename <n> <name> | delete <n> | export | stop (or the Plans icon)"
+
+-- #1582: /dr plan quest <id or name>: a goal-only plan for it, saved and ticked
+local function planQuest(what)
+  local q = tonumber(what) or what ~= "" and DR.Goto.FindQuest(what) or nil
+  local name = q and Nav.QuestName(q)
+  if not name then say("/dr plan quest <id or name>: no such quest") return end
+  local goal = { t = "quest", q = q }
+  if PC.GoalMet(goal) then say("plan code: " .. tostring(name) .. " is handed in already") return end
+  local code, why = PC.Encode({ v = PC.VERSION, name = tostring(name), order = "router", goal = goal, steps = {} })
+  local i, p = PC.Find(tostring(name))
+  if i and p.text ~= code then name = format("%s (%d)", name, q) end -- (never over a plan of the player's own)
+  local n
+  if code then n, why = PC.RunText(code, tostring(name)) end
+  if not n then say("plan code: " .. tostring(why)) end
+end
 
 -- /dr plan <word> ... -> true when it was a plan-code word
 function PC.Command(rest)
@@ -207,6 +222,7 @@ function PC.Command(rest)
   local w, more = rest:match("^(%S*)%s*(.-)$")
   w = w:lower()
   if w == "paste" or w == "code" or w == "add" or w == "import" or w == "load" then open("paste") return true end -- (#1334)
+  if w == "quest" then planQuest(more) return true end -- #1582
   if w == "saved" or w == "codes" then list() return true end
   if w == "stop" then
     local R = DingRushLog and DingRushLog.lpOnly

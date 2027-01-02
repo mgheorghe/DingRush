@@ -41,10 +41,14 @@ R("NavTown", DR.Nav.TownK, {
   MANUAL_HOLD = "s|a quest focus set by hand holds this long|",
 })
 
+-- route/PlanDerive.lua (#1579)
+R("PlanDerive", DR.PlanDerive.K, {
+  LINE = "quests|quests one line is walked back from a goal; a longer one shuts the way|the longest line in the quest data has 31",
+})
+
 -- route/nav/Goto.lua
 R("Goto", DR.Goto.K, {
   TTL = "s|a goto older than this is not put in front of a new plan any more|",
-  MAX_CHAIN = "steps|prerequisites walked back from the quest asked for|",
   MAX_LIST = "count|candidates named when a name is ambiguous|",
 })
 

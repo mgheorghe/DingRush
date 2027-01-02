@@ -5,8 +5,9 @@ local Nav, PC, Pool = DR.Nav, DR.PlanCode, DR.PlanPool
 
 local format, tonumber, tostring, type, pairs, ipairs = string.format, tonumber, tostring, type, pairs, ipairs
 local min = math.min
+local inLog, turnedIn, objectivesDone = Nav._.inLog, Nav._.turnedIn, Nav._.objectivesDone
 local NONE = {}
-local OWN = { after = true, lines = true, lead = true, want = true, entry = true, nospot = true, givers = true } -- a task's fields the route step leaves out
+local OWN = { after = true, lines = true, lead = true, want = true, entry = true, nospot = true, givers = true, added = true } -- a task's fields the route step leaves out
 
 local function run()
   local R = type(DingRushLog) == "table" and DingRushLog.lpOnly
@@ -27,7 +28,7 @@ function Pool.Lone()
   return st and #st.plans == 1 and st.plans[1] or nil
 end
 
-function Pool.NewPlan(pid, name, v) return { pid = pid, name = name, v = v, done = {} } end
+function Pool.NewPlan(pid, name, v) return { pid = pid, name = name, v = PC.Full(v), done = {} } end
 
 local function herePt()
   local m, x, y = DR.Pos()
@@ -116,6 +117,68 @@ local function stepOf(x, i)
   return s
 end
 
+---------------------------------------------------------------- what can't be NOW
+-- A task nav passes although it is not done (a hand-in whose accept you skipped, a skill that rises elsewhere) rests: it
+-- stays in the pool and out of the route until a fact about it changes. rest: { of = the saved pool, at = { [pk] = its facts } }
+local rest = { at = {} }
+
+local function factsOf(P, pk)
+  local x, out = P.byKey[pk], {}
+  if not x then return nil end
+  local function quest(q)
+    out[#out + 1] = format("%s:%s%s%s%s", q, tostring(inLog(q)), tostring(turnedIn(q)), tostring(objectivesDone(q)), tostring(P.byKey["ACCEPT:" .. q] ~= nil))
+  end
+  if x.q then quest(x.q) end
+  for _, q in ipairs(type(x.quests) == "table" and x.quests or NONE) do quest(q) end
+  out[#out + 1] = tostring(x.q and DR.ProfGate and DR.ProfGate.Waits(x)) .. tostring(Nav:Satisfied(x, false))
+  return table.concat(out, " ")
+end
+
+-- The tasks for the route now, and those that rest
+local function awake(P, st, tasks)
+  if rest.of ~= st then rest = { of = st, at = {} } end
+  if not next(rest.at) then return tasks, NONE end
+  for pk, was in pairs(rest.at) do if factsOf(P, pk) ~= was then rest.at[pk] = nil end end
+  local up, down = {}, {}
+  for _, x in ipairs(tasks) do local to = rest.at[x.pk] and down or up; to[#to + 1] = x end
+  return up, down
+end
+
+-- The route just made ran out at once: its tasks rest. -> true when there were any
+local function tire()
+  local R, P, any = run(), Pool.Get(), false
+  if not (P and R.pool) or Nav:Current() then return false end
+  for _, s in ipairs(Nav.route and Nav.route.made == R.made and Nav.steps or NONE) do
+    if s.pk and not s.pcHint then rest.at[s.pk], any = factsOf(P, s.pk), true end
+  end
+  return any
+end
+
+-- Why task x rests: what you skipped, else the reason of PC.Way (#1580), else what its state says
+function Pool.Rests(pk) return rest.at[pk] ~= nil end
+function Pool.RestWhy(x)
+  local st, out = Pool.State(), x.q and not inLog(x.q)
+  local name = tostring(x.q and Nav.QuestName(x.q) or x.name or x.type)
+  local why = x.q and DR.ProfGate and DR.ProfGate.NoCraft(x.q)
+  if why then return why end
+  if out and st.skip["ACCEPT:" .. x.q] then return format("you skipped taking %s", name) end
+  return out and select(2, PC.Way({ t = "quest", q = x.q }, (Pool.Get() or NONE).own)) or out and format("%s is not in your log", name) or name .. " can't be done yet"
+end
+
+-- The one step of a route whose tasks all rest: no place, done when one of them may be NOW again
+local function restStep(st, x)
+  local p, why = Pool.Plan(st, x.plans[1]), Pool.RestWhy(x)
+  return { type = "NOTE", shut = true, rest = true, lpOnly = true, name = why,
+    note = format("Plan %s waits: %s. /dr plan stop ends it.", tostring(p and p.name), why) }
+end
+
+-- Did a fact about a resting task change
+function Pool.Woke()
+  local P = Pool.Get()
+  for pk, was in pairs(P and rest.at or NONE) do if factsOf(P, pk) ~= was then return true end end
+  return false
+end
+
 local cache = {} -- { made, at, P }
 
 -- The pool's next window as route steps, from where you are (PC.Build's answer for a pool); R.code made anew
@@ -136,7 +199,7 @@ function Pool.Route(R)
   end
   R.msAt, R.msFrom = msAt, #steps + 1
   local at, window = #steps + 1, {}
-  local tasks = DR.PlanGroup.Arrange(P.tasks) -- #1233: runs that wait for a group go last
+  local tasks, resting = awake(P, st, DR.PlanGroup.Arrange(P.tasks)) -- #1233: runs that wait for a group go last
   for i = 1, min(#tasks, PC.K.WINDOW) do window[i] = tasks[i] end
   local to
   for i = #window + 1, #tasks do if Nav._.hasPos(tasks[i]) then to = tasks[i] break end end
@@ -160,13 +223,17 @@ function Pool.Route(R)
     steps[#steps + 1], all = entryOf(tasks[i]), false
     steps[#steps].hints = tasks[i].lead and #tasks[i].lead or nil
   end
+  for _, x in ipairs(resting) do steps[#steps + 1], all = entryOf(x), false end
   for _, t in ipairs(#window > 0 and P.tails or NONE) do
     if all then lead(t, #steps) else steps[#steps].hints = (steps[#steps].hints or 0) + #t end
   end
   R.code = { v = PC.VERSION, name = R.name, order = "pool", steps = steps }
   R.at = at
   cache = { state = st, code = R.code, P = P }
-  return PC.Adapt.Pass(out, herePt())
+  Pool.Shut.Say(P) -- #1577
+  out = PC.Adapt.Pass(out, herePt())
+  if #out == 0 then out[1] = resting[1] and restStep(st, resting[1]) or Pool.Shut.Step(P) end
+  return out
 end
 
 -- The pool that runs now (docs/PLANPOOL.md); nil when no plan runs. Read only.
@@ -277,7 +344,8 @@ local function keysOf(e, own, out)
   end
 end
 
--- #1574: what was skipped before these steps joined is to do again, unless the steps that stay skip it too
+-- #1574: what was skipped, or refused by its giver (#1577), before these steps joined is to do again, unless the steps that
+-- stay have it too
 function Pool.Unskip(st, fresh, old)
   local mine, kept = {}, {}
   for l, out in pairs({ [fresh] = mine, [old] = kept }) do
@@ -285,6 +353,10 @@ function Pool.Unskip(st, fresh, old)
     for _, e in ipairs(l) do keysOf(e, own, out) end
   end
   for k in pairs(st.skip) do if mine[base(k)] and not kept[base(k)] then st.skip[k] = nil end end
+  for k in pairs(mine) do
+    local q = not kept[k] and tonumber(k:match("^ACCEPT:(%d+)$"))
+    if q and Pool.Shut.Refusal(q) then DR.Replan:Lift(q, "asked") end
+  end
 end
 
 -- Plan pid of the pool has a new version v (#1338): each step that is still the same one keeps being done or skipped; a
@@ -293,6 +365,7 @@ function Pool.Update(pid, v)
   local R, st = run(), Pool.State()
   local p = st and Pool.Plan(st, pid)
   if not p then return end
+  v = PC.Full(v) -- #1582
   if Pool.On() then fold(R, st) end
   local at, done, gone, kept, stay = {}, {}, {}, {}, {}
   for j, e in ipairs(v.steps) do
@@ -368,6 +441,18 @@ function Pool.LeftSteps(pid)
   return out
 end
 
+-- The next part goes in. One nav runs through at once holds nothing that can be NOW: its tasks rest and the part after it
+-- is tried, until one shows a step or all rest. Each round has fewer tasks.
+local looking = false
+local function nextPart()
+  if looking then return end -- (the route of the round that runs ran out: that round goes on)
+  looking = true
+  local ok, err
+  repeat ok, err = pcall(DR.Only.Install, "next part") until not ok or not tire()
+  looking = false
+  if not ok then error(err, 0) end
+end
+
 -- A quest was done, a goal reached or nav ran out: the plans with nothing left end, the others go on. -> true when the
 -- route was made anew or the pool ended
 function Pool.Next(R)
@@ -375,11 +460,13 @@ function Pool.Next(R)
   if not st then return DR.Only.Finish("plans: nothing left") end
   local open, over, text, more = {}, {}, nil, false
   for _, e in ipairs(Pool.LeftSteps()) do for _, pid in ipairs(e.plans) do open[pid] = true end end
+  local stops = (Pool.Get() or NONE).stops or NONE -- (#1577: a plan that can't go on is not done)
   for _, p in ipairs(st.plans) do
     local goal = PC.GoalMet(p.v.goal)
     local v, why = nil, nil
+    if stops[p.pid] and not goal then open[p.pid] = true end
     if not goal and not open[p.pid] then v, why = DR.Plans.Remade(p.pid, p.v) end -- #1239: the steps that open next
-    if v then p.v, p.done, more = v, {}, true
+    if v then p.v, p.done, more = PC.Full(v), {}, true
     elseif goal or not open[p.pid] then
       if text then DR.Print(text) end
       over[#over + 1] = p.pid
@@ -388,7 +475,7 @@ function Pool.Next(R)
     end
   end
   if #over == 0 then
-    if more or not Nav:Current() then DR.Only.Install("next part") end
+    if more then DR.Only.Install("next part") elseif not Nav:Current() then nextPart() end
     return false
   end
   if #over < #st.plans then
