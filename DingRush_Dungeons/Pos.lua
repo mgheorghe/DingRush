@@ -566,7 +566,7 @@ end
 
 -- One step: dead reckoning since the last, then a fix from what is in view. now in seconds.
 function Pos.Tick(now)
-  local e = D.Here and D:Here()
+  local e = D:MapHere()
   local map = e and tonumber(e.instance)
   local spawns = map and DR.DungeonSpawns and DR.DungeonSpawns[map]
   -- #850: the game's own position where it gives one (source "game"), recorded per map as coverage
@@ -743,7 +743,7 @@ function D.MapPosNote()
   if st and st.door and state.t and st.doorT and state.t - st.doorT <= K.DOOR_SEC then
     return "You just came through the door from " .. (D.The and D.The(st.door) or st.door) .. "."
   end
-  if st and st.src ~= "area" and st.r > K.ROUTE_MAX and state.map and not Pos.Goal(state.map, D.Here and D:Here(), true) then
+  if st and st.src ~= "area" and st.r > K.ROUTE_MAX and state.map and not Pos.Goal(state.map, D:MapHere(), true) then
     return "No boss is left to walk to, so your place is not known." -- #1462
   end
   return Pos.blind and "Here only kills and doorways place you." or nil
@@ -788,6 +788,7 @@ function Pos.OnLog(now, sub, src, dest)
     local b = D.BossOfNpc((guidParts(dest)))
     if b then D.BossRoom(nil, nil, b) end
   end
+  if sub == "UNIT_DIED" then D.RaidDown(nil, (guidParts(dest))) end -- #1557
   if not state.map then return end
   local me = plain(UnitGUID, "player")
   if src == me and (HIT[sub] or MELEE[sub]) then

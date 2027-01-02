@@ -111,6 +111,8 @@ DR.ClassPlans = {
   { fam = "class", id = "1474-h", class = "WARLOCK", side = "H", level = 20, q = 1474, name = "The Binding", detail = "gives succubus" },
   { fam = "class", id = "1513-h", class = "WARLOCK", side = "H", level = 20, q = 1513, name = "The Binding", detail = "gives succubus" },
   { fam = "class", id = "1739-a", class = "WARLOCK", side = "A", level = 20, q = 1739, name = "The Binding", detail = "gives succubus" },
+  { fam = "class", id = "65603-a", class = "WARLOCK", side = "A", level = 20, q = 65603, name = "The Binding", detail = "gives incubus" },
+  { fam = "class", id = "65604-h", class = "WARLOCK", side = "H", level = 20, q = 65604, name = "The Binding", detail = "gives incubus" },
   { fam = "class", id = "1740-a", class = "WARLOCK", side = "A", level = 20, q = 1740, name = "The Orb of Soran'ruk", detail = "gives Orb of Soran'ruk or Staff of Soran'ruk" },
   { fam = "class", id = "1740-h", class = "WARLOCK", side = "H", level = 20, q = 1740, name = "The Orb of Soran'ruk", detail = "gives Orb of Soran'ruk or Staff of Soran'ruk" },
   { fam = "class", id = "397-a", class = "WARLOCK", side = "A", level = 25, q = 397, name = "You Have Served Us Well", detail = "gives Dread Mage Hat", races = 65 },

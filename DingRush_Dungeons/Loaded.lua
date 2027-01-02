@@ -65,6 +65,7 @@ R("DungeonRun", D.RUN, {
   GAP = "px|the space between the map and the text|-", TOP = "px|the title row above the map|-",
   PAD_B = "px|the space under the text, clear of the corner grip|-", MORE_W = "px|the More button's width|-",
   LINK_YD = "yd|a plan stairs or ramp mark this near a level change names it (\"down the stairs\")|-",
+  ROOM_YD = "yd|a raid boss this near a room's label is listed with that room (#1557)|-",
 })
 
 -- Plan.lua: the floor plan's styles (#998); alphas 0..1, widths and sizes in pixels
@@ -109,6 +110,7 @@ R("DungeonPlan", D.PLAN, {
   SOFT_MIN_A = "alpha|... not drawn under this (the far levels' soft edges)|owner taste",
   WET_R = "0-1|water you swim on (#1076): a darker flat grey than the floor, red|owner taste",
   WET_G = "0-1|... green|owner taste", WET_B = "0-1|... blue|owner taste",
+  LAND_DZ = "yd|open ground counts as your level when the nearest floor there is this far over or under you (#1557)|-",
   WET_K = "x|... its alpha: its level's fill alpha times this|owner taste",
   FOLLOW_AHEAD = "yd|the follow camera frames you and the point this far along the next leg (or its boss when nearer)|",
   FOLLOW_MIN = "px/yd|the follow camera's widest zoom|",
@@ -219,9 +221,14 @@ R("DungeonPaint", D.PAINT, {
   PX = "px|window pixels per picture pixel at most while the map follows you (past it the picture is a blur)|owner taste",
 })
 
+-- Raid.lua: the open raids (#1557)
+R("DungeonRaid", D.RAID, { WORD = "letters|a shorter word of a fight's name names no boss|-" })
+
 -- PlanGround.lua: the terrain picture under an outdoor dungeon's plan (#1068)
 R("DungeonGround", D.GROUND, {
   ALPHA = "alpha|the ground picture|owner taste", TINT = "0-1|the ground picture's colour times this (dark)|owner taste",
+  LAND_ALPHA = "share|the picture's alpha on open ground with no drawn floor (#1557)|-",
+  LAND_TINT = "share|the picture's brightness there|-",
   SUB = "sublevel|the picture's BACKGROUND draw sublevel (under the plan's fills)|-",
   SEAM = "px|tiles overlap by this, so no seam shows|-",
   FILL_K = "x|the floor fill's alpha times this over a ground picture|owner taste",

@@ -502,7 +502,12 @@ function D.ArtDraw(f, st, w, h)
   local spot = st.next and D.BossSpot(a, map, st.next) -- #901: or its anchor
   local ok, px, py = pcall(D.MapPos or function() end)
   if not ok then px, py = nil, nil end
-  local you = D.ArtLevel(a, rawget(c, "zoneBoxes"), spot, map, px, py)
+  local you
+  if st.e.raid then -- #1557: a raid has no tiles to take a height from: your place's, else the plan level shown
+    you = D.ArtLevel(a, nil, nil, map, px, py) or D.PlanShownZ()
+  else
+    you = D.ArtLevel(a, rawget(c, "zoneBoxes"), spot, map, px, py)
+  end
   local lz, only = you, nil
   if D.LevelPick then lz, only = D.LevelPick(st.key, a, you) end -- #903: the level button's pick, shown alone
   if not v then

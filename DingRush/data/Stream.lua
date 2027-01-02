@@ -326,6 +326,9 @@ function Stream.Line()
     for j = 1, min(#ev, K.EVENTS) do t[j] = ev[j].s end
     put("e", tconcat(t, ","))
   end
+  -- radians counter-clockwise from north; nil inside an instance. Last, so a full line drops it first (#1544).
+  local facing = GetPlayerFacing and DR.Plain(GetPlayerFacing())
+  if type(facing) == "number" then put("f", format("%.2f", facing)) end
   local line = tconcat(parts, " ")
   while #line > K.MAXLEN and #parts > 3 do
     parts[#parts] = nil
@@ -417,11 +420,11 @@ function Stream.Rec(kind, text)
 end
 
 -- The log path's turn: the waiting records, then the line, when a record waits, what the line says changed or
--- K.IDLE s passed; then the filler. Clock, rested XP, health, power and drift alone are no change.
+-- K.IDLE s passed; then the filler. Clock, rested XP, health, power, drift and facing alone are no change.
 local function logTick(now)
   local line = Stream.Line()
   if not line then return false end
-  local body = line:gsub(" [trhwd]=%S+", "")
+  local body = line:gsub(" [trhwdf]=%S+", "")
   local q = Stream.recs
   if #q == 0 and body == Stream.body and Stream.last and now - Stream.last < K.IDLE then return false end
   local ok = true

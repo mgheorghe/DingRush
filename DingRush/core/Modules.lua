@@ -4,7 +4,7 @@
 local _, DR = ...
 local pcall, ipairs, type, tostring = pcall, ipairs, type, tostring
 
-local Mods = { seen = { login = false, world = nil }, failed = {} } -- seen: the session's login, the last world's two flags
+local Mods = { seen = { login = false, world = nil }, failed = {}, told = {} } -- seen: the session's login, the last world's two flags
 DR.Modules = Mods
 local seen = Mods.seen
 
@@ -29,21 +29,39 @@ local function replay(addon, added)
   end
 end
 
+-- #1528: what the player reads when a module did not load, by the client's reason (DISABLED, MISSING, ...)
+function Mods.Text(addon)
+  local why, name = tostring(Mods.failed[addon] or "not loaded"), tostring(addon):gsub("_", " ")
+  if why == "DISABLED" then return name .. " is turned off: turn it on in the AddOns list, then /reload." end
+  if why == "MISSING" then return name .. " is missing: reinstall DingRush, then exit and restart the game." end
+  return name .. " did not load (" .. why .. "): reinstall DingRush, then exit and restart the game."
+end
+-- Said in chat, once a moment: a command that just made the load fail does not say it twice
+function Mods.Tell(addon)
+  local now = GetTime and GetTime() or 0
+  if Mods.told[addon] == now then return end
+  Mods.told[addon] = now
+  if DR.Print then DR.Print(Mods.Text(addon)) end
+end
+local function fail(addon, why)
+  Mods.failed[addon] = tostring(why)
+  Mods.Tell(addon)
+  return false, Mods.failed[addon]
+end
+
 -- DR.LoadModule(addon, isIn) -> true once isIn() says its files ran, or false and why. A failed load is said once in
--- debug mode and not tried again.
+-- chat and not tried again.
 function DR.LoadModule(addon, isIn)
   if isIn() then return true end
   if Mods.failed[addon] then return false, Mods.failed[addon] end
   local load = addonApi("LoadAddOn")
-  if not load then Mods.failed[addon] = "no LoadAddOn"; return false, Mods.failed[addon] end
+  if not load then return fail(addon, "no LoadAddOn") end
   local on, added = DR.On, {}
   DR.On = function(self, event, fn) added[#added + 1] = { event, fn }; return on(self, event, fn) end
   local ok, loaded, why = DR.Perf.Load(load, addon)
   DR.On = on
   if not (ok and loaded and isIn()) then
-    Mods.failed[addon] = tostring(why or loaded or "not loaded")
-    DR:Debug(addon .. " is not loaded: " .. Mods.failed[addon])
-    return false, Mods.failed[addon]
+    return fail(addon, why or loaded or "not loaded")
   end
   replay(addon, added)
   return true

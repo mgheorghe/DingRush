@@ -60,7 +60,7 @@ D.mapSeen = seenZones
 -- bosses = {{name, npc, down, next, rare, plan, area, one, src (the entry's row), order}}, down, total, next (boss),
 -- obj = {q, name, have, need}, outer, x, y}.
 function D:MapState()
-  local e, outer, x, y = self:Here(), false, nil, nil
+  local e, outer, x, y = self:MapHere(), false, nil, nil
   if not e then
     local key
     key, x, y = outerCave()
@@ -90,7 +90,7 @@ function D:MapState()
       local down = b.npc and killed[b.npc] and true or false
       -- #901: plan = a boss D:NextBoss names (or one down): the route's; area: its anchor without a spawn
       local row = { name = b.name, npc = b.npc, down = down, next = (b == nb), rare = b.rare,
-        plan = down or (not outer and D.WillName(b, i, from)), area = b.area, one = b.one, src = b }
+        plan = down or (not outer and D.WillName(b, i, from)), area = b.area, one = b.one, src = not e.raid and b or nil } -- #1557: no loot advice in a raid
       if row.plan and not down then nOrder = nOrder + 1; row.order = nOrder end -- #902: run order, 1 = next
       st.bosses[#st.bosses + 1] = row
       if not b.rare and not b.optional and not D.Spared(b) then
@@ -119,7 +119,7 @@ function D.LiveFields(put, clean)
   local ids = {}
   for _, b in ipairs(st.bosses) do if b.down and b.npc then ids[#ids + 1] = tostring(b.npc) end end
   put("ub", #ids > 0 and table.concat(ids, ",") or "-")
-  if st.next and st.next.npc then put("un", tonumber(st.next.npc)) end
+  if st.next and st.next.npc and not st.e.raid then put("un", tonumber(st.next.npc)) end
   local o = st.obj
   if o then put("uo", o.have and format("%d:%d/%d", o.q, o.have, o.need) or tostring(o.q)) end
   local wx, wy, r = D.MapPos()
@@ -357,7 +357,7 @@ local function open(e, s)
   D.MapShow(true)
 end
 stepOpen = DR.Safe("dungeonmap open", function()
-  local e = D:Here()
+  local e = D:MapHere()
   if not (e and opening and e.key == opening) then opening = nil; return end
   local map = tonumber(e.instance)
   if map and D.PlanCold(map) and steps < 5 then
@@ -380,7 +380,7 @@ end)
 local function auto()
   local s = DR.U and DR.U.settings and DR.U.settings() or {}
   if s.dungeonMapAuto == false then return end
-  local e = D:Here()
+  local e = D:MapHere()
   if e and not D.mapWasIn then open(e, s) end
   D.mapWasIn = e ~= nil
 end

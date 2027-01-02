@@ -107,6 +107,7 @@ function UI.TripHops(way)
       if (l.sec or 0) >= K.WALK_SEC then out[#out + 1] = "walk " .. minutes(l.sec) end
     else
       local what = l.words or ((RIDE[l.mode] or l.mode) .. " " .. short(l.name))
+      if l.wait then what = what .. " in " .. minutes(l.wait) end -- (#1572: the Hearthstone is not ready yet)
       out[#out + 1] = (l.mode == "hearth" or not l.sec) and what or (what .. " " .. minutes(l.sec)) -- (the cast is no trip)
     end
   end

@@ -39,6 +39,18 @@ local function standings()
 end
 Rep.Standings = standings
 
+-- #1574: faction id's entry, one you have not met as it starts for your side (DR.RepWays), else nil
+function Rep.Entry(id)
+  local e = standings()[tostring(id)]
+  if e then return e end
+  local w = DR.RepWays and DR.RepWays[tonumber(id)]
+  local v = w and w.start[tostring(UnitFactionGroup and UnitFactionGroup("player") or ""):sub(1, 1)]
+  if not v then return nil end
+  local st = 1
+  for i, lo in ipairs(Rep.FLOOR) do if v >= lo then st = i end end
+  return { w[1], st, v, Rep.FLOOR[st], Rep.FLOOR[st + 1] }
+end
+
 -- "Timbermaw Hold: Unfriendly 1,200 / 3,000"
 function Rep.Line(e)
   local st, v, lo, hi = e[2], e[3], e[4] or Rep.FLOOR[e[2]] or 0, e[5]
@@ -118,14 +130,16 @@ local function repData()
   return DR.RepData
 end
 
--- Required standings {faction, value} against the kept values: at least lo, below hi
+-- Required standings {faction, value} against the kept values: at least lo, below hi. A lo of 1 is Neutral itself (0):
+-- the Thorium Brotherhood's first turn-ins have it, and everyone starts there.
 local function repOk(lo, hi, f)
   if type(lo) == "table" and tonumber(lo[1]) then
-    local e = f[tostring(lo[1])]
-    if not e or e[3] < (tonumber(lo[2]) or 0) then return false end
+    local e = f[tostring(lo[1])] or Rep.Entry(lo[1])
+    local need = tonumber(lo[2]) or 0
+    if not e or e[3] < (need == 1 and 0 or need) then return false end
   end
   if type(hi) == "table" and tonumber(hi[1]) then
-    local e = f[tostring(hi[1])]
+    local e = f[tostring(hi[1])] or Rep.Entry(hi[1])
     if e and e[3] >= (tonumber(hi[2]) or 0) then return false end
   end
   return true
@@ -171,8 +185,9 @@ local function elsewhere(q)
   return W and W._ and W._.dungeonZone and W._.dungeonZone(sorted) or false
 end
 
--- May you take q now: level, race, class, profession, standings, the quests before it (r: a repeatable turn-in)
-local function open(q, r, f, lv)
+-- May you take q now: level, race, class, profession, standings, the quests before it (r: a repeatable turn-in; chain:
+-- the quests before it may still be to do; inside: its work may be in a dungeon)
+local function open(q, r, f, lv, chain, inside)
   if inLog(q) then return true end
   if turnedIn(q) and not r then return false end
   if not (qdb(q, "name") or Nav.names[q]) then return false end
@@ -185,9 +200,11 @@ local function open(q, r, f, lv)
   if qnum(q, "requiredSpell") ~= 0 or qnum(q, "requiredSpecialization") ~= 0 or qdb(q, "requiredRanks") then return false end
   local gates = qdb(q, "gates")
   if type(gates) == "table" and X.gateState and X.gateState(gates, lv) == false then return false end
-  if closed(q) or elsewhere(q) then return false end
-  return not (G and G.Chain) or #G.Chain(q) == 0
+  if closed(q) or not inside and elsewhere(q) then return false end
+  return chain or not (G and G.Chain) or #G.Chain(q) == 0
 end
+function Rep.Open(q, inside) return open(q, true, standings(), Nav.MyLevel(), true, inside) end -- (#1574: a turn-in, its chain to do or done)
+function Rep.OpenOnce(q) return open(q, false, standings(), Nav.MyLevel(), true) end
 
 local function herePt()
   local m, x, y = DR.Pos()
@@ -200,6 +217,7 @@ local function questSec(q, ready, here)
   if t and hasPos(t) and here then return max(K.KILL_SEC, 2 * DR.Only.LegSec(here, t)) end
   return K.QUEST_SEC
 end
+function Rep.HandInSec(q) return questSec(q, true, herePt()) end
 
 -- The quests of RepData for faction id that you can do now, most rep an hour first: { q, rep (all its turn-ins now),
 -- sec, rate }, a repeatable also { item, need, have, each }; and the repeatables whose items are not in the bags yet
@@ -243,11 +261,11 @@ end
 
 local BG_MAP = { [1459] = true, [1460] = true, [1461] = true }
 -- The camps of those mobs you can fight alone: { map, x, y, npc, mobs, rep, upto }, led by the mob with the most
--- spawns there (Plan.K.campSpawns or more: a named mob is no camp, it only joins one)
-function Rep.Camps(id, st)
+-- spawns there (Plan.K.campSpawns or more: a named mob is no camp, it only joins one). kills: as Rep.Kills gives them
+function Rep.CampsOf(kills)
   local V6, lv, list, out = DR.Replan and DR.Replan.V6, Nav.MyLevel(), {}, {}
   if not (V6 and V6.CampsOf) then return out end
-  for _, k in ipairs(Rep.Kills(id, st)) do
+  for _, k in ipairs(kills) do
     local lo, hi, elite, hostile = V6.MobInfo(k.npc)
     if lo and hostile and not elite and hi <= lv + K.LEVELS_UP then
       for _, c in ipairs(V6.CampsOf(k.npc)) do
@@ -273,6 +291,19 @@ function Rep.Camps(id, st)
     end
   end
   return out
+end
+
+function Rep.Camps(id, st) return Rep.CampsOf(Rep.Kills(id, st)) end
+
+-- #1574: the nearest camp of these mobs (the farm of a turn-in's item), sec the way there, or nil
+function Rep.FarmCamp(mobs)
+  local kills, here, best = {}, herePt(), nil
+  for _, npc in ipairs(mobs) do kills[#kills + 1] = { npc = npc, rep = 1, upto = #Rep.NAMES } end
+  for _, c in ipairs(Rep.CampsOf(kills)) do
+    c.sec = here and DR.Only.LegSec(here, c, true) or 0
+    if not best or c.sec < best.sec then best = c end
+  end
+  return best
 end
 
 -- The camp that gives the most of toGo rep an hour, the way there counted. -> camp with sec (the way) and room (the

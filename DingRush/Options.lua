@@ -15,7 +15,7 @@ local function via(t, name)
   local stub
   stub = function(...)
     if not Op.Load() then
-      if DR.Print then DR.Print("the options pages did not load: is DingRush Options on in the AddOns list?") end
+      DR.Modules.Tell(Op.MODULE)
       return nil
     end
     local fn = t()[name]

@@ -116,6 +116,13 @@ function Live:WindowCant(window)
   self.townCant = nil
   if not kind or (window == "trainer") ~= (type(want) == "string" and want ~= "repair") then return nil end
   local id = npcIDFromGUID(UnitGUID and UnitGUID("npc"))
+  if id and want == "class" and DR.Train.Hides(id) then -- #1535
+    local text = "Spells you can buy are hidden: tick Available under Settings in the trainer's window"
+    self.townCant = { text = text, kind = kind, t = GetTime(), hides = id }
+    if Live.MemoClear then Live.MemoClear() end
+    DR.Print(text)
+    return text
+  end
   if not id or id == to.id then return nil end
   local lacks, cant
   if want == "repair" then
@@ -151,7 +158,9 @@ end
 function Live:CantLine(now)
   local c = self.townCant
   if not c then return nil end
-  if nowWants(self) ~= c.kind or now - c.t > H.cantSec then self.townCant = nil return nil end
+  local over
+  if c.hides then over = not DR.Train.Hides(c.hides) else over = now - c.t > H.cantSec end -- (#1535: until ticked or closed)
+  if over or nowWants(self) ~= c.kind then self.townCant = nil return nil end
   return c.text
 end
 
@@ -169,7 +178,10 @@ for ev, kind in pairs({ MERCHANT = "merchant", TRAINER = "trainer" }) do
     open = { kind = kind }
     look(open, 1)
   end))
-  DR:On(ev .. "_CLOSED", function() if open and open.kind == kind then open = nil end end)
+  DR:On(ev .. "_CLOSED", function()
+    if open and open.kind == kind then open = nil end
+    if kind == "trainer" and Live.townCant and Live.townCant.hides then Live.townCant = nil end
+  end)
 end
 
 function Live:ErrandHoldStart(kind, npc, map, now, d)

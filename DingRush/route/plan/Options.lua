@@ -155,7 +155,7 @@ function Plan.Options(p)
   end
   local csec, con = Plan.ClassQuestSec(p)
   if con then
-    out[#out + 1] = row("class", "Do the class quests", csec,
+    out[#out + 1] = row("class", "Class quests", csec,
       "On: a class quest the price would drop is kept, and these are the seconds it takes past the gate on this "
         .. "build of the route. Off: a class quest is priced like any other quest.")
   end
@@ -231,11 +231,11 @@ function Plan.StampLearn(c) stamp(c, "Plan professions", "learn") end
 
 -- The class-quest row of the Route page (settings/Route.lua).
 function Plan.ClassQuestEntry()
-  return { kind = "check", label = "Do the class quests", scope = "character",
-    tip = "On: a class quest stays when its price would drop it. Off: priced like any other quest.",
-    get = function() return not (DR.Pref and DR.Pref("classQuests") == false) end,
+  return { kind = "check", label = "Class quests", scope = "character",
+    tip = "On: your class's quests are added to your plan, each from its level. Off: one is on the route only when that is the fastest way.",
+    get = function() return DR.Plans.ClassOn() end, -- #1569
     set = function(v) DR.SetPref("classQuests", v) end,
-    after = function(c) stamp(c, "Do the class quests", "class") end }
+    after = function(c) stamp(c, "Class quests", "class") end }
 end
 
 -- /dr settings classquests on | off. say prints the result.

@@ -149,7 +149,7 @@ end
 function Mini:Leg(now)
   if now - (self.seenAt or -1e9) >= K.PATH or now < (self.seenAt or 0) then
     self.seenAt = now
-    local e = D.Here and D:Here()
+    local e = D:MapHere()
     local map = e and tonumber(e.instance) or nil
     local _, b = Pos.Goal(map, e)
     self.e, self.map, self.who = e, map, b and b.name or false
@@ -361,7 +361,7 @@ function Mini.Words()
     return "The next boss has no known place yet: the grey dots lead to " .. tostring(Mini.later) .. "."
   end
   if Mini.why == "done" then -- #1508: no next boss named is not "none left"
-    local e = D:Here()
+    local e = D:MapHere()
     local text = e and D.LeftText(e)
     if text then return text end
   end

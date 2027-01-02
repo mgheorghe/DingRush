@@ -92,23 +92,26 @@ end
 local families = {}
 Plans.families = families
 function Plans.AddFamily(family, title, note, fn) families[#families + 1] = { id = family, title = title, note = note, fn = fn } end
--- #1239: plan pid's steps v are all done and its goal is not reached: its steps made anew, nil when they are the same
+-- #1239: plan pid's steps v are all done and its goal is not reached: its steps made anew; nil when they are the same, or nil and why
 local function stepsKey(v)
   local out = {}
   for i, e in ipairs(v.steps) do
     out[i] = format("%s:%s:%s:%s", e.t, tostring(e.q or e.item or e.npc or e.name), tostring(e.q and e.n), tostring(DR.PlanCode.GoalText(e.till)))
   end
-  return table.concat(out, "|")
+  return table.concat(out, "|") .. tostring(v.mark) -- (#1574: the same steps again, with something won since)
 end
 function Plans.Remade(pid, v)
   local fam, id = tostring(pid):match("^made:([^:]+):(.+)$")
   local _, _, faction = DR.Plan.CharInfo()
   for _, f in ipairs(fam and families or {}) do
-    local ok, list = pcall(f.fn, faction)
-    for _, p in ipairs(f.id == fam and ok and list or {}) do
+    local ok, list = false, nil
+    if f.id == fam then ok, list = pcall(f.fn, faction) end
+    for _, p in ipairs(ok and list or {}) do
       if tostring(p.id) == id and p.make then
-        local okM, new = pcall(p.make, true)
-        return okM and new and stepsKey(new) ~= stepsKey(v) and new or nil
+        local okM, new, why = pcall(p.make, true)
+        if not okM then DR:Error("plans " .. fam, new) return nil end
+        if not new then return nil, why end
+        return stepsKey(new) ~= stepsKey(v) and new or nil
       end
     end
   end
@@ -412,6 +415,9 @@ function Plans.Menu(owner)
     local ok = pcall(MenuUtil.CreateContextMenu, owner, function(_, root)
       root:CreateTitle("DingRush plans")
       for _, e in ipairs(Plans.MenuEntries()) do root:CreateButton(e[1], DR.Safe("plans menu", e[2])) end
+      if root.CreateCheckbox then -- #1569
+        root:CreateCheckbox("Class quests", Plans.ClassOn, DR.Safe("plans menu", function() Plans.SetClass(not Plans.ClassOn()) end))
+      end
     end)
     if ok then return true end
   end

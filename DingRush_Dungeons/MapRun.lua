@@ -7,9 +7,9 @@ local format, floor, max, ipairs, pcall, tonumber, tostring, concat = string.for
   tonumber, tostring, table.concat
 
 -- SHOW: rows (the next + the quieter ones); ROW_H/NEXT_H: line heights; CHAR_W/NEXT_CW: a letter's width for the wrap
--- estimate; GAP/TOP/PAD_B/MORE_W: pixels; LINK_YD: a plan stairs mark this near a level change names it.
+-- estimate; GAP/TOP/PAD_B/MORE_W: pixels; LINK_YD: a plan stairs mark this near a level change names it; ROOM_YD: a raid boss this near a room label is in that room.
 D.RUN = { SHOW = 3, ROW_H = 13, LOOT_SEC = 5, NEXT_H = 15, CHAR_W = 5.5, NEXT_CW = 6.5, GAP = 6, TOP = 26, PAD_B = 20,
-  MORE_W = 40, LINK_YD = 20 }
+  MORE_W = 40, LINK_YD = 20, ROOM_YD = 15 }
 local RUN = D.RUN
 local WORD = { [0] = "same level", [1] = "up", [-1] = "down" }
 local AMBER, GREY, DIM = "|cffffd100", "|cffb0b0b0", "|cff808080"
@@ -27,7 +27,18 @@ local function upgrade(b)
   return up
 end
 
--- D.RunList(st, lz) -> rows {{order, name, npc, yd, level, quest, upgrade}} for the next RUN.SHOW plan bosses, and the
+-- #1557: the plan's room whose label boss spot {x, y, z} lies at (a raid's boss is placed by its room), or nil.
+local function roomAt(map, spot)
+  local plan = spot and D.PlanOf and D.PlanOf(map)
+  local name, bd
+  for _, m in ipairs(plan and plan.rooms or {}) do
+    local d = (m[1] - spot[1]) ^ 2 + (m[2] - spot[2]) ^ 2 + (m[3] - (spot[3] or m[3])) ^ 2
+    if d <= RUN.ROOM_YD ^ 2 and (not bd or d < bd) then name, bd = m.name, d end
+  end
+  return name
+end
+
+-- D.RunList(st, lz) -> rows {{order, name, npc, yd, room, level, quest, upgrade}} for the next RUN.SHOW plan bosses, and the
 -- names of the alive bosses the plan skips (a one-of group the plan takes counts as taken). lz: your level, or nil.
 function D.RunList(st, lz)
   local rows, skip = {}, {}
@@ -44,9 +55,10 @@ function D.RunList(st, lz)
       rough = rough or (D.WalkApprox and D.WalkApprox(map, b.npc)) or false -- #1059: room-placed, yards are rough
       if b.order <= RUN.SHOW then
         local spot = lz and a and D.BossSpot(a, map, b)
+        local room = st.e.raid and a and roomAt(map, spot or D.BossSpot(a, map, b)) or nil
         local q = b.src and D.NeedsBoss and D.NeedsBoss(b.src)
         rows[#rows + 1] = { order = b.order, name = tostring(b.name), npc = b.npc, yd = sum, ap = rough or nil,
-          level = spot and spot[3] and WORD[D.ArtBand(spot[3], lz)] or nil, quest = q or nil, upgrade = upgrade(b) }
+          room = room, level = not room and spot and spot[3] and WORD[D.ArtBand(spot[3], lz)] or nil, quest = q or nil, upgrade = upgrade(b) }
       end
     elseif not b.down and not b.plan and not (b.one and taken[b.one]) then
       skip[#skip + 1] = tostring(b.name)
@@ -58,6 +70,7 @@ end
 local function tags(r, level)
   local t = {}
   if r.yd and not (r.ap and r.yd < 1) then t[#t + 1] = format("%s%d yd", r.ap and "~" or "", floor(r.yd + 0.5)) end
+  if r.room then t[#t + 1] = r.room end
   if level and r.level then t[#t + 1] = r.level end
   if r.quest then t[#t + 1] = AMBER .. "quest|r" end
   if r.upgrade then t[#t + 1] = "|cff40ff40upgrade|r" end
@@ -113,6 +126,7 @@ end
 function D.WayText(st)
   local leg = nextLeg(st)
   if not leg or st.outer then return nil end
+  if #leg.nodes < 2 and not D.MapPos() then return nil end -- no entrance known, no place of yours: nothing to walk
   local map = st.route.map
   local rooms = D.LegZones and D.LegZones(map, leg.nodes) or {}
   local n = #rooms

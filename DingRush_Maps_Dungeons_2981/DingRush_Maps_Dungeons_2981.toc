@@ -1,0 +1,23 @@
+## Interface: 16001
+## Title: DingRush: map of Hyjal Summit
+## Notes: The drawn floor plan of Hyjal Summit, loaded when its map or your place inside it first needs it.
+## Category: Quests
+## Category-deDE: Quests
+## Category-esES: Misiones
+## Category-esMX: Misiones
+## Category-frFR: Quêtes
+## Category-itIT: Missioni
+## Category-koKR: 퀘스트
+## Category-ptBR: Missões
+## Category-ruRU: Задания
+## Category-zhCN: 任务
+## Category-zhTW: 任務
+## Author: MirceaDan
+## Dependencies: DingRush
+## Group: DingRush
+## IconTexture: Interface\AddOns\DingRush\media\Minimap
+## LoadOnDemand: 1
+## X-DingRush-Licence: as DingRush (LICENSE, LICENSE-DATA)
+## X-DingRush-Instances: 2981
+
+Plan2981Data.lua

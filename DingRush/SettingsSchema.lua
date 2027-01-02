@@ -440,7 +440,7 @@ local function build()
     options = opts(S.OBJECTIVE_ORDER, function(v) return S.OBJECTIVE_LABEL[v] end),
     tip = "Race: real time to the first 60 (a new realm's launch): no log-offs planned for rested XP.",
     cmd = "/dr settings objective play | race" }))
-  add(prefEntry({ key = "classQuests", label = "Do the class quests", group = "play", kind = "check",
+  add(prefEntry({ key = "classQuests", label = "Class quests", group = "play", kind = "check",
     pref = "classQuests", costId = "class", cmd = "/dr settings classquests on | off" }))
   add(prefEntry({ key = "mount", label = "Mount goal (level, 0: no goal)", group = "play", kind = "number", lo = 0,
     hi = 60, options = opts(S.MOUNT_LEVELS, function(v) return v == 0 and "No goal" or format("At level %d", v) end),

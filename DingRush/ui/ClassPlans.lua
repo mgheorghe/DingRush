@@ -20,7 +20,8 @@ local function family(fam)
     for _, p in ipairs(DR.ClassPlans or {}) do
       if p.fam == fam and p.side == side and p.class == class and (not p.races or DR.MaskOverlaps(p.races, mine)) then
         out[#out + 1] = { id = p.id, name = p.name, available = p.available, why = p.why,
-          detail = format("from level %d: %s", p.level, p.detail), make = function(left) return payload(p, left) end }
+          detail = format("from level %d: %s", p.level, p.detail), level = p.level, q = p.q, gives = p.detail,
+          make = function(left) return payload(p, left) end }
       end
     end
     rows[side] = out

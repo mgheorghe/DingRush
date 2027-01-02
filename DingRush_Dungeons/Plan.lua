@@ -10,7 +10,7 @@ local loadstr, setenv = loadstring or load, setfenv
 
 -- Styles (#998): yours full, below dimmed (x BELOW_STEP each), above ghost outlines; amber only for your stairs.
 -- NEXT_*, OTHER_*, MASK_PX, OCC_Z, MIN_RUN_PX, EDGE_STEPS, BIG_*: the calm tilted plan (#1061, #1080); LEVEL_CELL:
--- PlanLevelAt's grid; SOFT_*: an outdoor area's quiet edge (#1068); WET_*: water, darker grey (#1076).
+-- PlanLevelAt's grid; SOFT_*: an outdoor area's quiet edge (#1068); WET_*: water, darker grey (#1076); LAND_DZ: yd.
 D.PLAN = { FILL_R = 0.80, FILL_G = 0.82, FILL_B = 0.85, FILL_A = 0.14, LINE_R = 0.90, LINE_G = 0.91, LINE_B = 0.92,
   LINE_A = 0.85, LINE_W = 1.5, BELOW_FILL_A = 0.07, BELOW_LINE_A = 0.38, BELOW_LINE_W = 1, BELOW_STEP = 0.6,
   ABOVE_LINE_A = 0.2, ABOVE_LINE_W = 1, LINK_R = 0.96, LINK_G = 0.76, LINK_B = 0.36, LINK_A = 0, LINK_OTHER_A = 0,
@@ -18,7 +18,7 @@ D.PLAN = { FILL_R = 0.80, FILL_G = 0.82, FILL_B = 0.85, FILL_A = 0.14, LINE_R = 
   NEXT_FILL_A = 0.06, NEXT_LINE_A = 0.5, NEXT_LINE_W = 1, OTHER_LINE_A = 0.14, OTHER_LINE_W = 1, MASK_PX = 8,
   OCC_Z = 1, MIN_RUN_PX = 6, EDGE_STEPS = 4, BIG_LEVELS = 5, BIG_YD = 1200, NEXT_STEP_Z = 3, LEVEL_CELL = 32,
   SOFT_R = 0.62, SOFT_G = 0.63, SOFT_B = 0.65, SOFT_K = 0.45, SOFT_W = 1, SOFT_MIN_A = 0.1, WET_R = 0.46, WET_G = 0.47,
-  WET_B = 0.48, WET_K = 0.9 }
+  WET_B = 0.48, WET_K = 0.9, LAND_DZ = 60 }
 local PS = D.PLAN
 
 -- Each map's plan is its own LoadOnDemand addon DingRush_Maps_Dungeons_<map> (#1078); its .toc names the map.
@@ -131,6 +131,7 @@ end
 function D.PlanMainBox(plan)
   local m = D.PlanMain(plan)
   if not m then return plan and plan.box end
+  if plan.levels[m].box then return plan.levels[m].box end -- #1557: an open-air part has no floor to measure
   local x0, y0, x1, y1
   for _, part in ipairs({ plan.fill, plan.line, plan.soft }) do
     local q = type(part) == "table" and part[m]
@@ -192,6 +193,10 @@ function D.PlanLevelAt(plan, x, y, z)
       local d = abs(z - r[5])
       if not bd or d < bd then best, bd = r[6], d end
     end
+  end
+  for i, l in ipairs(plan.levels) do -- #1557: open ground has no quads: no floor here, or one far over or under z
+    local b = l.land and l.box
+    if b and (not bd or bd > PS.LAND_DZ) and x >= b[1] and x <= b[3] and y >= b[2] and y <= b[4] then return i end
   end
   return best or D.PlanLevel(plan, z)
 end

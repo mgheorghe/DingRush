@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.721.1
+## Version: 0.7.756.0
 ## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -373,11 +373,13 @@ ui\ClassPlansData.lua
 ui\ClassPlans.lua
 ui\PlansActive.lua
 ui\PlansLeveling.lua
+ui\PlansClass.lua
 ui\PlansLeft.lua
 ui\GoalPlansData.lua
 ui\GoalPlans.lua
 ui\GoalPlansProf.lua
 ui\GoalPlansRep.lua
+ui\GoalPlansExalted.lua
 ui\GoalPlansTravel.lua
 ui\AboutPage.lua
 route\nav\Nodes.lua

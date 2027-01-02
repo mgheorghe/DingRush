@@ -13,13 +13,13 @@ function UI.NoDataRow(rows)
   if not (RP and RP.LiveCan) then return end
   local ok, can = pcall(RP.LiveCan, RP)
   if not ok or can then return end
-  local line = DR.Data and DR.Data.NEEDS_LINE or "Install Questie for live re-planning"
+  local line = DR.Data and DR.Data.NEEDS_LINE or "No quest data"
   rows.buff, rows.buffKind = "|cffff9040" .. line .. "|r", "nodata"
-  rows.short.buff = { "|cffff9040Install Questie for live re-planning|r" }
+  rows.short.buff = { "|cffff9040" .. line .. "|r" }
   rows.tips.buff = { { title = "No live re-planning" },
-    "DingRush follows the route it has (a planner route or a warm start), but planning one here, in the game, needs "
-      .. "Questie (QuestieDB) or the DingRush data plugin (the DingRush_Data folders, built by tools/plugin.py).",
-    "Install one, then exit and restart the game." }
+    "DingRush follows the route it has, but it can't plan a new one: its quest data (the DingRush_Data folders) is "
+      .. "missing or turned off.",
+    "Turn it on in the AddOns list or reinstall DingRush (Questie works too), then exit and restart the game." }
 end
 
 -- #148: the setup a fresh or low character still needs (Setup.lua: professions to pick up, the class and

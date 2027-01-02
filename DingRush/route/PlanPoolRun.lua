@@ -223,6 +223,7 @@ function Pool.Start(recs, why)
   local R = DingRushLog.lpOnly
   R.had = was and was.had
   forget(R, fresh, old) -- (a plan that joins has had nothing yet)
+  Pool.Unskip(st, fresh, old)
   local n = DR.Only.Install(why or "pool")
   if DingRushLog.lpOnly == R and Pool.Next(R) then return 0 end -- (a plan had nothing left: the rest went in without it)
   if n == 0 or not new or DingRushLog.lpOnly ~= R then return n end
@@ -274,6 +275,16 @@ local function keysOf(e, own, out)
   for _, a in ipairs(PC.Defs(e, own)) do
     out[a.type == "DUNGEON" and "DUNGEON:" .. tostring(a.key or tostring(a.name):lower()) or base(Pool.Key(a))] = true
   end
+end
+
+-- #1574: what was skipped before these steps joined is to do again, unless the steps that stay skip it too
+function Pool.Unskip(st, fresh, old)
+  local mine, kept = {}, {}
+  for l, out in pairs({ [fresh] = mine, [old] = kept }) do
+    local own = PC.OwnQuests(l)
+    for _, e in ipairs(l) do keysOf(e, own, out) end
+  end
+  for k in pairs(st.skip) do if mine[base(k)] and not kept[base(k)] then st.skip[k] = nil end end
 end
 
 -- Plan pid of the pool has a new version v (#1338): each step that is still the same one keeps being done or skipped; a
@@ -366,12 +377,14 @@ function Pool.Next(R)
   for _, e in ipairs(Pool.LeftSteps()) do for _, pid in ipairs(e.plans) do open[pid] = true end end
   for _, p in ipairs(st.plans) do
     local goal = PC.GoalMet(p.v.goal)
-    local v = not goal and not open[p.pid] and DR.Plans.Remade(p.pid, p.v) -- #1239: the steps that open next
+    local v, why = nil, nil
+    if not goal and not open[p.pid] then v, why = DR.Plans.Remade(p.pid, p.v) end -- #1239: the steps that open next
     if v then p.v, p.done, more = v, {}, true
     elseif goal or not open[p.pid] then
       if text then DR.Print(text) end
       over[#over + 1] = p.pid
-      text = goal and format("plan %s: done, %s", p.name, PC.GoalText(p.v.goal)) or format("plan %s: all %d steps done", p.name, #p.v.steps)
+      text = goal and format("plan %s: done, %s", p.name, PC.GoalText(p.v.goal)) or why and format("plan %s: ended, %s", p.name, why)
+        or format("plan %s: all %d steps done", p.name, #p.v.steps)
     end
   end
   if #over == 0 then

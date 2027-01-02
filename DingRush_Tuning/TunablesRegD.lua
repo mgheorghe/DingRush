@@ -239,6 +239,13 @@ R("GoalsRep", DR.Goals.RepK, {
   LEVEL = "level|the lowest character level reputation goals show at|the lowest gear level in RepGear.lua",
   SHOW = "items|the gear a reputation row names|HAND",
 })
+-- #1574: every faction to Exalted (ui/GoalPlansExalted.lua)
+R("GoalsExalted", DR.Goals.ExaltedK, {
+  LEVEL = "level|the plans to Exalted show from this level|ESTIMATE",
+  QUESTS = "quests|one-time quests a round of such a plan takes|HAND",
+  ROUND_SEC = "s|the farm of one round of turn-ins|HAND",
+  LOOK_SEC = "s|after the bags changed, a running plan's hand-in is looked at|HAND",
+})
 R("GoalsTravel", DR.Goals.TravelK, { FP_LEVEL = "level|the plans for every flight point of a continent show from this level|ESTIMATE" })
 
 -- #857: plan codes (route/nav/PlanCode.lua): the steps one install holds, the router-ordered part, the paste's size.

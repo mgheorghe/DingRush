@@ -24,7 +24,7 @@ function Tn.Load() return DR.LoadModule(Tn.MODULE, Tn.IsLoaded) end
 DR.commands = DR.commands or {}
 DR.commands.k = function(rest)
   if Tn.Load() then return Tn.Command(rest) end
-  if DR.Print then DR.Print("the constants did not load: is DingRush Tuning on in the AddOns list?") end
+  DR.Modules.Tell(Tn.MODULE)
 end
 if DR.COMMAND_HELP then
   DR.COMMAND_HELP.k = "[<Module> | set <Module.NAME> <value> | reset [<Module.NAME>]] - the constants that decide, by module (this session)"

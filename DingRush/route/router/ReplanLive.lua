@@ -164,7 +164,7 @@ do
     -- Live planning needs QuestieDB's tables and Questie's ZoneDB (the map of a spawn).
     function Replan:LiveCan()
       local Q, Nd = DR.Data.Quests(), _G.NpcDB
-      local need = DR.Data and DR.Data.NEEDS or "Questie (DingRush_Data alone has no quest data)" -- new #9
+      local need = DR.Data and DR.Data.NEEDS or "quest data" -- new #9
       if not (type(Q) == "table" and Q.Get and Q.GetAllIds and type(Nd) == "table" and Nd.Get) then
         return false, need
       end

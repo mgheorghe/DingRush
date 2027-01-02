@@ -277,7 +277,7 @@ function UI.BuildRows(Nav)
       rows.what = "Looking again as you move, level or finish a quest"
     elseif st and st.status == "nodata" then
       rows.title = "No route for " .. DR.CharKey()
-      rows.what = format("Planning one here needs %s (then /reload)", tostring(st.miss or "Questie and QuestieDB"))
+      rows.what = format("Planning one here needs %s, then restart the game", tostring(st.miss or "quest data"))
     else
       rows.title = "No route for " .. DR.CharKey() .. " yet"
       rows.what = "Planning one from where you stand"

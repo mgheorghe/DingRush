@@ -41,7 +41,7 @@ DR.commands.dungeon = function(rest, mode)
   local word = cmd:match("^(%a+)")
   if word and NEEDS[word] and not D.mapModule then
     if D.LoadMap() then return DR.commands.dungeon(rest, mode) end
-    DR.Print("the dungeon map did not load: is DingRush_Dungeons on in the AddOns list?")
+    DR.Modules.Tell(D.MAP_ADDON)
     return
   end
   return base(rest, mode)

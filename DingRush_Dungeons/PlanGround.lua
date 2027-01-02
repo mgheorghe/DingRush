@@ -8,9 +8,9 @@ local type, tonumber, ipairs, huge, min, max = type, tonumber, ipairs, math.huge
 
 -- ALPHA and TINT dim the picture (the plan's lines stay loudest), SUB its BACKGROUND sublevel, SEAM px of overlap
 -- between flat tiles, FILL_K the floor fill's alpha times this over a picture, TONE_* the floor fill's colour there
--- (#1080: light, so the floor reads a little lighter than the terrain around it).
+-- (#1080: light, over the terrain around it), LAND_* the picture of open ground that has no drawn floor (#1557).
 D.GROUND = { ALPHA = 0.6, TINT = 0.55, SUB = -7, SEAM = 0.5, FILL_K = 0.8, TONE_R = 0.93, TONE_G = 0.92,
-  TONE_B = 0.88 }
+  TONE_B = 0.88, LAND_ALPHA = 0.9, LAND_TINT = 0.8 }
 local G = D.GROUND
 local no3D = false -- a texture without SetTexCoord or SetVertexOffset was seen: no tilted picture
 
@@ -23,9 +23,10 @@ end
 local function tilted(g) return type(g.n) == "number" and g.n > 0 and type(g.h) == "table" and not no3D end
 
 -- True when the plan draws its ground picture at this tilt.
-function D.PlanHasGround(plan, tilt)
+-- dark: the level shown is a cave under the open ground (#1557), no picture over it.
+function D.PlanHasGround(plan, tilt, dark)
   local g = D.PlanGroundOf(plan)
-  return g ~= nil and ((tilt or 0) == 0 or tilted(g))
+  return g ~= nil and not dark and ((tilt or 0) == 0 or tilted(g))
 end
 
 -- Tests: forget (or set) that the client lacks the tilted picture's texture calls.
@@ -33,13 +34,13 @@ function D.PlanGroundNo3D(v) no3D = v and true or false end
 
 -- Plan.lua's fill hook: the floor fill's alpha fa, lowered over a ground picture.
 function D.PlanGroundFill(plan, view, fa)
-  if fa and fa > 0 and D.PlanHasGround(plan, view and view.tilt) then return fa * G.FILL_K end
+  if fa and fa > 0 and D.PlanHasGround(plan, view and view.tilt, view and view.dark) then return fa * G.FILL_K end
   return fa
 end
 
 -- Plan.lua's floor colour over a ground picture (#1080): r, g, b, or nil without one (water keeps its own).
 function D.PlanGroundTone(plan, view)
-  if D.PlanHasGround(plan, view and view.tilt) then return G.TONE_R, G.TONE_G, G.TONE_B end
+  if D.PlanHasGround(plan, view and view.tilt, view and view.dark) then return G.TONE_R, G.TONE_G, G.TONE_B end
   return nil
 end
 
@@ -76,7 +77,7 @@ end
 
 function D.PlanGroundList(plan, view)
   nR = 0
-  local g = view and view.scale and D.PlanHasGround(plan, view.tilt) and D.PlanGroundOf(plan)
+  local g = view and view.scale and D.PlanHasGround(plan, view.tilt, view.dark) and D.PlanGroundOf(plan)
   local t, S = g and g.t, g and g.size
   local tilt = view and (view.tilt or 0) ~= 0
   if type(t) == "table" and type(S) == "number" then
@@ -93,8 +94,8 @@ function D.PlanGroundList(plan, view)
   return rects, nR, tilt
 end
 
-local KEYS = { "cx", "cy", "cz", "scale", "tilt", "lift", "w", "h" }
-local GK = { "ALPHA", "TINT", "SUB", "SEAM" }
+local KEYS = { "cx", "cy", "cz", "scale", "tilt", "lift", "w", "h", "dark", "land" }
+local GK = { "ALPHA", "TINT", "SUB", "SEAM", "LAND_ALPHA", "LAND_TINT" }
 
 -- the same plan, view and styles as the last paint
 local function same(K, plan, view)
@@ -127,11 +128,12 @@ local function make(f, P, tilt)
   return e
 end
 
-local function look(o, e, fid)
+local function look(o, e, fid, land)
+  local A, T = land and G.LAND_ALPHA or G.ALPHA, land and G.LAND_TINT or G.TINT
   if e.fid ~= fid then e.fid = fid; o:SetTexture(fid) end
-  if e.a ~= G.ALPHA or e.k ~= G.TINT then
-    e.a, e.k = G.ALPHA, G.TINT
-    if type(o.SetVertexColor) == "function" then o:SetVertexColor(G.TINT, G.TINT, G.TINT, G.ALPHA) end
+  if e.a ~= A or e.k ~= T then
+    e.a, e.k = A, T
+    if type(o.SetVertexColor) == "function" then o:SetVertexColor(T, T, T, A) end
   end
   if e.sub ~= G.SUB then
     e.sub = G.SUB
@@ -139,9 +141,9 @@ local function look(o, e, fid)
   end
 end
 
-local function place(f, e, r)
+local function place(f, e, r, land)
   local o, s = e.o, G.SEAM
-  look(o, e, r[1])
+  look(o, e, r[1], land)
   if e.pc then -- was a piece: the whole texture, square again
     e.pc, e.u0 = nil, nil
     o:SetTexCoord(0, 1, 0, 1)
@@ -153,9 +155,9 @@ local function place(f, e, r)
   o:Show()
 end
 
-local function piece(f, e, r)
+local function piece(f, e, r, land)
   local o = e.o
-  look(o, e, r[1])
+  look(o, e, r[1], land)
   e.pc = true
   if e.u0 ~= r[2] or e.u1 ~= r[3] or e.v0 ~= r[4] or e.v1 ~= r[5] then
     e.u0, e.u1, e.v0, e.v1 = r[2], r[3], r[4], r[5]
@@ -199,7 +201,7 @@ function D.PlanGround(f, plan, view)
     end
     if tilt and not e.cut then no3D, shown = true, 0; break end
     shown = shown + 1
-    if tilt then piece(f, e, list[i]) else place(f, e, list[i]) end
+    if tilt then piece(f, e, list[i], view.land) else place(f, e, list[i], view.land) end
   end
   for i = shown + 1, max(used, n) do
     local e = P.tex[i]

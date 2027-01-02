@@ -11,4 +11,5 @@
 
 TimeData.lua
 RepGear.lua
+RepWays.lua
 PlanData.lua

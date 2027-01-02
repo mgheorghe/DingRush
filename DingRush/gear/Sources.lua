@@ -294,6 +294,7 @@ local function myRole()
   local ok, _, role = pcall(function() return R:Wait((R:Roles())) end)
   return ok and role or nil
 end
+GearSrc.Role = myRole
 
 -- One goal a slot, from GearSrc.rows, the cheapest source on the pick. No GearQuest.
 function GearSrc.Goals()

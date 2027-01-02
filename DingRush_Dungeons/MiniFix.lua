@@ -14,7 +14,7 @@ local max, min, abs, type, tonumber = math.max, math.min, math.abs, type, tonumb
 function Pos.Nudge(yards)
   local S = Pos.state
   local st, map = S.st, S.map
-  local e = D.Here and D:Here()
+  local e = D:MapHere()
   if not (st and map and e and type(yards) == "number") then return nil end
   local _, b = Pos.Goal(map, e)
   if not b then return nil end -- no line to slide along (#1462: a guessed leg is never drawn)

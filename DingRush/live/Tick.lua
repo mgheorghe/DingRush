@@ -88,7 +88,7 @@ do
   Live.noMemo = false
   local memos = {}
   Live.memos = memos
-  function Live.MemoClear() for k in pairs(memos) do memos[k] = nil end end
+  function Live.MemoClear(keep) for k in pairs(memos) do if k ~= keep then memos[k] = nil end end end
   -- the kept memo of part `name` for input key `key`, or nil (another key, too old, memos off)
   function Live.MemoHit(name, key, now, maxAge)
     if Live.noMemo then return nil end
@@ -185,7 +185,10 @@ do
       return
     end
     if not enabled() then
-      Live.MemoClear()
+      Live.MemoClear("scanlog")
+      -- #1573: the quest item button reads the log's open objectives with the hints off and under a plan code or /dr only too
+      local okS, errS = pcall(self.ScanLog, self, now)
+      if not okS then DR:Error("live scan log", errS) end
       if DR.XPBuff then
         DR.XPBuff.offer = nil
         DR.XPBuff:Scan(now) -- the recorder's XP buffs; its parts run in pcall

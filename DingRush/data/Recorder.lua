@@ -474,7 +474,7 @@ DR:On("CHAT_MSG_SYSTEM", DR.Safe("discovery xp", onDiscovery))
 DR:On("UI_INFO_MESSAGE", DR.Safe("discovery xp", onDiscovery))
 
 DR:On("PLAYER_LEVEL_UP", function(_, level)
-  Rec("lv", level, DR.Num(GetMoney))
+  Rec("lv", level, DR.Num(GetMoney), Pos()) -- #1565: where, for the live map
   C_Timer.After(1, DR.Safe("level-up snapshot", function() snapshotXP("x") end))
 end)
 

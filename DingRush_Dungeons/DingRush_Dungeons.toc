@@ -23,6 +23,7 @@ MapData.lua
 MapArtData.lua
 GroundData.lua
 AreaData.lua
+Raid.lua
 Map.lua
 SpawnData.lua
 Pos.lua

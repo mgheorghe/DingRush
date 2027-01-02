@@ -414,6 +414,10 @@ function Data.MergeDungeons(t, dd)
       end
     end
   end
+  -- #1557: a raid is in no list; its bosses go to its client row, for the map window (DingRush_Dungeons/Raid.lua)
+  for key, m in pairs(type(dd.maps) == "table" and dd.maps or {}) do
+    if m.kind == "raid" and type(bt[key]) == "table" and not m.bosses then m.bosses = bt[key]; n = n + 1 end
+  end
   if type(t.items) == "table" then
     if type(dd.items) ~= "table" then dd.items = {} end
     for id, v in pairs(t.items) do
@@ -661,14 +665,14 @@ end
 -- Login: pick the source, say it once
 ---------------------------------------------------------------------------
 local NOTES = {
-  plugin = "Install Questie for best results; using DingRush_Data (DingRush's own quest data) for now.",
-  none = "Install Questie for best results: live re-planning needs its quest data. Without it DingRush only follows a route "
-    .. "it already has (a planner route or a warm start).",
+  -- (no note for "plugin": a release ships its own quest data, #1528)
+  none = "DingRush's quest data (the DingRush_Data folders) is missing or turned off, so it only follows a route it "
+    .. "already has. Reinstall DingRush, or install Questie, then exit and restart the game.",
 }
 Data.NOTES = NOTES
 -- new #9: what the live router needs when it has neither (Router.lua's LiveCan, the NOW card's line)
-Data.NEEDS = "Questie (DingRush_Data alone has no quest data)"
-Data.NEEDS_LINE = "Install Questie for live re-planning"
+Data.NEEDS = "quest data: reinstall DingRush, or install Questie"
+Data.NEEDS_LINE = "No quest data: reinstall DingRush"
 
 function Data:Start()
   self:List(true)
@@ -818,7 +822,7 @@ DR.commands = DR.commands or {}
 DR.commands.data = function()
   local src = Data.source or "?"
   say("quest data: " .. (src == "questie" and (Data.over and "DingRush_Data, Questie for the rest" or "Questie")
-    or src == "plugin" and "DingRush_Data (Questie not loaded)" or "none (install Questie)"))
+    or src == "plugin" and "DingRush_Data (Questie not loaded)" or "none (reinstall DingRush, or install Questie)"))
   if src == "plugin" or Data.over then
     local b = Data.active and Data.brackets[Data.active]
     say(format("  bracket: %s%s; area table %s", tostring(Data.active or "none"),

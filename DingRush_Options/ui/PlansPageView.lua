@@ -205,8 +205,10 @@ local function draw()
   V.now:SetText(head1)
   V.under:SetText(under)
   if own then V.back:Hide() else V.back:Show() end
+  V.class:SetChecked(Plans.ClassOn())
+  V.classText:SetText(Plans.ClassText())
   V.name:Hide()
-  local y, nr, nh = -112, 0, 0
+  local y, nr, nh = -144, 0, 0
   for _, l in ipairs(V.Layout(list)) do
     if l.head then
       nh = nh + 1
@@ -240,6 +242,12 @@ local function build(f)
   V.back:SetPoint("TOPLEFT", f, "TOPLEFT", W - 130, -56)
   V.under = fs(f, "GameFontHighlightSmall", X0, -80, W - X0)
   V.status = fs(f, "GameFontHighlightSmall", X0, -96, W - X0)
+  V.class = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate") -- #1569
+  V.class:SetSize(24, 24)
+  V.class:SetPoint("TOPLEFT", f, "TOPLEFT", X0 - 2, -115)
+  V.class:SetScript("OnClick", DR.Safe("plans class", function() Plans.SetClass(not Plans.ClassOn()); V.Refresh(); say() end))
+  fs(f, "GameFontHighlight", X1, -112, W - X1):SetText("Class quests")
+  V.classText = fs(f, "GameFontHighlightSmall", X1, -127, W - X1)
   V.add = button(f, "Import a code", 110, function() DR.PlanCodeView.Open("paste") end)
   local function saveRange()
     local ok, got = Plans.AddRange(V.lo:GetText(), V.hi:GetText())

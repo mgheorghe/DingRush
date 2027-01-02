@@ -105,7 +105,7 @@ S.shells = {}
 local function shellShow(p)
   local O = DR.Options
   if not (O and O.Load()) then
-    if p.why then p.why:SetText("The DingRush Options addon did not load: is it on in the AddOns list?") end
+    if p.why then p.why:SetText(DR.Modules.Text("DingRush_Options")) end
     return
   end
   local fn = p:GetScript("OnShow")
@@ -249,7 +249,7 @@ function S:Open()
     say("settings open after the fight")
     return false
   end
-  if DR.Options then DR.Options.Load() end
+  if DR.Options and not DR.Options.Load() then DR.Modules.Tell(DR.Options.MODULE) end
   self:Register()
   if openCat(self.category, self.panel) then return true end
   say("no settings window on this client: " .. S.Summary())

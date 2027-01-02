@@ -134,7 +134,7 @@ function D.PosProbeTick(map, sv, now)
   if not cur.later and now - cur.t0 >= K.PROBE_SEC then
     cur.later = true
     keep(sv, "later", map)
-    D.PosNavProbe(sv, D.Here and D:Here())
+    D.PosNavProbe(sv, D:MapHere())
   end
   if not cur.combat and plain(UnitAffectingCombat, "player") then cur.combat = true; keep(sv, "combat", map) end
 end

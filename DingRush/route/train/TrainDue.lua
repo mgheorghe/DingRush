@@ -362,6 +362,18 @@ local function weaponMaster(npc)
   return false
 end
 
+-- #1535: does this class trainer's window hide spells still to buy (its Available filter off)? An unread filter is no answer.
+function Train.Hides(npc)
+  if type(GetTrainerServiceTypeFilter) ~= "function" or weaponMaster(npc) or not classTrainer(npc) then return false end
+  local ok, v = pcall(GetTrainerServiceTypeFilter, "available")
+  if not ok then return false end
+  if type(v) ~= "nil" then -- (older clients: nil is off)
+    v = DR.Plain(v)
+    if v ~= false and v ~= 0 then return false end
+  end
+  return (Train:Count(DR.Nav.MyLevel()) or 1) > 0
+end
+
 local function serviceCost(i)
   local f = GetTrainerServiceCost or (C_Trainer and C_Trainer.GetTrainerServiceCost)
   return type(f) == "function" and num(call(f, i)) or nil

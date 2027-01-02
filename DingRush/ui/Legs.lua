@@ -94,6 +94,18 @@ local function rideWay(Nav, s, from, to)
   return out
 end
 
+-- Ride step s from `from` to `to`, the Hearthstone ready in `left` s (#1572): a stone not ready is waited out (w.wait), or
+-- the way goes without it when that is the faster
+local function rideIn(Nav, s, from, to, left)
+  local w = rideWay(Nav, s, from, to)
+  if s.type ~= "HEARTH" or not (left and left > 0) then return w end
+  local sec, on = w.sec and w.sec + left, wayOf(from, to, true)
+  if on and not (sec and sec < on.sec) then return on end
+  w.sec, w.wait, w.ride.wait = sec, left, left
+  return w
+end
+local function stoneIn(Nav) return Nav.HearthCooldown and tonumber(Nav.HearthCooldown()) or 0 end
+
 -- The step a ride serves: the first one after route step j that is no way there itself
 local function servedBy(Nav, j)
   local s
@@ -113,16 +125,13 @@ local function servedBy(Nav, j)
   return s
 end
 
--- NOW's own way to `to` while NOW is a route HEARTH, FLY or BOAT, as TN.Way gives one; nil else, and while the
--- Hearthstone is on cooldown (the step says to run or fly meanwhile)
+-- NOW's own way to `to` while NOW is a route HEARTH, FLY or BOAT, as TN.Way gives one; nil else
 function UI.NowWay(Nav, to)
   local n = DingRushLog and DingRushLog.nav
   local s = n and n.step and Nav and Nav.steps and Nav.steps[n.step]
   if not (type(s) == "table" and RIDE_STEP[s.type]) then return nil end
-  local cd = s.type == "HEARTH" and Nav.HearthCooldown and Nav.HearthCooldown()
-  if cd and cd > 0 then return nil end
-  local w = rideWay(Nav, s, here(), to)
-  return w.sec and w or nil
+  local w = rideIn(Nav, s, here(), to, stoneIn(Nav))
+  return w.sec and (w.ride or w.sec >= limits()) and w or nil -- (a short walk is not said)
 end
 
 -- A route FLY, BOAT, HEARTH or a run over TRAVEL_SHOW_SEC: { mode, legs, sec }, where it delivers you, the step it serves.
@@ -161,6 +170,7 @@ function UI.LegForms(legs, sec)
     if not walk or (l.sec or 0) >= WALK_SEC then
       local word = walk and groundWord() or WORD[l.mode] or tostring(l.mode)
       local time = l.mode ~= "hearth" and (l.sec or 0) >= 1 and (" " .. clock(l.sec)) or "" -- (the cast is no trip)
+      if l.wait then time = " in " .. clock(l.wait) end -- (#1572: the Hearthstone is not ready yet)
       full[#full + 1] = (not walk and (l.words or l.name and (word .. " to " .. short(l.name))) or word) .. time
       bare[#bare + 1] = word .. time
       if not walk then words[#words + 1] = word end
@@ -234,7 +244,7 @@ end
 local function price(walk, k)
   local c = walk._legs
   if not c then
-    c = { n = 0, t = {}, way = {}, shift = 0, from = here() }
+    c = { n = 0, t = {}, way = {}, shift = 0, from = here(), ready = stoneIn(DR.Nav) } -- ready: when the stone is (#1572)
     walk._legs = c
   end
   local Nav = DR.Nav
@@ -248,7 +258,7 @@ local function price(walk, k)
       local w, want
       if last and RIDE_STEP[last.type] then
         if placed then
-          w = rideWay(Nav, last, c.from, s)
+          w = rideIn(Nav, last, c.from, s, was and c.ready - was)
           want = was and w.sec and was + w.sec
         end
       elseif placed and c.from and c.from.map ~= s.map then
@@ -258,6 +268,9 @@ local function price(walk, k)
         want = was and was + (last and stayAt(last, c.lastAt == 1) or 0)
       end
       if base and want then c.shift = want - base end
+      if want and w and (w.hearth or w.ride and w.ride.mode == "hearth") then -- used on the way: its cooldown starts
+        c.ready = want - w.sec + (w.wait or 0) + (Nav.HearthCDLength and Nav:HearthCDLength() or 3600)
+      end
       c.t[i], c.way[i] = base and base + c.shift, w
       if s.type == "HEARTH" or (w and w.hearth) then c.hearthed = true end -- (one Hearthstone in the rows)
       -- a step with no place leaves you where you were: after a ride, still on it

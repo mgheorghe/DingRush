@@ -31,7 +31,7 @@ DR.commands.settings = function(rest)
   if cmd == "gear" then -- /dr settings gear ...: the Gear pages' words (DingRush_Options/ui/GearPage.lua)
     local O = DR.Options
     if O and O.Load() and DR.GearPage and DR.GearPage.Command then return DR.GearPage.Command(arg) end
-    say("the Gear pages did not load: is DingRush Options on in the AddOns list?")
+    DR.Modules.Tell("DingRush_Options")
     return
   end
   if arg == "" and S.PageNames(cmd) then S.OpenPage(cmd) return end -- a page: /dr settings maps

@@ -116,7 +116,7 @@ end
 local pv = {}
 local function viewOf(v)
   pv.cx, pv.cy, pv.cz, pv.scale, pv.tilt, pv.lift, pv.w, pv.h = v.cx, v.cy, v.cz or 0, v.s, v.tilt or 0, v.lift, v.w, v.h
-  pv.next, pv.ease = v.next, U.easing
+  pv.next, pv.ease, pv.dark, pv.land = v.next, U.easing, v.dark, v.land
   return pv
 end
 
@@ -182,6 +182,9 @@ local function attach(v)
   v.lz = levelZ(cur.plan, cur.active)
   v.cz = v.cz or v.lz
   v.posZ = cur.posZ
+  local lv = cur.plan.levels[cur.active]
+  v.land = lv and lv.land or nil -- #1557: open ground: the picture is the map; a cave under it: none
+  v.dark = lv and lv.box and not lv.land or nil
 end
 
 function D.ArtFit(key, w, h, lz, fx, fy, r)
@@ -204,7 +207,7 @@ function D.PlanStub(p)
     local sz = max(1, b[3] - b[1], b[4] - b[2])
     s = { size = sz, t = { 0, b[3], b[4], levelZ(p, 1) }, bosses = {} }
     if m then s.t[2], s.t[3], s.t[4] = (b[1] + b[3] + sz) / 2, (b[2] + b[4] + sz) / 2, levelZ(p, m) end
-    if m then s.whole = p.box end
+    if m then s.whole = p.levels[m].box or p.box end
     local g = DR.DungeonWalk and DR.DungeonWalk[tonumber(p.map)]
     for npc, n in pairs(g and g.b or {}) do
       local x, y = g.n[2 * n - 1], g.n[2 * n]
@@ -318,6 +321,21 @@ local function easer(f, c)
   c.planEase = e
 end
 
+-- #1557: a raid in pieces far apart (its levels have boxes): true when the leg does not start on level L; and the
+-- view that fits box b at height z.
+function D.PlanOffPart(plan, g, leg, L)
+  local a = leg and g and leg.nodes and #leg.nodes > 1 and leg.nodes[1]
+  return not (a and g.n[2 * a] and D.PlanLevelAt(plan, g.n[2 * a - 1], g.n[2 * a], g.z and g.z[a]) == L)
+end
+
+function D.PlanBoxGoal(b, z, w, h)
+  local s = min((w or 0) / max(1, b[4] - b[2]), (h or 0) / max(1, b[3] - b[1]))
+  return { (b[1] + b[3]) / 2, (b[2] + b[4]) / 2, min(s, PS.FOLLOW_MAX), z }
+end
+
+-- The height of the plan level being drawn, or nil.
+function D.PlanShownZ() return cur.plan and levelZ(cur.plan, cur.active) or nil end
+
 local atPos, atLeg = {}, {}
 local function spot(t, x, y, z) t[1], t[2], t[3] = x, y, z; return t end
 
@@ -360,6 +378,14 @@ local function gather(st, plan, w, h)
   local cx, cy, s, cz = D.PlanFollow(me, goal, w, h, tiltNow())
   if F and s then s = min(s, D.PaintZoom(cur.paint, F)) end
   cur.goal = cx and { cx, cy, s, cz } or nil
+  local lv = plan.levels[cur.active]
+  if lv and lv.box and not wx and D.PlanOffPart(plan, g, leg, cur.active) then
+    cur.goal = D.PlanBoxGoal(lv.box, lv.z, w, h)
+  elseif st.e.raid and not (wx or D.levelPick and D.levelPick[st.key]) then -- no place of yours: the room you are in
+    local b = D.MapAreaBoxes(map, st.zone)
+    local _, x0, y0, x1, y1 = D.Pos.AreaR(b or {})
+    if x0 then cur.goal = D.PlanBoxGoal({ x0, y0, x1, y1 }, lv and lv.z, w, h) end
+  end
   if F and g and (F ~= cur.mine or not cur.goal) then cur.goal = D.PaintFit(cur.paint, g, F, w, h) or cur.goal end
 end
 
