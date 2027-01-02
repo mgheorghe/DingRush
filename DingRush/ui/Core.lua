@@ -344,13 +344,13 @@ end
 UI.PlaceNice = placeNice
 
 -- When you reach a step on the NEXT and Then rows ("in ~12 min", #132): the time along UI.Walk, never a solve per row
--- (a TravelNet Way per row is a hitch, #114). Off the walk: a straight one.
+-- (a TravelNet Way per row is a hitch, #114; UI.StepTime asks one only between two zones). Off the walk: a straight one.
 local function whenAhead(Nav, s)
   local walk, sec = UI.walkNow, nil
   local S = DR.Setup
   if type(walk) == "table" and S and S.WalkClock then
     for i = 1, 16 do
-      if walk[i] == s then sec = S.WalkClock(walk, i) break end
+      if walk[i] == s then sec = UI.StepTime(walk, i) break end
     end
   end
   if not sec then

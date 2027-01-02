@@ -96,9 +96,7 @@ function UI.StripLine(title, stops, folded)
   return title and (DIM .. title .. ":" .. END .. " " .. line) or line
 end
 
-local function short(name)
-  return (tostring(name or "?"):gsub("%s*%b()", ""):match("^([^,]+)")) or "?"
-end
+local short = UI.ShortPlace
 local function minutes(sec) return format("%d min", max(1, floor((tonumber(sec) or 0) / 60 + 0.5))) end
 
 -- The hops of a way (TN.Way's legs, never worked out here): { "fly Auberdine 4 min", "boat to Menethil Harbor 5 min" }
@@ -109,7 +107,7 @@ function UI.TripHops(way)
       if (l.sec or 0) >= K.WALK_SEC then out[#out + 1] = "walk " .. minutes(l.sec) end
     else
       local what = l.words or ((RIDE[l.mode] or l.mode) .. " " .. short(l.name))
-      out[#out + 1] = what .. " " .. minutes(l.sec)
+      out[#out + 1] = (l.mode == "hearth" or not l.sec) and what or (what .. " " .. minutes(l.sec)) -- (the cast is no trip)
     end
   end
   return out
@@ -119,18 +117,6 @@ function UI.TripLine(way)
   local hops = UI.TripHops(way)
   if #hops == 0 or not tonumber(way.sec) then return nil end
   return concat(hops, SEP) .. DOT .. "~" .. minutes(way.sec) .. " in all"
-end
-
--- The rides after the first one ("boat, flight"), nil when there is none: the card must not call them a walk.
-function UI.TripThen(legs)
-  local out, seen = {}, false
-  for _, l in ipairs(legs or {}) do
-    if l.mode ~= "walk" then
-      if seen then out[#out + 1] = l.mode == "hearth" and "Hearthstone" or l.mode end
-      seen = true
-    end
-  end
-  return out[1] and concat(out, ", ") or nil
 end
 
 -- #1467: in flight or on board, what the ride is for: the rest of the way from where it lands, then the step.
@@ -185,6 +171,8 @@ end
 local function wayTo(Nav, s)
   local T = DR.TravelNet
   if not (T and T.Way and s and s.map and s.x and s.y) or (Nav.Flag and Nav.Flag(UnitOnTaxi)) then return nil end
+  local now = UI.NowWay(Nav, s) -- #1526: NOW is a route hearth, flight or boat: that ride, then on from where it lands
+  if now then return now end
   local m, x, y = DR.Pos()
   if not m then return nil end
   local off = Nav.HearthRideOff and Nav:HearthRideOff() or false

@@ -2,7 +2,7 @@
 -- Source: the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00): public facts only (cMaNGOS, VMaNGOS, ATT, dondata, own cache, play, curated). Not part of the MIT core; do not edit, regenerate.
 local DR = _G.DingRush
 if not (type(DR) == "table" and DR.Data and DR.Data.Register) then return end
-DR.Data:Register({ kind = "questdeps", made = 1798765213, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00): public facts only (cMaNGOS, VMaNGOS, ATT, dondata, own cache, play, curated)" }, {
+DR.Data:Register({ kind = "questdeps", made = 1798850706, source = "the DingRush world (world.sqlite, built 2026-12-15T08:14:36+00:00): public facts only (cMaNGOS, VMaNGOS, ATT, dondata, own cache, play, curated)" }, {
 partial = true,
 [19] = {chain={20,3}},
 [20] = {chain={20,1},nextQuestInChain=19},

@@ -338,8 +338,6 @@ end
 local WHY_COLOR = "ffd8c8a0"
 local TRAVEL_VERB = { TURNIN = "hand in", ACCEPT = "accept", COMPLETE = "do", GRIND = "grind", RUN = "run",
   FLY = "fly", HEARTH = "hearth", BOAT = "boat", TRAIN = "train", BUY = "buy", BIND = "bind" }
-local TRAVEL_WORD = { flight = "flight", boat = "boat", zeppelin = "zeppelin", tram = "tram", portal = "portal",
-  hearth = "hearth" }
 
 local function travelPlain(s)
   return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
@@ -377,45 +375,7 @@ local function travelDest(step)
   return format("%s (%.1f, %.1f)", zone, x, y), zone
 end
 
-function UI.TravelHow(ride, at)
-  if type(ride) ~= "table" then return nil end
-  local show, afterSec = travelLimits()
-  local dest = travelDest(at)
-  local mode = ride.mode
-  if mode == "walk" or mode == "ride" then
-    local sec = tonumber(ride.sec) or 0
-    if sec < show then return nil end
-    local line = mode .. " " .. travelClock(sec)
-    if dest then line = line .. " to " .. dest end
-    return line
-  end
-  local word = TRAVEL_WORD[mode]
-  if not word then return nil end
-  local rideSec = tonumber(ride.rideSec) or 0
-  local total = tonumber(ride.sec) or rideSec
-  local walkTo = tonumber(ride.walkTo) or 0
-  local after = tonumber(ride.after)
-  if not after then after = max(0, total - walkTo - rideSec) end
-  local head = rideSec >= 1 and (word .. " " .. travelClock(rideSec)) or nil
-  local tail = ride.legs and UI.TripThen and UI.TripThen(ride.legs) -- #1234: more rides are not a walk
-  if tail then
-    tail = "then " .. tail
-    return head and (head .. ", " .. tail) or tail
-  end
-  if after >= afterSec then
-    tail = groundWord() .. " " .. travelClock(after)
-    if dest then tail = tail .. " to " .. dest end
-  end
-  if head and tail then return head .. ", then " .. tail end
-  if head then
-    local short = ride.short
-    if dest and not (type(short) == "string" and short ~= "" and dest:find(short, 1, true)) then
-      return head .. " to " .. dest
-    end
-    return head
-  end
-  return tail
-end
+UI._.travelClock, UI._.groundWord, UI._.travelLimits, UI._.travelDest = travelClock, groundWord, travelLimits, travelDest
 
 local function stepXP(Nav, step)
   local x = type(step.val) == "table" and tonumber(step.val.x) or nil
@@ -501,67 +461,6 @@ function UI.TravelFor(Nav, step, ride, rows)
   return text, tip, forms
 end
 
--- A route FLY, BOAT, HEARTH or a run over TRAVEL_SHOW_SEC: the ride descriptor, where it delivers you, the step it serves.
-function UI.TravelRide(Nav, step)
-  if type(step) ~= "table" or not Nav then return nil end
-  local t = step.type
-  if not (t == "RUN" or t == "FLY" or t == "BOAT" or t == "HEARTH") then return nil end
-  local n = DingRushLog and DingRushLog.nav
-  local served
-  if n and n.step and Nav.NextOpen then
-    local ok, s = pcall(Nav.NextOpen, Nav, n.step)
-    if ok and type(s) == "table" then served = s end
-  end
-  if not served and n and Nav.steps then served = Nav.steps[n.step + 1] end
-  served = type(served) == "table" and served or step
-  local show = travelLimits()
-  local function way(a, b)
-    local T = DR.TravelNet
-    if not (T and T.Way and type(a) == "table" and type(b) == "table" and tonumber(b.map)) then return nil end
-    local off = Nav.HearthRideOff and Nav:HearthRideOff() or false
-    local ok, w = pcall(T.Way, a, { map = b.map, x = b.x, y = b.y }, off)
-    if ok and type(w) == "table" then return w end
-    return nil
-  end
-  local function here()
-    local m, x, y = DR.Pos()
-    if not m then return nil end
-    return { map = m, x = x, y = y, player = true }
-  end
-  if t == "RUN" then
-    local w = way(here(), step)
-    if not (w and not w.ride and tonumber(w.sec) and w.sec >= show) then return nil end
-    return { mode = groundWord(), sec = w.sec, rideSec = w.sec, walkTo = 0, after = 0 }, step, served
-  end
-  local mode = "flight"
-  if t == "HEARTH" then mode = "hearth"
-  elseif t == "BOAT" or step.mode == "boat" then mode = "boat"
-  elseif step.mode == "zeppelin" then mode = "zeppelin" end
-  local rideSec = tonumber(step.ride) or 0
-  local howAt = served
-  if served == step and type(step.dest) == "table" then howAt = step.dest end
-  if not (type(howAt) == "table" and tonumber(howAt.map) and tonumber(howAt.x)) then howAt = step end
-  local after = 0
-  if type(step.dest) == "table" and howAt ~= step and DR.TravelNet and DR.TravelNet.Seconds then
-    local ok, sec = pcall(DR.TravelNet.Seconds, step.dest, howAt)
-    if ok and tonumber(sec) then after = sec end
-  end
-  if rideSec < 1 then
-    local w = way(here(), howAt)
-    local l = w and w.ride
-    if type(l) == "table" then
-      local rs, wt = tonumber(l.sec) or 0, tonumber(w.walkTo) or 0
-      local short = type(l.name) == "string" and (l.name:match("^([^,]+)") or l.name) or step.to
-      return { mode = l.mode or mode, legs = w.legs, sec = w.sec, rideSec = rs, walkTo = wt, after = max(0, (tonumber(w.sec) or 0) - wt - rs),
-        short = short }, howAt, served
-    end
-    rideSec = tonumber(step.leg) or 0
-    if rideSec < 1 and after < 1 then return nil end
-  end
-  return { mode = mode, rideSec = rideSec, sec = rideSec + after, walkTo = 0, after = after, short = step.to }, howAt, served
-end
-UI.TravelRide = UI.PosDep(UI.TravelRide)
-
 -- #1504: the walk you are on goes among mobs TravelNet.DANGER_GAP levels or more above you (TN.Way's red): the line that
 -- says so, the zone named while you are not in it; nil on a ride, in town or on a walk under TRAVEL_SHOW_SEC.
 function UI.RedWalkText(Nav, step, errand)
@@ -601,7 +500,7 @@ function UI.TravelLegRows(rows, Nav, step, errand)
   local ride, howAt, served
   if type(errand) == "table" and type(errand.ride) == "table" then
     if errand.ride.riding then return end
-    ride, howAt, served = errand.ride, step, step
+    ride, howAt, served = UI.ErrandRide(Nav, errand.ride, step), step, step
     -- a run is the way there: the step it serves is the one after it
     if step and step.type == "RUN" and Nav and Nav.NextOpen then
       local n = DingRushLog and DingRushLog.nav
@@ -615,14 +514,15 @@ function UI.TravelLegRows(rows, Nav, step, errand)
     ride, howAt, served = UI.TravelRide(Nav, step)
   end
   if not ride then return end
-  local how = UI.TravelHow(ride, howAt or served or step)
+  local how, shorter, legTip = UI.TravelHow(ride, howAt or served or step) -- (ui/Legs.lua)
   if type(how) ~= "string" or how == "" then return end
   local title = travelPlain(rows.title)
   if title ~= "" and (how == title or title:find(how, 1, true)) then return end
   local c = UI._.OBJECTIVE_COLOR or "ff4db8ff"
   rows.what = "|c" .. c .. how .. "|r"
-  local shortHow = how:match("^(.-) to %S.-%([%d%.]+, [%d%.]+%)$")
-  if shortHow and shortHow ~= "" and shortHow ~= how then rows.short.what = { "|c" .. c .. shortHow .. "|r" } end
+  rows.short.what = {}
+  for i, f in ipairs(shorter) do rows.short.what[i] = "|c" .. c .. f .. "|r" end
+  if legTip then rows.tips.what = legTip end
   local why, tip, forms = UI.TravelFor(Nav, served or step, ride, rows)
   if type(why) ~= "string" or why == "" then return end
   rows.why = "|c" .. WHY_COLOR .. why .. "|r"

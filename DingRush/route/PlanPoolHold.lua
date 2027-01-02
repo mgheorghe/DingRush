@@ -13,6 +13,7 @@ local K = {
   QUIET_SEC = 600,   -- active s after a switch with no other
   LEG_YD = 40,       -- this far from where NOW began you are on its leg
   OFF_SEC = 120,     -- the way to NOW this much longer than when it began: you went elsewhere
+  ASIDE_SEC = 90,    -- a stop this near may go in front of the leg's end when that saves GAIN_SEC (#1525)
   LOOK_SEC = 1,      -- s from an event to the look: the log and the position have settled
 }
 H.K = K
@@ -198,6 +199,34 @@ function H.Pays(was, sec, fresh)
   if not fresh and (gain <= max(Pool.K.GAIN_SEC, Pool.K.GAIN_SHARE * was) or (quiet() and not free)) or gain <= 1 then return false end
   H.next = { gain = gain, why = free or H.why, fresh = fresh }
   return true
+end
+
+-- #1525: line (was s) with one stop near you put in front, the rest in its order, when that saves GAIN_SEC: a giver beside
+-- you is taken before you leave the zone, on a leg too and whatever share of the time left that is. Not when NOW is in this
+-- zone, when you set out for it in this zone, or when right after it does as well: NOW stays -> line, sec; or nil
+function H.Aside(S, line, was)
+  if not S.from or line[1].at.map == S.from.map or quiet() then return nil end
+  if onLeg(S, line) and H.leg.at.map == S.from.map then return nil end
+  local gain, best, bs, one = Pool.K.GAIN_SEC, nil, was - Pool.K.GAIN_SEC, 1
+  while line[one + 1] and line[one + 1].at == line[1].at do one = one + 1 end
+  local function with(k, g) -- line with its k-th put after its first g
+    local new = {}
+    for j = 1, g do new[j] = line[j] end
+    new[g + 1] = line[k]
+    for j = g + 1, #line do if j ~= k then new[#new + 1] = line[j] end end
+    new = H.Stops(S, new)
+    return new, (Pool.Search.Price(S, new))
+  end
+  for k = one + 1, #line do
+    local el = line[k]
+    if el.at ~= line[k - 1].at and el.d.type ~= "DUNGEON" and not next(el.pre) and Pool.Cost.Leg(S, S.from, el.at) <= K.ASIDE_SEC then
+      local new, s = with(k, 0)
+      if s < bs and select(2, with(k, one)) - s >= gain then best, bs = new, s end
+      if S.step then S.step() end
+    end
+  end
+  if best then H.next = { gain = was - bs, why = H.why } end
+  return best, bs
 end
 
 function H.Text(why, gain)

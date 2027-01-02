@@ -8,7 +8,8 @@ local Mv = {}
 Pool.Moves = Mv
 
 local format, type, tostring, ipairs, pcall = string.format, type, tostring, ipairs, pcall
-local insert, max, floor = table.insert, math.max, math.floor
+local insert, max, min, floor = table.insert, math.max, math.min, math.floor
+local hasPos, flag = Nav._.hasPos, Nav._.flag
 local TYPE = { bind = "BIND", hearth = "HEARTH", fly = "FLY" }
 local NONE = {}
 
@@ -117,6 +118,41 @@ local function flight(a, b)
     map = r.from.map, x = r.from.x, y = r.from.y, dest = { map = r.to.map, x = r.to.x, y = r.to.y } }
 end
 
+---------------------------------------------------------------- #1525: does a move still pay from where you stand
+-- The s move m in front of goal (its place) saves from here now; nil: nothing prices it, or this is no moment to ask
+local function worth(m, here, goal)
+  local T, leg, far = DR.TravelNet, DR.Only.LegSec, DR.Only.K.FAR_SEC
+  if not (here and goal and hasPos(goal)) or flag(UnitOnTaxi) or T and T.Waits and T.Waits() then return nil end
+  local way = leg(here, goal)
+  if way == far then return nil end
+  if m.t == "hearth" then
+    local h = DR.Moves.Hearth()
+    local on = h and h.bind and leg(h.bind, goal) or far
+    return on ~= far and way - (Cost.State(here).cast + on) or nil
+  end
+  if not hasPos(m) then return nil end
+  local f = m.t == "fly" and flight(here, goal)
+  if f and f.key == m.key and f.npc == m.npc then return f.save end
+  local out, on = leg(here, m), leg(m, goal)
+  if out == far or on == far then return nil end
+  local more = out + on - way -- (what going by m adds to the way)
+  if m.t == "bind" then return m.cost and m.save + m.cost - more - DR.Moves.C.BIND_SEC or nil end
+  local ok, foot = pcall(T.Way, here, goal, "all")
+  return min(K.FLY_GAIN - more, ok and type(foot) == "table" and foot.sec - out - on or K.FLY_GAIN)
+end
+-- Less than MOVE_KEEP of what it had to save to go in: the move is stale. The share keeps it from coming and going
+local function stale(m, here, goal)
+  local w = worth(m, here, goal)
+  local need = m.t == "hearth" and Cost.State(here).gain or m.t == "bind" and K.BIND_GAIN or K.FLY_GAIN
+  return w ~= nil and w < need * K.MOVE_KEEP, w
+end
+-- A stale move is out of the order (gone); only a new search puts one in again
+local function drop(key, before)
+  local st = Pool.State()
+  local moves = type(st) == "table" and type(st.hand) == "table" and st.hand.moves or NONE
+  for _, m in ipairs(moves) do if m.key == key and m.before == before then m.gone = true end end
+end
+
 -- line (sec) with the binds that pay in it, sec
 local function binds(S, line, sec)
   for _ = 1, S.stone and K.BINDS or 0 do
@@ -146,6 +182,7 @@ function Mv.Find(S, line, own)
     if el.inn then
       local m, inn, nx = el.move, el.inn, play[k + 1]
       m.npc, m.name, m.map, m.x, m.y = inn.npc, inn.name, inn.map, inn.x, inn.y
+      m.cost = prev and Cost.Leg(S, prev, el.at) + el.w + Cost.Leg(S, el.at, nx.at) - Cost.Leg(S, prev, nx.at) or nil
       put(m, nx)
       name = inn.name
     else
@@ -170,7 +207,7 @@ end
 
 local function step(m)
   local s = { type = TYPE[m.t], pcHint = "travel", mkey = m.key, before = m.before, npc = m.npc, map = m.map, x = m.x, y = m.y,
-    save = m.save, lpOnly = true }
+    save = m.save, cost = m.cost, lpOnly = true }
   local min = minutes(m.save)
   if m.t == "bind" then
     s.at, s.line = m.name, format("Bind at %s: saves %s on the way back.", m.name or inZone(m.map), min)
@@ -182,7 +219,8 @@ local function step(m)
 end
 
 -- The move steps for list (goals in route order, each with key): { [key] = { step, ... } }. A move goes in only while the
--- goal before it is still that one, or done by now; the Hearthstone in front of the first goal only when it is ready
+-- goal before it is still that one, or done by now; in front of the first goal only when it pays from here (#1525), the
+-- Hearthstone only when it is ready
 function Mv.Steps(S, list)
   local h, out, at = type(S.st) == "table" and S.st.hand, {}, {}
   for i, n in ipairs(list) do at[n.key] = i end
@@ -192,7 +230,8 @@ function Mv.Steps(S, list)
     local ok = i and (prev == m.prev or (prev == nil and not at[m.prev or ""]))
     if ok and m.t == "hearth" and i == 1 and S.hAt > 0 then ok = false end
     if ok and m.t == "bind" and not apart(S.bind, m, DR.Moves.C.BIND_YD) then ok = false end
-    if ok and not refused(S, m) then
+    if ok and i == 1 and stale(m, S.from, list[1].at) then m.gone = true end
+    if ok and not m.gone and not refused(S, m) then
       local t = out[m.before] or {}
       out[m.before] = t
       t[#t + 1] = step(m)
@@ -224,18 +263,41 @@ function Mv.Fold(st)
   end
 end
 
--- The same moves? (their minutes may differ)
+-- The same moves? (their minutes may differ; one that is gone makes the route out of date, as the one you used did)
 function Mv.Sig(moves)
   local t = {}
-  for _, m in ipairs(moves or NONE) do insert(t, m.key .. ">" .. m.before) end
+  for _, m in ipairs(moves or NONE) do insert(t, m.key .. ">" .. m.before .. (m.gone and "-" or "")) end
   return table.concat(t, "|")
 end
 
--- NOW is a Hearthstone move whose wait costs more than it saves (you were faster, or used it), or that lands elsewhere by
--- now (the bind before it was passed): it is passed
+local KIND = { BIND = "bind", HEARTH = "hearth", FLY = "fly" }
+local function moveOf(s)
+  return { t = KIND[s.type], key = s.mkey, npc = s.npc, map = s.map, x = s.x, y = s.y, save = s.save or 0, cost = s.cost }
+end
+-- stale() for step s, asked once a second at most -> is it, the s it saves now (nil: not known)
+local asked = {}
+local function staleNow(s)
+  local t, m = GetTime(), DR.Pos()
+  if asked.s == s and asked.map == m and t - asked.t < 1 then return asked.late, asked.w end
+  local n, goal, late, w = DingRushLog.nav, nil, false, nil
+  for j = type(n) == "table" and tonumber(n.step) or 1, #Nav.steps do
+    local g = Nav.steps[j]
+    if not g.pcHint then goal = Pool.Search.Key(g) == s.before and g or nil break end
+  end
+  if goal then late, w = stale(moveOf(s), Cost.State().from, goal) end
+  asked = { s = s, map = m, t = t, late = late, w = w }
+  return late, w
+end
+
+-- NOW is a move that is passed: it no longer saves what it must from where you stand (#1525); a Hearthstone whose wait costs
+-- more than it saves (you were faster, or used it), or that lands elsewhere by now (the bind before it was passed)
 function Mv.Late(s)
-  if s.mkey ~= "move:hearth" or s.pcHint == nil then return false end
+  if not s.mkey or s.pcHint == nil then return false end
+  local late, w = false, nil
+  if s.before then late, w = staleNow(s) end
+  if late then drop(s.mkey, s.before) return true end
+  if s.mkey ~= "move:hearth" then return false end
   local h = DR.Moves.Hearth()
   local at = h and h.bind and h.bind.name
-  return h == nil or h.cd > (s.save or 0) or (s.to and at and tostring(at):lower() ~= tostring(s.to):lower()) or false
+  return h == nil or h.cd > (w or s.save or 0) or (s.to and at and tostring(at):lower() ~= tostring(s.to):lower()) or false
 end

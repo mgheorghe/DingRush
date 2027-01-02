@@ -268,6 +268,7 @@ R("PoolSearch", DR.PlanPool.K, {
   BIND_INNS = "inns|a search orders its line round a bind at this many inns, before it knows that the bind pays (#1417); 0: none|",
   BIND_GAIN = "s|a bind goes into a plan's order when it saves at least this, its own time taken off|ESTIMATE",
   FLY_GAIN = "s|a flight is a step of its own when it saves at least this over the way on foot|ESTIMATE",
+  MOVE_KEEP = "share|a travel move in front of NOW stays while it saves this share of what it had to save to go in, from where you stand (#1525)|ESTIMATE",
 })
 -- #1416: a quest with several givers in a plan (route/PlanPoolGivers.lua).
 R("PlanGivers", DR.PlanPool.Givers.K, {
@@ -290,6 +291,7 @@ R("PlanHold", DR.PlanHold.K, {
   QUIET_SEC = "s|active time after a switch in which no other comes|owner's rule (#1232)",
   LEG_YD = "yd|this far from where NOW began (or a quarter of a short way) you are on its leg: its end stays the target|ESTIMATE",
   OFF_SEC = "s|the way to NOW longer than at its start by this: you went elsewhere, the leg holds no more|ESTIMATE",
+  ASIDE_SEC = "s|a stop this near goes in front of the leg's end when the order is faster by PoolSearch.GAIN_SEC for it (#1525)|ESTIMATE",
   LOOK_SEC = "s|from an event (a hand-in, a landing) to the look at the order: the log has settled|ESTIMATE",
 })
 -- #1232: the flip counter (data/RecorderFlips.lua).

@@ -27,6 +27,7 @@ local K = {
   BIND_INNS = 3,     -- inns a search orders its line round, bound there, before it knows that it pays (#1417); 0: none
   BIND_GAIN = 120,   -- s a bind saves at least, its own time taken off
   FLY_GAIN = 120,    -- s a flight saves at least over the way on foot to be a step of its own
+  MOVE_KEEP = 0.5,   -- a move in front of NOW stays while it saves this share of what it had to save to go in (#1525)
 }
 Pool.K = K
 

@@ -124,6 +124,7 @@ function Nav:Satisfied(s, isCurrent, i)
     for _, id in ipairs(s.get) do if itemCount(id) >= (tonumber(s.getN) or 1) then return true end end -- (#839: getN of it)
     return false
   end
+  if isCurrent and s.mkey and DR.PlanPool.Moves.Late(s) then return true end -- #1231
   local f = isCurrent and self.flags or {}
   if isCurrent and TRAVEL[t] and not (t == "FLY" and s.mode == "boat") and not s.lpGoto and self:StoodInTown() then
     return true
@@ -173,7 +174,6 @@ function Nav:Satisfied(s, isCurrent, i)
     end
     return false
   elseif t == "HEARTH" then
-    if isCurrent and DR.PlanPool.Moves.Late(s) then return true end -- #1231
     return f.hearthed or zoneIs(s.to) or (i ~= nil and nearNext(i))
   elseif t == "GETFP" then
     return f.gotFP or false

@@ -12,7 +12,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Version: 0.7.705.1
+## Version: 0.7.721.1
 ## IconTexture: Interface\AddOns\DingRush\media\Minimap
 ## AddonCompartmentFunc: DingRush_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: DingRush_OnAddonCompartmentEnter
@@ -320,6 +320,7 @@ bags\MarketBuy.lua
 ui\Core.lua
 ui\CoreSteps.lua
 ui\Rows.lua
+ui\Legs.lua
 ui\RowsTip.lua
 ui\Fit.lua
 ui\Build.lua

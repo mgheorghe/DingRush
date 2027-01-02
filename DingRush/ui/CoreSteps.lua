@@ -33,7 +33,7 @@ local function stepPlace(Nav, s, first)
     else
       -- the time along the route as a when, "in ~12 min": no solve per row. Only the first row says a ride (#165, #169)
       -- by its own time
-      if first then
+      if first and not UI.AfterRide(s) then -- (#1526: after a route hearth, flight or boat: from where it lands)
         local way, w, sec = wayPart(Nav, s.map, s.x, s.y)
         -- a walk in one go is the when below; a ride, a Hearthstone or the air keep their own time
         if way and not (type(w) == "table" and not w.ride and not w.hearthAt) then
@@ -278,6 +278,7 @@ function UI.NextRows(rows, Nav, n, errand, s, nextIsStep)
     if i > 1 then UI.Slice() end -- #234
     local text, short, tip, parts = UI.StepRow(Nav, st, i == 1, inside)
     rows[key], rows.short[key], rows.grp[key] = text, short, parts -- #1343: the card draws the parts, grouped by zone
+    parts.ride = UI.StepRide(walk, p + i - 1) -- #1526: how you get to its zone, on the header line
     rows.ord[key] = i + 1
     UI.NoteStep(rows, key, st) -- #1397: its right-click menu
     -- #159: a step's own why on hover (a weapon master stop: the weapon, what it replaces, the skill-up)
@@ -395,6 +396,13 @@ do
       if head then
         local hw = measure(head)
         if hw > UI.ROW_W - 40 then head = UI.Truncate(head, UI.ROW_W - 40, measure); hw = measure(head) end
+        for _, ride in ipairs(g.ride or {}) do -- #1526: the longest form of the ride there that fits beside the zone
+          local rw = measure(head .. DOT .. ride)
+          if rw <= UI.ROW_W - 2 * UI.NEXT_GAP then
+            head, hw = head .. "|cff" .. GREY .. DOT .. ride .. "|r", rw
+            break
+          end
+        end
         r.head = { text = head, w = hw }
       end
       fit.rows[e.key] = r
@@ -464,6 +472,7 @@ do
       local g = rows.grp and rows.grp[key]
       if g and rows[key] == g.full and rows.ord and rows.ord[key] then
         sig[#sig + 1] = key .. "=" .. g.full .. "\n" .. tostring(g.time) .. "\n" .. tostring(g.sub)
+          .. "\n" .. table.concat(g.ride or {}, "\n")
       end
     end
     sig = table.concat(sig, "\n")

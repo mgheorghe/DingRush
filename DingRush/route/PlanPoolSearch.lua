@@ -487,6 +487,7 @@ local function finish(j)
   if new and j.once and first and away(Cost.State().from) then Pool.Hold.next = nil return end -- (#1510: you follow the order in hand by now)
   if j.fresh and first then for n in pairs(Pool.Givers.Get(S)) do first.at[n.key] = n.at end end -- (a giver it chose is no change)
   if new then keep(S, j.best) end
+  if j.aside then Pool.Hold.leg = nil end -- (#1525: the leg goes on after that stop)
   local h, was = type(S.st) == "table" and S.st.hand, nil
   if not h then return end
   was, h.moves = Pool.Moves.Sig(h.moves), j.moves
@@ -550,6 +551,9 @@ local function start(S, line, fresh, once)
     if same and concat(keysOf(best), "|") == concat(keysOf(line), "|") or not S5.Adopt(j.was, sec, fresh) then
       best, sec = line, j.was
       Pool.Givers.Put(S, was)
+      local near, s = nil, nil
+      if not fresh then near, s = Pool.Hold.Aside(S, line, j.was) end
+      if near then best, sec, j.aside = near, s, true end
     end
     j.moves = Pool.Moves.Find(S, best, S.own)
     j.sec, j.best = sec, best
